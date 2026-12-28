@@ -1,0 +1,1732 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../data/services/sample_admin.dart';
+import '../../../../data/services/sample_earn.dart';
+import '../../../../domain/models/admin.dart';
+import '../../../../domain/models/brand.dart';
+import '../../../../domain/models/earn.dart';
+import '../../../../domain/models/models.dart';
+import '../../../../domain/repositories/admin_repository.dart';
+import '../../../../domain/repositories/earn_repository.dart';
+import '../../../core/kit.dart';
+import '../../account/views/verification_views.dart';
+import '../../brand/views/manage_views.dart';
+import '../../earn/views/earn_campaign_views.dart';
+import '../../earn/widgets/earn_parts.dart';
+import 'admin_kit.dart';
+
+AdminRepository _repo(BuildContext c) => c.read<AdminRepository>();
+
+typedef _Board = ({
+  List<IdentityCheck> checks,
+  List<BrandCampaign> campaigns,
+  List<ProjectFund> funds,
+  List<PayoutRequest> payouts,
+  List<Report> reports,
+  EarnBoard earn,
+});
+
+class AdminHomeView extends StatelessWidget {
+  const AdminHomeView({super.key});
+
+  Future<_Board> Function() _load(AdminRepository r0, EarnRepository earn) =>
+      () async => (
+        checks: await r0.checks(),
+        campaigns: await r0.allCampaigns(),
+        funds: await r0.funds(),
+        payouts: await r0.payouts(),
+        reports: await r0.reports(),
+        earn: await earnBoard(earn)(),
+      );
+
+  @override
+  Widget build(BuildContext context) => TabPage(
+    role: Role.admin,
+    index: 1,
+    child: LoadPage<_Board>(
+      keep: true,
+      load: _load(_repo(context), context.read()),
+      placeholder: (
+        checks: SampleAdmin.checks,
+        campaigns: SampleAdmin.campaigns,
+        funds: SampleAdmin.funds,
+        payouts: SampleAdmin.payouts,
+        reports: SampleAdmin.reports,
+        earn: (campaigns: SampleEarn.campaigns, videos: SampleEarn.videos),
+      ),
+      builder: (context, v, loader) {
+        final checks = v.checks.where((c) => c.kyc == Kyc.review).toList();
+        final campaigns = v.campaigns
+            .where((c) => c.stage == CampaignStage.review)
+            .length;
+        final funds = v.funds.where((f) => f.stage == FundStage.waiting);
+        final payouts = v.payouts.where((p) => p.status == MoveStatus.pending);
+        final reports = v.reports
+            .where((x) => x.stage == ReportStage.open)
+            .length;
+        String sum(Iterable<int> x) => tsh(x.fold(0, (a, b) => a + b));
+        final rows = [
+          if (checks.isNotEmpty)
+            (
+              KIcons.shieldTick,
+              'Verifications',
+              checks.length == 1
+                  ? '1 person waiting'
+                  : '${checks.length} people waiting',
+              '/a/reviews',
+            ),
+          if (campaigns > 0)
+            (
+              KIcons.folder,
+              'Campaigns',
+              '$campaigns to approve, creators are waiting',
+              '/a/campaigns',
+            ),
+          if (earnWaiting(v.earn) case final waiting?)
+            (KIcons.camera, 'Create and earn', waiting, '/a/earn'),
+          if (funds.isNotEmpty)
+            (
+              KIcons.wallet,
+              'Project funds',
+              '${funds.length} to release · ${sum(funds.map((f) => f.amount))}',
+              '/a/funds',
+            ),
+          if (payouts.isNotEmpty)
+            (
+              KIcons.moneySend,
+              'Withdrawals',
+              '${payouts.length} to approve · ${sum(payouts.map((p) => p.amount))}',
+              '/a/withdrawals',
+            ),
+          if (reports > 0)
+            (KIcons.flag, 'Reports', '$reports open', '/a/reports'),
+        ];
+        return KPage(
+          glow: true,
+          bottomSpace: Room.bar,
+          top: const HomeBar(Role.admin),
+          onRefresh: loader.load,
+          children: [
+            Semantics(header: true, child: KText('Overview', h(32))),
+            KCard(
+              gradient: Brand.money,
+              gap: 14,
+              onTap: () => context.push('/a/earnings'),
+              [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 4,
+                        children: [
+                          KText(
+                            'Platform earnings',
+                            r(14),
+                            color: const Color(0xE6FFFFFF),
+                          ),
+                          const ShortMoney(1385000, currencyOpacity: .8),
+                        ],
+                      ),
+                    ),
+                    const GoDot(),
+                  ],
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  spacing: 8,
+                  children: [
+                    for (final (i, (label, height)) in const [
+                      ('Jul', 14.0),
+                      ('Aug', 20.0),
+                      ('Sep', 24.0),
+                      ('Oct', 28.0),
+                      ('Nov', 36.0),
+                      ('Dec', 54.0),
+                    ].indexed)
+                      Expanded(
+                        child: Column(
+                          spacing: 6,
+                          children: [
+                            Container(
+                              height: height,
+                              decoration: BoxDecoration(
+                                color: Skeleton.of(context)
+                                    ? context.k.quiet
+                                    : i == 5
+                                    ? Brand.green
+                                    : const Color(0x808FF466),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            KText(
+                              label,
+                              i == 5 ? b(12) : r(12),
+                              color: i == 5
+                                  ? Colors.white
+                                  : const Color(0xCCFFFFFF),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            KCard(title: 'Needs you', [
+              if (rows.isEmpty)
+                KText(
+                  'You’re up to date. New work shows here.',
+                  r(14),
+                  color: context.k.muted,
+                ),
+              for (final (icon, title, sub, to) in rows)
+                Tap(
+                  label: '$title, $sub',
+                  onTap: () =>
+                      to == '/a/reviews' ? context.go(to) : context.push(to),
+                  child: Row(
+                    spacing: 14,
+                    children: [
+                      IconDot(icon, iconSize: 22),
+                      Expanded(child: TitleSub(title, sub, subSize: 13)),
+                      if (to == '/a/reviews')
+                        Faces([for (final c in checks.take(2)) c.photo]),
+                      const KIcon(KIcons.chevronRight, size: 20),
+                    ],
+                  ),
+                ),
+            ]),
+            KCard(
+              color: Brand.green,
+              gap: 6,
+              onTap: () => context.push('/a/funds'),
+              [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 4,
+                        children: [
+                          KText(
+                            'Held for projects',
+                            m(14),
+                            color: Colors.black,
+                          ),
+                          const ShortMoney(
+                            8400000,
+                            size: 40,
+                            color: Colors.black,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const GoDot(dark: true),
+                  ],
+                ),
+                const CurveChart(
+                  [
+                    ('Jul', .22),
+                    ('Aug', .36),
+                    ('Sep', .3),
+                    ('Oct', .5),
+                    ('Nov', .62),
+                    ('Dec', .9),
+                  ],
+                  '8.4M',
+                  height: 90,
+                  labels: false,
+                ),
+              ],
+            ),
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: KCard(
+                    radius: 30,
+                    gap: 10,
+                    onTap: () => context.push('/a/users'),
+                    [
+                      SizedBox(
+                        height: 40,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: KText(
+                                'Users',
+                                m(14),
+                                color: context.k.muted,
+                              ),
+                            ),
+                            const Faces([Photos.jovination, Photos.joyce]),
+                          ],
+                        ),
+                      ),
+                      KText('2,418', h(32)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: KCard(
+                    radius: 30,
+                    gap: 10,
+                    onTap: () => context.push('/a/campaigns'),
+                    [
+                      SizedBox(
+                        height: 40,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: KText(
+                            'Open campaigns',
+                            m(14),
+                            color: context.k.muted,
+                          ),
+                        ),
+                      ),
+                      KText('36', h(32)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            KCard(
+              gradient: Brand.money,
+              onTap: () => context.push('/a/transactions'),
+              [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 4,
+                        children: [
+                          KText(
+                            'Paid to creators',
+                            r(14),
+                            color: const Color(0xB3FFFFFF),
+                          ),
+                          const ShortMoney(21000000),
+                        ],
+                      ),
+                    ),
+                    const GoDot(),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+StatusBadge userBadge(AdminUser u) => u.suspended
+    ? const StatusBadge('Suspended', Tone.bad)
+    : switch (u.kyc) {
+        Kyc.approved => const StatusBadge('Verified', Tone.good),
+        Kyc.review => const StatusBadge('In review', Tone.wait),
+        Kyc.declined => const StatusBadge('Rejected', Tone.quiet),
+        Kyc.none => const StatusBadge('Not started', Tone.quiet),
+      };
+
+class UsersView extends StatelessWidget {
+  const UsersView({super.key});
+
+  @override
+  Widget build(BuildContext context) => AdminList<AdminUser>(
+    title: 'Users',
+    what: 'People',
+    load: _repo(context).users,
+    placeholder: SampleAdmin.users,
+    hint: 'Name, email or phone',
+    text: (u) => u.name,
+    chips: {
+      'All': (_) => true,
+      'Creators': (u) => !u.brand,
+      'Brands': (u) => u.brand,
+      'Suspended': (u) => u.suspended,
+    },
+    filterAction: 'Show users',
+    filters: {
+      'Type': [
+        anyOf('All'),
+        only('Creators', (u) => !u.brand),
+        only('Brands', (u) => u.brand),
+      ],
+      'Status': [
+        anyOf('Any'),
+        only('Active', (u) => !u.suspended),
+        only('Suspended', (u) => u.suspended),
+      ],
+      'Verification': [
+        anyOf('Any'),
+        only('Verified', (u) => u.kyc == Kyc.approved),
+        only('Waiting', (u) => u.kyc == Kyc.review),
+      ],
+    },
+    row: (context, u) => LinkRow(
+      u.name,
+      sub: u.brand ? 'Brand' : 'Creator',
+      photo: u.photo,
+      size: 50,
+      trailing: userBadge(u),
+      onTap: () => context.push('/a/users/${u.id}'),
+    ),
+  );
+}
+
+class UserView extends StatefulWidget {
+  const UserView(this.id, {super.key});
+
+  final String id;
+
+  @override
+  State<UserView> createState() => _UserViewState();
+}
+
+class _UserViewState extends State<UserView> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) => AdminOne<AdminUser>(
+    load: _repo(context).users,
+    placeholder: SampleAdmin.users.first,
+    find: (u) => u.id == widget.id,
+    builder: (context, u, _) => KPage(
+      title: 'User',
+      footer: [
+        Row(
+          spacing: 10,
+          children: [
+            Expanded(
+              child: Btn(
+                'Message',
+                () => context.push('/a/chats/${u.id}'),
+                kind: BtnKind.outline,
+              ),
+            ),
+            Expanded(
+              child: Btn(
+                'More actions',
+                () => userActions(context, u),
+                kind: BtnKind.dark,
+              ),
+            ),
+          ],
+        ),
+      ],
+      children: [
+        KCard(padding: const EdgeInsets.all(18), [
+          LinkRow(
+            u.name,
+            sub: '${u.brand ? 'Brand' : 'Creator'} · ${u.city}',
+            photo: u.photo,
+            size: 50,
+            trailing: u.suspended
+                ? const StatusBadge('Suspended', Tone.bad)
+                : const StatusBadge('Active', Tone.good),
+          ),
+        ]),
+        GlassTabs(
+          const ['Overview', 'Activity', 'Social'],
+          _tab,
+          (i) => setState(() => _tab = i),
+        ),
+        Arrive(
+          _tab,
+          VStack(16, switch (_tab) {
+            0 => [
+              StatRow(size: 16, [
+                (u.earned, u.brand ? 'Lifetime spend' : 'Lifetime earnings'),
+                (u.balance, u.brand ? 'Held for projects' : 'Balance'),
+              ]),
+              StatRow([
+                (u.count, u.brand ? 'Campaigns' : 'Finished gigs'),
+                (u.rate, u.brand ? 'Paid on time' : 'Success rate'),
+              ]),
+              KCard([
+                KText('Compliance and trust', b(16)),
+                Fact('Verification', switch (u.kyc) {
+                  Kyc.approved => 'Approved',
+                  Kyc.review => 'Under review',
+                  Kyc.declined => 'Rejected',
+                  Kyc.none => 'Not started',
+                }),
+                Fact('Verified badge', u.badge ? 'Active' : 'Not active'),
+                Fact('Risk flags', u.suspended ? '1 report' : 'None'),
+                const Fact('Last login', 'Today, 08:51'),
+              ]),
+              if (!u.brand)
+                Btn(
+                  'View public profile',
+                  () => context.push('/a/users/${u.id}/public-profile'),
+                  kind: BtnKind.outline,
+                )
+              else if (u.id == 'azania')
+                RowsCard([
+                  LinkRow(
+                    'View public profile',
+                    icon: KIcons.eye,
+                    onTap: () =>
+                        context.push('/a/users/${u.id}/public-profile'),
+                  ),
+                ]),
+            ],
+            1 => [
+              RowsCard([
+                const LinkRow(
+                  'Signed in',
+                  sub: 'Today, 08:51',
+                  icon: KIcons.lock,
+                ),
+                LinkRow(
+                  u.brand ? 'Funded a project' : 'Sent work',
+                  sub: '27 Dec, 14:02',
+                  icon: u.brand ? KIcons.wallet : KIcons.folder,
+                ),
+                LinkRow(
+                  'Sent identity details',
+                  sub: '16 Dec, 10:40',
+                  icon: KIcons.shieldTick,
+                  onTap: () => context.push('/a/reviews/${u.id}'),
+                ),
+              ]),
+            ],
+            _ => [
+              if (u.socials.isEmpty)
+                KCard(padding: const EdgeInsets.symmetric(vertical: 56), [
+                  Center(child: KText('No accounts connected', b(18))),
+                ])
+              else
+                RowsCard([
+                  for (final (p, n) in u.socials)
+                    LinkRow(
+                      p.label,
+                      sub: '@${u.id} · $n',
+                      icon: p.icon,
+                      onTap: () => _social(context, u, p, n),
+                    ),
+                ]),
+            ],
+          }),
+        ),
+      ],
+    ),
+  );
+}
+
+void userActions(BuildContext context, AdminUser u) {
+  final repo = _repo(context);
+  Future<void> save(AdminUser next, String done) async {
+    await repo.saveUser(next);
+    if (context.mounted) toast(context, done);
+  }
+
+  showActions(context, u.name, [
+    if (!u.brand)
+      (
+        KIcons.star,
+        u.featured ? 'Remove from Discover' : 'Feature on Discover',
+        u.featured ? 'Back to the normal place' : 'Shown higher in search',
+        () => save(
+          u.copyWith(featured: !u.featured),
+          u.featured ? 'No longer featured' : 'Featured',
+        ),
+      ),
+    (
+      KIcons.edit2,
+      'Edit profile',
+      null,
+      () => context.push('/a/users/${u.id}/edit'),
+    ),
+    (KIcons.verified, 'Verified badge', null, () => _badge(context, u)),
+    if (u.socials.isNotEmpty)
+      (
+        KIcons.instagram,
+        'Social accounts',
+        null,
+        () => _social(context, u, u.socials.first.$1, u.socials.first.$2),
+      ),
+    if (u.suspended)
+      (
+        KIcons.refresh,
+        'Activate user',
+        'Full access again',
+        () async {
+          final yes = await confirm(
+            context,
+            title: 'Activate ${u.name}?',
+            sub: 'They get full access to their account again.',
+            action: 'Activate',
+          );
+          if (yes) {
+            await save(u.copyWith(suspended: false), "User is active again");
+          }
+        },
+      )
+    else
+      (
+        KIcons.lock,
+        'Suspend user',
+        'Block campaigns and proposals',
+        () => suspendUser(context, u),
+      ),
+    (
+      KIcons.trash2,
+      'Delete user',
+      'Removes the account and history',
+      () async {
+        final yes = await confirm(
+          context,
+          title: 'Delete ${u.name}?',
+          sub: 'This removes the account and its history. It can’t be undone.',
+          action: 'Delete',
+          quiet: true,
+        );
+        if (!yes) return;
+        await repo.deleteUser(u.id);
+        if (!context.mounted) return;
+        toast(context, 'User deleted');
+        context.go('/a/users');
+      },
+    ),
+  ]);
+}
+
+Future<void> suspendUser(BuildContext context, AdminUser u) async {
+  final yes = await confirm(
+    context,
+    title: 'Suspend ${u.name}?',
+    sub: 'They can’t apply, post or get paid until you activate them again.',
+    action: 'Suspend',
+    quiet: true,
+  );
+  if (!yes || !context.mounted) return;
+  await _repo(context).saveUser(u.copyWith(suspended: true));
+  if (context.mounted) toast(context, 'User suspended');
+}
+
+void _badge(BuildContext context, AdminUser u) {
+  var on = u.badge;
+  showSheet(
+    context,
+    'Verified badge',
+    (sheet) => StatefulBuilder(
+      builder: (sheet, set) => VStack(18, [
+        KText(
+          u.badge
+              ? '${u.name} paid for the badge on 18 Dec.'
+              : '${u.name} has not paid for the badge.',
+          r(14),
+          color: sheet.k.muted,
+        ),
+        KCard([
+          Row(
+            spacing: 12,
+            children: [
+              const Expanded(
+                child: TitleSub(
+                  'Show the badge',
+                  'People see it on the profile and in search',
+                  subSize: 13,
+                ),
+              ),
+              KSwitch(
+                on,
+                (v) => set(() => on = v),
+                label: 'Show the badge',
+                inactiveTrack: sheet.darkTrack,
+              ),
+            ],
+          ),
+        ]),
+        Btn('Save', () async {
+          Navigator.pop(sheet);
+          await _repo(context).saveUser(u.copyWith(badge: on));
+          if (context.mounted) toast(context, 'Saved');
+        }),
+      ]),
+    ),
+  );
+}
+
+void _social(BuildContext context, AdminUser u, Platform p, String n) =>
+    showSheet(context, p.label, (sheet) {
+      var count = n.split(' ').first;
+      Future<void> done(List<(Platform, String)> socials, String text) async {
+        Navigator.pop(sheet);
+        await _repo(context).saveUser(u.copyWith(socials: socials));
+        if (context.mounted) toast(context, text);
+      }
+
+      return VStack(18, [
+        KText('@${u.id} · $n · synced 2 h ago', r(14), color: sheet.k.muted),
+        Field('Username', value: u.id),
+        Field('Followers', value: count, onChanged: (v) => count = v),
+        Btn(
+          'Save changes',
+          () => done([
+            for (final s in u.socials) s.$1 == p ? (p, '$count followers') : s,
+          ], 'Saved'),
+        ),
+        Btn(
+          'Refresh now',
+          () => done(u.socials, 'Account refreshed'),
+          kind: BtnKind.light,
+        ),
+        Btn(
+          'Disconnect',
+          () => done(
+            u.socials.where((s) => s.$1 != p).toList(),
+            'Account disconnected',
+          ),
+          kind: BtnKind.danger,
+        ),
+      ]);
+    });
+
+class EditUserView extends StatelessWidget {
+  const EditUserView(this.id, {super.key});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => AdminOne<AdminUser>(
+    load: _repo(context).users,
+    placeholder: SampleAdmin.users.first,
+    find: (u) => u.id == id,
+    builder: (context, u, _) {
+      var name = u.name, bio = u.bio, followers = groupDigits(u.followers);
+      return KPage(
+        key: ValueKey(Skeleton.of(context)),
+        title: 'Edit user',
+        footer: [
+          Btn('Save changes', () async {
+            if (name.trim().isEmpty) return;
+            await _repo(context).saveUser(
+              u.copyWith(
+                name: name.trim(),
+                bio: bio.trim(),
+                followers: int.tryParse(
+                  followers.replaceAll(RegExp(r'\D'), ''),
+                ),
+              ),
+            );
+            if (!context.mounted) return;
+            toast(context, 'Saved');
+            goBack(context, '/a/users/$id');
+          }),
+        ],
+        children: [
+          Center(child: Photo.round(u.photo, 80)),
+          KText(
+            u.brand ? 'Brand profile' : 'Creator profile',
+            m(14),
+            color: context.k.muted,
+            align: TextAlign.center,
+          ),
+          Field('Display name', value: name, onChanged: (v) => name = v),
+          Field('Username', value: u.id),
+          Field('Bio', value: bio, onChanged: (v) => bio = v),
+          if (!u.brand) ...[
+            Field(
+              'Followers',
+              value: followers,
+              keyboard: TextInputType.number,
+              onChanged: (v) => followers = v,
+            ),
+            KText(
+              'Only change followers if the sync keeps returning 0.',
+              r(13),
+              color: context.k.muted,
+            ),
+          ],
+        ],
+      );
+    },
+  );
+}
+
+StatusBadge _checkBadge(Kyc k) => switch (k) {
+  Kyc.approved => const StatusBadge('Verified', Tone.good),
+  Kyc.declined => const StatusBadge('Rejected', Tone.quiet),
+  _ => const StatusBadge('Pending', Tone.wait),
+};
+
+class ChecksView extends StatelessWidget {
+  const ChecksView({super.key});
+
+  @override
+  Widget build(BuildContext context) => AdminList<IdentityCheck>(
+    title: 'Verifications',
+    what: 'Checks',
+    load: _repo(context).checks,
+    placeholder: SampleAdmin.checks,
+    hint: 'Search name, email or document',
+    text: (c) => '${c.name} ${c.number} ${c.contact.first.$2}',
+    chips: {
+      'Pending': (c) => c.kyc == Kyc.review,
+      'Verified': (c) => c.kyc == Kyc.approved,
+      'Rejected': (c) => c.kyc == Kyc.declined,
+      'All': (_) => true,
+    },
+    group: (c) => c.day,
+    header: (context, all) {
+      final waiting = all.where((c) => c.kyc == Kyc.review).toList();
+      return [
+        KCard(
+          color: Brand.green,
+          onTap: waiting.isEmpty
+              ? null
+              : () => context.push('/a/reviews/${waiting.first.userId}'),
+          [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      KText('Waiting for review', m(14), color: Colors.black),
+                      KText(
+                        waiting.length == 1
+                            ? '1 person'
+                            : '${waiting.length} people',
+                        h(40),
+                        color: Colors.black,
+                      ),
+                    ],
+                  ),
+                ),
+                Faces([
+                  for (final c in waiting.take(3)) c.photo,
+                ], ring: Colors.white),
+              ],
+            ),
+          ],
+        ),
+        const NumberCards([('Verified', '1,846'), ('Rejected', '92')]),
+      ];
+    },
+    row: (context, c) => LinkRow(
+      c.name,
+      sub:
+          '${c.number} · ${c.files.length == 1 ? '1 file' : '${c.files.length} files'}',
+      photo: c.photo,
+      small: true,
+      trailing: RowEnd(c.when, _checkBadge(c.kyc)),
+      onTap: () => context.push('/a/reviews/${c.userId}'),
+    ),
+  );
+}
+
+/// White boxes side by side, each with a small label and a number.
+class NumberCards extends StatelessWidget {
+  const NumberCards(this.items, {super.key, this.hot = false});
+
+  final List<(String, String)> items;
+
+  /// The first box is green.
+  final bool hot;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 10,
+    children: [
+      for (final (i, (label, value)) in items.indexed)
+        Expanded(
+          child: KCard(
+            radius: 28,
+            gap: 4,
+            color: hot && i == 0 ? Brand.green : null,
+            padding: const EdgeInsets.all(16),
+            [
+              KText(
+                label,
+                r(12),
+                color: hot && i == 0 ? Colors.black : context.k.muted,
+              ),
+              KText(value, b(20), color: hot && i == 0 ? Colors.black : null),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+class CheckView extends StatefulWidget {
+  const CheckView(this.id, {super.key});
+
+  final String id;
+
+  @override
+  State<CheckView> createState() => _CheckViewState();
+}
+
+class _CheckViewState extends State<CheckView> {
+  final _seen = <int>{};
+
+  @override
+  Widget build(BuildContext context) => AdminOne<IdentityCheck>(
+    load: _repo(context).checks,
+    placeholder: SampleAdmin.checks.first,
+    find: (c) => c.userId == widget.id,
+    builder: (context, c, all) {
+      final open = c.kyc == Kyc.review;
+      final kind = c.brand ? 'Brand' : 'Creator';
+      return KPage(
+        title: 'Verification',
+        onBack: () => goBack(context, '/a/reviews'),
+        action: RoundBtn(
+          KIcons.moreH,
+          () => _more(context, c),
+          label: 'More',
+          glass: true,
+        ),
+        footer: [
+          if (open)
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: Btn(
+                    'Reject',
+                    () => _reject(context, c),
+                    kind: BtnKind.danger,
+                  ),
+                ),
+                Expanded(
+                  child: Btn('Approve', () => _approve(context, c, all)),
+                ),
+              ],
+            ),
+        ],
+        children: [
+          KCard(padding: const EdgeInsets.all(18), [
+            LinkRow(
+              c.name,
+              sub: '$kind · sent ${open ? 'today, ${c.when}' : c.when}',
+              photo: c.photo,
+              size: 50,
+              trailing: _checkBadge(c.kyc),
+            ),
+          ]),
+          KCard([
+            KText('Documents', b(16)),
+            for (final (t, f) in c.files)
+              LinkRow(
+                t,
+                sub: attachmentName(f),
+                icon: KIcons.document,
+                onTap: () => showDocument(context, t, f),
+              ),
+          ]),
+          CheckCard(
+            c.brand ? 'Business and identity' : 'Identity (NIDA)',
+            true,
+            c.identity,
+          ),
+          CheckCard('Contact information', true, c.contact),
+          if (c.socials.isNotEmpty)
+            CheckCard('Social media', true, [
+              ('Synced accounts', '${c.socials.length} synced'),
+              ...c.socials,
+            ]),
+          if (open)
+            KCard([
+              KText('Before you approve', b(16)),
+              for (final (i, t) in [
+                'Name and number match the document',
+                'Phone and email are valid',
+                c.brand
+                    ? 'The business is real and active'
+                    : 'Social accounts are live',
+              ].indexed)
+                Tap(
+                  label: t,
+                  selected: _seen.contains(i),
+                  onTap: () => setState(
+                    () => _seen.contains(i) ? _seen.remove(i) : _seen.add(i),
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 32),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        CheckDot(size: 24, on: _seen.contains(i)),
+                        Expanded(child: KText(t, b(14))),
+                      ],
+                    ),
+                  ),
+                ),
+            ])
+          else
+            KCard([
+              KText('Review', b(16)),
+              Fact('Submitted', c.when),
+              Fact('Reviewed', c.reviewed),
+              if (c.reason.isNotEmpty) Fact('Reason', c.reason),
+              const Fact('Reviewer', 'Krietas team'),
+            ]),
+        ],
+      );
+    },
+  );
+
+  Future<void> _approve(
+    BuildContext context,
+    IdentityCheck c,
+    List<IdentityCheck> all,
+  ) async {
+    final yes = await confirm(
+      context,
+      title: 'Approve ${c.name}?',
+      sub: c.brand
+          ? 'This marks ${c.name} as verified, so they can post campaigns and add project funds.'
+          : 'This marks ${c.name} as verified and turns on payouts and withdrawals.',
+      action: 'Approve',
+    );
+    if (!yes || !context.mounted) return;
+    await _repo(context).decideCheck(c, approve: true);
+    if (!context.mounted) return;
+    final left = all.where((x) => x.kyc == Kyc.review).length - 1;
+    await showDone(
+      context,
+      title: '${c.name} is verified',
+      sub:
+          '${c.brand ? '${c.name} can post campaigns now.' : '${c.name} can withdraw now.'} ${left == 0
+              ? 'Nobody else is waiting.'
+              : left == 1
+              ? '1 person is still waiting.'
+              : '$left people are still waiting.'}',
+      action: 'See who is waiting',
+      onAction: () => context.go('/a/reviews'),
+    );
+  }
+
+  void _reject(BuildContext context, IdentityCheck c) => askText(
+    context,
+    title: 'What needs to be fixed?',
+    sub: '${c.name} sees this and can send the details again.',
+    topics: const ['Photo', 'Name', 'Document'],
+    label: 'Reason',
+    hint: 'The photo of your NIDA card is blurry. Please take it again in good light.',
+    action: 'Reject',
+    onDone: (reason) async {
+      await _repo(context).decideCheck(c, approve: false, reason: reason);
+      if (!context.mounted) return;
+      toast(context, 'Verification rejected');
+      context.go('/a/reviews');
+    },
+  );
+
+  void _more(
+    BuildContext context,
+    IdentityCheck c,
+  ) => showActions(context, 'More actions', [
+    (
+      KIcons.profile,
+      'View user',
+      null,
+      () => context.push('/a/users/${c.userId}'),
+    ),
+    (
+      KIcons.trash2,
+      'Delete submission',
+      'So they can apply again',
+      () async {
+        final yes = await confirm(
+          context,
+          title: 'Delete this submission?',
+          sub:
+              'It clears the verification so ${c.name} can apply again. This can’t be undone.',
+          action: 'Delete',
+          quiet: true,
+        );
+        if (!yes || !context.mounted) return;
+        await _repo(context).deleteCheck(c);
+        if (!context.mounted) return;
+        toast(context, 'Submission deleted');
+        context.go('/a/reviews');
+      },
+    ),
+  ]);
+}
+
+/// A hire campaign or one from Create and earn.
+typedef _AnyCampaign = ({BrandCampaign? hire, EarnCampaign? earn});
+
+extension on _AnyCampaign {
+  String get title => hire?.campaign.title ?? earn!.title;
+  String get brand => hire?.campaign.brand.name ?? earn!.brand.name;
+  String get photo => hire?.campaign.photo ?? earn!.photo;
+  int get budget => hire?.campaign.max ?? earn!.budget;
+  List<Platform> get platforms => hire?.campaign.platforms ?? earn!.platforms;
+  bool about(String category) =>
+      hire?.campaign.category == category ||
+      (earn?.categories.contains(category) ?? false);
+  bool at(CampaignStage a, EarnStage b) => hire?.stage == a || earn?.stage == b;
+  (String, Tone) get badge =>
+      hire == null ? earnStage(earn!.stage) : stageBadge(hire!.stage);
+}
+
+class AdminCampaignsView extends StatelessWidget {
+  const AdminCampaignsView({super.key});
+
+  static Future<List<_AnyCampaign>> Function() _load(
+    AdminRepository admin,
+    EarnRepository earn,
+  ) =>
+      () async => [
+        for (final c in await admin.allCampaigns()) (hire: c, earn: null),
+        for (final c in await earn.earnCampaigns())
+          // A brand's draft is its own business.
+          if (c.stage != EarnStage.draft || c.byKrietas) (hire: null, earn: c),
+      ];
+
+  @override
+  Widget build(BuildContext context) => AdminList<_AnyCampaign>(
+    title: 'Campaigns',
+    what: 'Campaigns',
+    load: _load(_repo(context), context.read()),
+    placeholder: [for (final c in SampleAdmin.campaigns) (hire: c, earn: null)],
+    hint: 'Search campaigns or brands',
+    text: (c) => '${c.title} ${c.brand}',
+    cards: true,
+    action: RoundBtn(
+      KIcons.plus,
+      () => context.push('/a/earn/new'),
+      label: 'New Create and earn',
+      glass: true,
+    ),
+    chips: {
+      'All': (_) => true,
+      'Create and earn': (c) => c.earn != null,
+      'In review': (c) => c.at(CampaignStage.review, EarnStage.review),
+      'Open': (c) => c.at(CampaignStage.open, EarnStage.open),
+      'Closed': (c) => c.at(CampaignStage.closed, EarnStage.closed),
+    },
+    filters: {
+      'Category': [
+        anyOf('All'),
+        for (final x in const ['Food', 'Tech', 'Beauty', 'Travel', 'Fashion'])
+          only(x, (c) => c.about(x)),
+      ],
+      'Platform': [
+        anyOf('Any'),
+        for (final p in Platform.values)
+          only(p.label, (c) => c.platforms.contains(p)),
+      ],
+    },
+    campaignBudget: (c) => c.budget,
+    row: (context, c) => StatusCard(
+      photo: c.photo,
+      title: c.title,
+      sub: c.earn == null ? c.brand : '${c.brand} · Create and earn',
+      status: c.badge.$1,
+      tone: c.badge.$2,
+      left: 'Budget',
+      right: tsh(c.budget),
+      onTap: () => context.push(
+        c.hire != null
+            ? '/a/campaigns/${c.hire!.id}'
+            : c.earn!.stage == EarnStage.draft
+            ? '/a/earn/new?from=${c.earn!.id}'
+            : '/a/earn/${c.earn!.id}',
+      ),
+    ),
+  );
+}
+
+class CampaignReviewView extends StatelessWidget {
+  const CampaignReviewView(this.id, {super.key});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => AdminOne<BrandCampaign>(
+    load: _repo(context).allCampaigns,
+    placeholder: SampleAdmin.campaigns.first,
+    find: (c) => c.id == id,
+    builder: (context, c, all) {
+      final x = c.campaign;
+      final (label, tone) = stageBadge(c.stage);
+      final open = c.stage == CampaignStage.review;
+      return KPage(
+        title: open ? 'Campaign review' : 'Campaign',
+        onBack: () => goBack(context, '/a/campaigns'),
+        footer: [
+          if (open)
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: Btn(
+                    'Send back',
+                    () => askText(
+                      context,
+                      title: 'What should the brand change?',
+                      sub: 'They can edit and send it again.',
+                      label: 'Message to the brand',
+                      hint: 'Please say how many videos you need and where they will be posted.',
+                      action: 'Send back',
+                      quiet: false,
+                      onDone: (t) async {
+                        await _repo(context).decideCampaign(
+                          c.copyWith(note: t),
+                          CampaignStage.changes,
+                        );
+                        if (!context.mounted) return;
+                        toast(context, 'Sent back to the brand');
+                        context.go('/a/campaigns');
+                      },
+                    ),
+                    kind: BtnKind.outline,
+                  ),
+                ),
+                Expanded(
+                  child: Btn('Approve', () async {
+                    await _repo(context).decideCampaign(c, CampaignStage.open);
+                    if (!context.mounted) return;
+                    final left =
+                        all
+                            .where((a) => a.stage == CampaignStage.review)
+                            .length -
+                        1;
+                    await showDone(
+                      context,
+                      title: '${x.title} is live',
+                      sub:
+                          'Creators can apply now. ${left == 0
+                              ? 'Nothing else is waiting.'
+                              : left == 1
+                              ? '1 campaign is still waiting.'
+                              : '$left campaigns are still waiting.'}',
+                      action: 'See what is waiting',
+                      onAction: () => context.go('/a/campaigns'),
+                    );
+                  }),
+                ),
+              ],
+            )
+          else if (c.stage == CampaignStage.open)
+            Btn(
+              'Close campaign',
+              () => closeCampaign(context, c),
+              kind: BtnKind.danger,
+            ),
+        ],
+        children: [
+          CampaignCover(x, label, tone: tone),
+          KCard([
+            Fact('Budget', 'TSH ${short(x.min)} – ${short(x.max)}'),
+            Fact('Deadline', x.deadline),
+            Fact('Creators needed', '${c.places}'),
+          ]),
+          if (c.stage == CampaignStage.changes && c.note.isNotEmpty)
+            KCard(title: 'Message to the brand', [KText(c.note, r(14))]),
+          if (x.brief.isNotEmpty)
+            KCard([KText('The brief', b(16)), KText(x.brief, r(14))]),
+          if (x.needs.isNotEmpty)
+            KCard([
+              KText('Requirements', b(16)),
+              for (final n in x.needs) TickLine(n),
+            ]),
+        ],
+      );
+    },
+  );
+}
+
+Future<void> closeCampaign(BuildContext context, BrandCampaign c) async {
+  final yes = await confirm(
+    context,
+    title: 'Close ${c.campaign.title}?',
+    sub: 'No new creators can apply. Funded projects continue.',
+    action: 'Close campaign',
+    quiet: true,
+  );
+  if (!yes || !context.mounted) return;
+  await _repo(context).decideCampaign(c, CampaignStage.closed);
+  if (context.mounted) toast(context, 'Campaign closed');
+}
+
+class AdminApplicationsView extends StatelessWidget {
+  const AdminApplicationsView({super.key});
+
+  @override
+  Widget build(BuildContext context) => AdminList<AdminApplication>(
+    title: 'Applications',
+    what: 'Applications',
+    load: _repo(context).applications,
+    placeholder: SampleAdmin.applications,
+    hint: 'Creator, campaign or brand',
+    text: (a) => '${a.name} ${a.campaign}',
+    cards: true,
+    chips: {
+      'All': (_) => true,
+      'Pending': (a) => a.stage == ProposalStage.pending,
+      'Accepted': (a) => a.stage == ProposalStage.accepted,
+      'Rejected': (a) => a.stage == ProposalStage.rejected,
+    },
+    filterAction: 'Show applications',
+    filters: {
+      'Creator': [anyOf('All'), only('Verified only', (a) => a.verified)],
+      'Sent': [anyOf('Any time'), only('Today', (a) => a.today)],
+      'Price': [
+        anyOf('Any'),
+        sorted('Lowest first', (a, z) => a.price.compareTo(z.price)),
+        sorted('Highest first', (a, z) => z.price.compareTo(a.price)),
+      ],
+    },
+    row: (context, a) => StatusCard(
+      photo: a.photo,
+      round: true,
+      title: a.name,
+      sub: a.campaign,
+      status: switch (a.stage) {
+        ProposalStage.pending => 'Pending',
+        ProposalStage.rejected => 'Rejected',
+        _ => 'Accepted',
+      },
+      tone: switch (a.stage) {
+        ProposalStage.pending => Tone.wait,
+        ProposalStage.rejected => Tone.quiet,
+        _ => Tone.good,
+      },
+      left: 'Price',
+      right: tsh(a.price),
+      onTap: () => _actions(context, a),
+    ),
+  );
+
+  void _actions(BuildContext context, AdminApplication a) {
+    Future<void> set(ProposalStage s, String done) async {
+      await _repo(context).saveApplication(a.at(s));
+      if (context.mounted) toast(context, done);
+    }
+
+    showActions(context, a.name, [
+      if (a.stage == ProposalStage.pending) ...[
+        (
+          KIcons.check,
+          'Accept proposal',
+          'Creates a project waiting for funds',
+          () => set(ProposalStage.accepted, 'Proposal accepted'),
+        ),
+        (
+          KIcons.closeCircle,
+          'Reject proposal',
+          'Closes this application',
+          () => set(ProposalStage.rejected, 'Proposal rejected'),
+        ),
+      ],
+      (
+        KIcons.profile,
+        'View creator',
+        null,
+        () => context.push('/a/users/${a.userId}'),
+      ),
+      (
+        KIcons.folder,
+        'View campaign',
+        null,
+        () => context.push('/a/campaigns/${a.campaignId}'),
+      ),
+    ]);
+  }
+}
+
+class AdminWorkView extends StatelessWidget {
+  const AdminWorkView({super.key});
+
+  @override
+  Widget build(BuildContext context) => AdminList<ProjectFund>(
+    title: 'Deliverables',
+    what: 'Work',
+    load: () async => (await _repo(
+      context,
+    ).funds()).where((f) => f.work != JobStatus.accepted).toList(),
+    placeholder: SampleAdmin.funds,
+    cards: true,
+    chips: {
+      'All': (_) => true,
+      'Submitted': (f) => f.work == JobStatus.review,
+      'Revision': (f) => f.work == JobStatus.revision,
+      'Approved': (f) => f.work == JobStatus.approved,
+    },
+    row: (context, f) => StatusCard(
+      photo: f.id == 'ramadan' ? Photos.reach : f.photo,
+      title: f.title,
+      sub: '${f.creator} for ${f.brand}',
+      status: switch (f.work) {
+        JobStatus.revision => 'Revision requested',
+        JobStatus.approved => 'Approved',
+        _ => 'Under review',
+      },
+      tone: switch (f.work) {
+        JobStatus.revision => Tone.wait,
+        JobStatus.approved => Tone.good,
+        _ => Tone.info,
+      },
+      onTap: () => context.push('/a/funds/${f.id}'),
+    ),
+  );
+}
+
+(String, Tone) _reportBadge(ReportStage s) => switch (s) {
+  ReportStage.open => ('Open', Tone.bad),
+  ReportStage.reviewing => ('Reviewing', Tone.wait),
+  ReportStage.resolved => ('Resolved', Tone.good),
+  ReportStage.dismissed => ('Dismissed', Tone.quiet),
+};
+
+class ReportsView extends StatelessWidget {
+  const ReportsView({super.key});
+
+  @override
+  Widget build(BuildContext context) => AdminList<Report>(
+    title: 'Reports',
+    what: 'Reports',
+    load: _repo(context).reports,
+    placeholder: SampleAdmin.reports,
+    group: (x) => x.day,
+    chips: {
+      'Open': (x) => x.stage == ReportStage.open,
+      'Reviewing': (x) => x.stage == ReportStage.reviewing,
+      'Resolved': (x) => x.stage == ReportStage.resolved,
+      'Dismissed': (x) => x.stage == ReportStage.dismissed,
+    },
+    header: (context, all) {
+      int n(ReportStage s) => all.where((x) => x.stage == s).length;
+      return [
+        NumberCards(hot: true, [
+          ('Open', '${n(ReportStage.open)}'),
+          ('Reviewing', '${n(ReportStage.reviewing)}'),
+          ('Resolved', '${n(ReportStage.resolved)}'),
+        ]),
+      ];
+    },
+    row: (context, x) => LinkRow(
+      x.name,
+      small: true,
+      sub: x.reason,
+      photo: x.photo,
+      trailing: RowEnd(
+        x.when,
+        StatusBadge(_reportBadge(x.stage).$1, _reportBadge(x.stage).$2),
+      ),
+      onTap: () => context.push('/a/reports/${x.id}'),
+    ),
+  );
+}
+
+class ReportView extends StatelessWidget {
+  const ReportView(this.id, {super.key});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => AdminOne<Report>(
+    load: _repo(context).reports,
+    placeholder: SampleAdmin.reports.first,
+    find: (x) => x.id == id,
+    builder: (context, x, _) {
+      final (label, tone) = _reportBadge(x.stage);
+      final open =
+          x.stage == ReportStage.open || x.stage == ReportStage.reviewing;
+      return KPage(
+        title: 'Report',
+        onBack: () => goBack(context, '/a/reports'),
+        footer: [
+          if (open) ...[
+            Btn(
+              x.userId == null ? 'Close campaign' : 'Suspend account',
+              () => _stop(context, x),
+              kind: BtnKind.danger,
+            ),
+            Btn(
+              'Close report',
+              () => _close(context, x),
+              kind: BtnKind.outline,
+            ),
+          ],
+        ],
+        children: [
+          KCard(padding: const EdgeInsets.all(18), [
+            LinkRow(
+              x.name,
+              sub: 'Reported by ${x.by}',
+              photo: x.photo,
+              size: 50,
+              trailing: StatusBadge(label, tone),
+              onTap: () => context.push(
+                x.userId != null
+                    ? '/a/users/${x.userId}'
+                    : '/a/campaigns/${x.campaignId}',
+              ),
+            ),
+          ]),
+          KCard([KText(x.reason, b(16)), KText(x.words, r(14))]),
+          if (x.outcome.isNotEmpty)
+            KCard([KText('Outcome', b(16)), KText(x.outcome, r(14))]),
+          KText('Evidence', b(18)),
+          TileRow(columns: 2, [
+            for (final p in x.evidence)
+              Tap(
+                label: 'Open photo',
+                onTap: () => VideoPreview.open(context, p),
+                child: Photo(p, height: 170, radius: 28),
+              ),
+          ]),
+        ],
+      );
+    },
+  );
+
+  Future<void> _stop(BuildContext context, Report x) async {
+    final repo = _repo(context);
+    if (x.userId != null) {
+      final u = (await repo.users()).where((u) => u.id == x.userId).firstOrNull;
+      if (u != null && context.mounted) await suspendUser(context, u);
+    } else {
+      final c = (await repo.allCampaigns())
+          .where((c) => c.id == x.campaignId)
+          .firstOrNull;
+      if (c != null && context.mounted) await closeCampaign(context, c);
+    }
+  }
+
+  Future<void> _close(BuildContext context, Report x) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    var text = '';
+    var chosen = false;
+    final stage = await showSheet<ReportStage>(context, 'How does this end?', (
+      sheet,
+    ) {
+      void choose(ReportStage stage) {
+        if (chosen || ModalRoute.of(sheet)?.isCurrent != true) return;
+        chosen = true;
+        Navigator.pop(sheet, stage);
+      }
+
+      return StatefulBuilder(
+        builder: (sheet, set) => VStack(18, [
+          KText(
+            'Record the outcome for this local report.',
+            r(14),
+            color: sheet.k.muted,
+          ),
+          Field(
+            'What you found',
+            lines: 4,
+            hint: 'Describe the outcome',
+            onChanged: (v) => set(() => text = v),
+          ),
+          Btn(
+            'Mark as resolved',
+            () => choose(ReportStage.resolved),
+            enabled: text.trim().length > 2,
+          ),
+          Btn(
+            'Dismiss, nothing wrong',
+            () => choose(ReportStage.dismissed),
+            kind: BtnKind.light,
+          ),
+          // A repeat tap at the detail footer must be harmless.
+          Btn('Cancel', () => Navigator.pop(sheet), kind: BtnKind.outline),
+        ]),
+      );
+    });
+    if (stage == null || !context.mounted) return;
+    if (stage == ReportStage.dismissed &&
+        !await confirm(
+          context,
+          title: 'Dismiss this report?',
+          sub: x.name,
+          action: 'Dismiss report',
+        )) {
+      return;
+    }
+    if (!context.mounted) return;
+    await _repo(context).saveReport(x.at(stage, outcome: text.trim()));
+    if (!context.mounted) return;
+    toast(
+      context,
+      stage == ReportStage.resolved ? 'Report closed' : 'Report dismissed',
+    );
+    context.go('/a/reports');
+  }
+}
+
+class ContactNotesView extends StatelessWidget {
+  const ContactNotesView({super.key});
+
+  @override
+  Widget build(BuildContext context) => AdminList<ContactNote>(
+    title: 'Contact messages',
+    what: 'Messages',
+    load: _repo(context).contactNotes,
+    placeholder: SampleAdmin.notes,
+    cards: true,
+    chips: {
+      'New': (n) => n.stage == ContactStage.fresh,
+      'In progress': (n) => n.stage == ContactStage.progress,
+      'Resolved': (n) => n.stage == ContactStage.resolved,
+    },
+    row: (context, n) => KCard(onTap: () => _open(context, n), [
+      Row(
+        children: [
+          Expanded(child: KText(n.name, b(16))),
+          KText(n.when, r(12), color: context.k.muted),
+        ],
+      ),
+      KText(n.text, r(14)),
+      Row(
+        spacing: 10,
+        children: [
+          Expanded(
+            child: Btn(
+              'Spam',
+              () => _set(context, n, ContactStage.spam, 'Marked as spam'),
+              kind: BtnKind.light,
+            ),
+          ),
+          Expanded(
+            child: Btn('Reply', () => _reply(context, n), kind: BtnKind.dark),
+          ),
+        ],
+      ),
+    ]),
+  );
+
+  void _reply(BuildContext context, ContactNote n) =>
+      context.push('/a/email/new?to=${Uri.encodeComponent(n.name)}');
+
+  Future<void> _set(
+    BuildContext context,
+    ContactNote n,
+    ContactStage s,
+    String done,
+  ) async {
+    await _repo(context).saveContactNote(n.at(s));
+    if (context.mounted) toast(context, done);
+  }
+
+  void _open(BuildContext context, ContactNote n) => showSheet(
+    context,
+    n.name,
+    (sheet) {
+      Btn act(String label, BtnKind kind, VoidCallback run) => Btn(label, () {
+        Navigator.pop(sheet);
+        run();
+      }, kind: kind);
+      return VStack(14, [
+        KText('${n.email} · ${n.when} ago', r(14), color: sheet.k.muted),
+        KCard(radius: 24, [KText(n.text, r(15))]),
+        act('Reply', BtnKind.primary, () => _reply(context, n)),
+        if (n.stage == ContactStage.fresh)
+          act(
+            'In progress',
+            BtnKind.light,
+            () =>
+                _set(context, n, ContactStage.progress, 'Moved to In progress'),
+          ),
+        if (n.stage != ContactStage.resolved)
+          act(
+            'Resolved',
+            BtnKind.light,
+            () => _set(context, n, ContactStage.resolved, 'Marked as resolved'),
+          ),
+        act(
+          'Mark as spam',
+          BtnKind.danger,
+          () => _set(context, n, ContactStage.spam, 'Marked as spam'),
+        ),
+      ]);
+    },
+  );
+}
+
+class AdminDiscoverView extends StatefulWidget {
+  const AdminDiscoverView({super.key});
+
+  @override
+  State<AdminDiscoverView> createState() => _AdminDiscoverViewState();
+}
+
+class _AdminDiscoverViewState extends State<AdminDiscoverView> {
+  String _sort = 'Trust score';
+
+  @override
+  Widget build(BuildContext context) => LoadPage(
+    load: _repo(context).users,
+    placeholder: SampleAdmin.users,
+    builder: (context, all, loader) {
+      final list = all.where((u) => !u.brand && !u.suspended).toList()
+        ..sort(
+          (a, z) => switch (_sort) {
+            'Followers' => z.followers.compareTo(a.followers),
+            'ER' => z.er.compareTo(a.er),
+            _ => (z.featured ? 1 : 0).compareTo(a.featured ? 1 : 0),
+          },
+        );
+      return KPage(
+        title: 'Discover',
+        onBack: () => goBack(context, '/a'),
+        onRefresh: loader.load,
+        children: [
+          KText(
+            'Tap a creator to feature or hide them on Discover.',
+            r(14),
+            color: context.k.muted,
+          ),
+          ChipRow(
+            items: const ['Trust score', 'Followers', 'ER'],
+            value: _sort,
+            label: (s) => s,
+            onChanged: (s) => setState(() => _sort = s),
+          ),
+          TileRow(columns: 2, [
+            for (final u in list)
+              Tap(
+                label: u.name,
+                onTap: () => userActions(context, u),
+                child: Photo(
+                  u.id == 'jovination' ? Photos.reach : u.photo,
+                  height: 220,
+                  radius: 28,
+                  shade: Shades.tile,
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (u.featured) const GlassBadge('Featured'),
+                      const Spacer(),
+                      KText(u.name, b(17), color: Colors.white),
+                      KText(
+                        '${readable(u.followers)} · ${u.er}%',
+                        m(12),
+                        color: const Color(0xCCFFFFFF),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ]),
+        ],
+      );
+    },
+  );
+}
+
+/// 34200 becomes 34.2K.
+String readable(int v) => v < 1000
+    ? '$v'
+    : '${(v / 1000).toStringAsFixed(1).replaceFirst('.0', '')}K';

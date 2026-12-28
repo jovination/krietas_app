@@ -1,0 +1,935 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../data/services/sample_data.dart';
+import '../../../../domain/models/models.dart';
+import '../../../../domain/use_cases/fees.dart';
+import '../../../../domain/repositories/repositories.dart';
+import '../../../core/kit.dart';
+import '../../earn/views/earn_creator_views.dart';
+import '../view_models/withdraw_view_model.dart';
+
+/// One line of money. [withStatus] shows the badge instead of plus or minus.
+class MoveRow extends StatelessWidget {
+  const MoveRow(this.move, {super.key, this.withStatus = false});
+
+  final MoneyMove move;
+  final bool withStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = move;
+    final into = m.kind == MoveKind.received;
+    final title = m.kind == MoveKind.withdrawal && !withStatus
+        ? 'Withdrawal to ${m.title}'
+        : m.title;
+    final sub = m.status == MoveStatus.rejected
+        ? 'Back in your balance'
+        : [
+            if (withStatus && m.time.isNotEmpty) m.time,
+            m.party,
+            if (!withStatus && m.time.isNotEmpty) m.time,
+          ].join(' · ');
+    return Tap(
+      label: '$title, $sub, ${tsh(m.amount)}',
+      onTap: () => showMove(context, m),
+      child: Row(
+        spacing: 12,
+        children: [
+          MoneyIcon(
+            photo: m.photo,
+            icon: m.kind == MoveKind.payment ? KIcons.verified : KIcons.mobile,
+            incoming: m.kind == MoveKind.payment ? null : into,
+            failed: m.status == MoveStatus.rejected,
+          ),
+          Expanded(child: TitleSub(title, sub, size: 15, subSize: 12)),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 2,
+            children: [
+              KText(
+                withStatus
+                    ? tsh(m.amount)
+                    : '${into ? '+' : '−'} ${MoneyText.group(m.amount)}',
+                b(15),
+                color: into && !withStatus ? context.k.tintText : null,
+              ),
+              if (withStatus)
+                switch (m.status) {
+                  MoveStatus.done => const StatusBadge('Paid', Tone.good),
+                  MoveStatus.pending => const StatusBadge('Pending', Tone.wait),
+                  MoveStatus.rejected => const StatusBadge(
+                    'Rejected',
+                    Tone.quiet,
+                  ),
+                },
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lines grouped under their day.
+class MovesCard extends StatelessWidget {
+  const MovesCard(
+    this.moves, {
+    super.key,
+    this.withStatus = false,
+    this.header,
+  });
+
+  final List<MoneyMove> moves;
+  final bool withStatus;
+  final Widget? header;
+
+  @override
+  Widget build(BuildContext context) =>
+      KCard(padding: EdgeInsets.fromLTRB(20, header == null ? 18 : 6, 20, 20), [
+        ?header,
+        MoreList([
+          for (final (i, m) in moves.indexed)
+            VStack(16, [
+              if (i == 0 || moves[i - 1].day != m.day)
+                KText(m.day, b(12), color: context.k.muted),
+              MoveRow(m, withStatus: withStatus),
+            ]),
+        ]),
+      ]);
+}
+
+class NothingCard extends StatelessWidget {
+  const NothingCard(this.what, {super.key});
+
+  final String what;
+
+  @override
+  Widget build(BuildContext context) => KCard(
+    padding: const EdgeInsets.symmetric(vertical: 56, horizontal: 30),
+    gap: 8,
+    [
+      Center(child: KText('Nothing here yet', b(18))),
+      Center(
+        child: KText(
+          '$what with this status show here.',
+          r(14),
+          color: context.k.muted,
+          align: TextAlign.center,
+        ),
+      ),
+    ],
+  );
+}
+
+List<(String, String)> _receiptRows(MoneyMove m) => [
+  (m.title, tsh(m.gross)),
+  ('Checkout fee', tsh(m.amount - m.gross)),
+  ('Total', tsh(m.amount)),
+  ('Paid with', m.party),
+  ('Date', m.date),
+  ('Reference', m.reference),
+];
+
+Future<void> _statement(
+  BuildContext context,
+  String title,
+  Wallet w,
+  List<MoneyMove> moves,
+) => savePdf(
+  context,
+  file: 'krietas-${title.toLowerCase().replaceAll(' ', '-')}.pdf',
+  title: title,
+  subtitle: 'Available to withdraw: ${tsh(w.available)}',
+  rows: [
+    for (final m in moves)
+      (
+        '${m.date} · ${m.title}',
+        '${m.kind == MoveKind.received ? '+' : '-'} ${tsh(m.amount)} · ${switch (m.status) {
+          MoveStatus.pending => 'Pending',
+          MoveStatus.rejected => 'Rejected',
+          _ => m.kind == MoveKind.received ? 'In balance' : 'Paid',
+        }}',
+      ),
+  ],
+  done: 'Statement saved',
+);
+
+class EarningsView extends StatefulWidget {
+  const EarningsView({super.key});
+
+  @override
+  State<EarningsView> createState() => _EarningsViewState();
+}
+
+class _EarningsViewState extends State<EarningsView> {
+  bool _hidden = false;
+
+  @override
+  Widget build(BuildContext context) => LoadPage(
+    load: context.read<MoneyRepository>().wallet,
+    placeholder: Sample.wallet,
+    builder: (context, w, loader) => MoneyPage(
+      title: 'Earnings',
+      onRefresh: loader.load,
+      action: RoundBtn(
+        KIcons.download,
+        () => _statement(context, 'Earnings statement', w, w.moves),
+        label: 'Download statement',
+        glass: true,
+        bg: Brand.glassOnDark,
+        fg: Colors.white,
+      ),
+      wallet: [
+        BalanceBlock(
+          'Available to withdraw',
+          w.available,
+          hidden: _hidden,
+          onToggle: () => setState(() => _hidden = !_hidden),
+          note: w.moves.first.kind == MoveKind.received
+              ? '${tsh(w.moves.first.amount)} released today'
+              : null,
+        ),
+        QuickActions([
+          (KIcons.moneySend, 'Withdraw', () => startWithdraw(context)),
+          (KIcons.clock, 'History', () => context.push('/c/withdrawals')),
+          (KIcons.receipt, 'Payments', () => context.push('/c/payments')),
+          (KIcons.gift, 'Invite', () => context.push('/c/invite')),
+        ]),
+        Row(
+          spacing: 8,
+          children: [
+            WalletTile(KIcons.lock, tsh(w.held), 'Held for you'),
+            WalletTile(KIcons.arrowDownLeft, tsh(w.total), 'Total earned'),
+          ],
+        ),
+      ],
+      sheet: [
+        KCard(
+          color: Brand.green,
+          gap: 4,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+          [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                KText('Earned this month', m(14), color: Colors.black),
+                KText('December', b(14), color: Colors.black),
+              ],
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: MoneyText(w.month, size: 32, color: Colors.black),
+            ),
+            CurveChart(w.months, MoneyText.group(w.month)),
+          ],
+        ),
+        const MyVideosCard(),
+        MovesCard(
+          w.moves.where((m) => m.kind != MoveKind.payment).take(3).toList(),
+          header: SectionTitle(
+            'Transactions',
+            onAll: () => context.push('/c/transactions'),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class TransactionsView extends StatefulWidget {
+  const TransactionsView({super.key});
+
+  @override
+  State<TransactionsView> createState() => _TransactionsViewState();
+}
+
+class _TransactionsViewState extends State<TransactionsView> {
+  int _i = 0;
+
+  @override
+  Widget build(BuildContext context) => LoadPage(
+    load: context.read<MoneyRepository>().wallet,
+    placeholder: Sample.wallet,
+    builder: (context, w, loader) {
+      final list = w.moves
+          .where(
+            (m) => switch (_i) {
+              1 => m.kind == MoveKind.received,
+              2 => m.kind != MoveKind.received,
+              _ => true,
+            },
+          )
+          .toList();
+      return KPage(
+        title: 'Transactions',
+        onRefresh: loader.load,
+        children: [
+          Pills(
+            const ['All', 'Money in', 'Money out'],
+            _i,
+            (i) => setState(() => _i = i),
+            offBg: context.k.card,
+          ),
+          MovesCard(list),
+        ],
+      );
+    },
+  );
+}
+
+class WithdrawalsView extends StatefulWidget {
+  const WithdrawalsView({super.key});
+
+  @override
+  State<WithdrawalsView> createState() => _WithdrawalsViewState();
+}
+
+class _WithdrawalsViewState extends State<WithdrawalsView> {
+  String _show = 'All';
+
+  @override
+  Widget build(BuildContext context) => LoadPage(
+    load: context.read<MoneyRepository>().wallet,
+    placeholder: Sample.wallet,
+    builder: (context, w, loader) {
+      final list = w.moves
+          .where((m) => m.kind == MoveKind.withdrawal)
+          .where(
+            (m) => switch (_show) {
+              'Pending' => m.status == MoveStatus.pending,
+              'Paid' => m.status == MoveStatus.done,
+              'Rejected' => m.status == MoveStatus.rejected,
+              _ => true,
+            },
+          )
+          .toList();
+      return MoneyPage(
+        title: 'Withdrawals',
+        onRefresh: loader.load,
+        action: RoundBtn(
+          KIcons.download,
+          () => _statement(context, 'Withdrawals statement', w, [
+            for (final m in w.moves)
+              if (m.kind == MoveKind.withdrawal) m,
+          ]),
+          label: 'Download statement',
+          glass: true,
+          bg: Brand.glassOnDark,
+          fg: Colors.white,
+        ),
+        wallet: [
+          BalanceBlock('Paid to you so far', w.paid, size: 40),
+          Row(
+            spacing: 8,
+            children: [
+              WalletTile(KIcons.clock, tsh(w.onTheWay), 'On its way'),
+              WalletTile(
+                KIcons.moneySend,
+                tsh(w.available),
+                'Ready to withdraw',
+                onTap: () => startWithdraw(context),
+              ),
+            ],
+          ),
+        ],
+        sheet: [
+          ChipRow(
+            items: const ['All', 'Pending', 'Paid', 'Rejected'],
+            value: _show,
+            label: (s) => s,
+            onChanged: (s) => setState(() => _show = s),
+          ),
+          list.isEmpty
+              ? const NothingCard('Withdrawals')
+              : MovesCard(list, withStatus: true),
+        ],
+      );
+    },
+  );
+}
+
+class PaymentsView extends StatefulWidget {
+  const PaymentsView({super.key});
+
+  @override
+  State<PaymentsView> createState() => _PaymentsViewState();
+}
+
+class _PaymentsViewState extends State<PaymentsView> {
+  String _show = 'All';
+
+  @override
+  Widget build(BuildContext context) => LoadPage(
+    load: context.read<MoneyRepository>().wallet,
+    placeholder: Sample.wallet,
+    builder: (context, w, loader) {
+      final all = w.moves.where((m) => m.kind == MoveKind.payment).toList();
+      final list = _show == 'All' || _show == 'Paid' ? all : <MoneyMove>[];
+      return MoneyPage(
+        title: 'Payments',
+        onRefresh: loader.load,
+        wallet: [
+          BalanceBlock(
+            'You paid Krietas',
+            all.fold(0, (a, m) => a + m.amount),
+            size: 40,
+          ),
+          KText(
+            all.length == 1 ? '1 receipt' : '${all.length} receipts',
+            m(14),
+            color: Brand.green,
+          ),
+        ],
+        sheet: [
+          ChipRow(
+            items: const ['All', 'Paid', 'Pending', 'Failed'],
+            value: _show,
+            label: (s) => s,
+            onChanged: (s) => setState(() => _show = s),
+          ),
+          list.isEmpty
+              ? const NothingCard('Payments')
+              : MovesCard(list, withStatus: true),
+          if (list.isNotEmpty)
+            KText(
+              'Each completed payment has a PDF receipt, also sent to your email.',
+              r(14),
+              color: context.k.muted,
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// Details of one line: money received, a withdrawal or a receipt.
+void showMove(BuildContext context, MoneyMove m) => showSheet(context, null, (
+  sheet,
+) {
+  void leave(VoidCallback f) {
+    Navigator.pop(sheet);
+    f();
+  }
+
+  final help = Btn(
+    'Get help',
+    () => leave(() => context.push('/support')),
+    kind: BtnKind.light,
+  );
+  return VStack(18, [
+    if (m.kind == MoveKind.payment) const Center(child: Wordmark(height: 26)),
+    Row(
+      children: [
+        Expanded(
+          child: KText(
+            '${m.kind == MoveKind.received ? '+ ' : ''}${tsh(m.amount)}',
+            h(m.kind == MoveKind.payment ? 40 : 32),
+          ),
+        ),
+        switch ((m.kind, m.status)) {
+          (MoveKind.received, _) => const StatusBadge('In balance', Tone.good),
+          (_, MoveStatus.pending) => const StatusBadge('Pending', Tone.wait),
+          (_, MoveStatus.rejected) => const StatusBadge('Rejected', Tone.quiet),
+          _ => const StatusBadge('Paid', Tone.good),
+        },
+      ],
+    ),
+    KCard([
+      ...switch (m.kind) {
+        MoveKind.received => [
+          Fact('Campaign', m.title),
+          Fact('From', m.party),
+          Fact('Project funds', tsh(m.gross)),
+          Fact('Platform fee (5%)', '− ${tsh(m.gross - m.amount)}'),
+          Fact('You received', tsh(m.amount)),
+          Fact('Date', m.date),
+        ],
+        MoveKind.withdrawal => [
+          Fact('Sent to', '${m.title} · ${m.party}'),
+          Fact('Requested', m.date),
+          Fact('Reference', m.reference),
+          const Fact('Payout fee', 'TSH 0'),
+          Fact('You receive', tsh(m.amount)),
+        ],
+        MoveKind.payment => [
+          Fact(m.title, tsh(m.gross)),
+          Fact('Checkout fee', tsh(m.amount - m.gross)),
+          Fact('Paid with', m.party),
+          Fact('Date', m.date),
+          Fact('Reference', m.reference),
+        ],
+      },
+    ]),
+    if (m.note.isNotEmpty) KText(m.note, r(14), color: sheet.k.muted),
+    ...switch ((m.kind, m.status)) {
+      (MoveKind.received, _) => [
+        Btn('Withdraw', () => leave(() => startWithdraw(context))),
+      ],
+      (MoveKind.payment, _) => [
+        Row(
+          spacing: 10,
+          children: [
+            Expanded(
+              child: Btn(
+                'Share',
+                () => leave(
+                  () => sharePdf(
+                    context,
+                    file: 'krietas-receipt-${m.reference}.pdf',
+                    title: 'Receipt',
+                    subtitle: '${m.title} · ${tsh(m.amount)}',
+                    rows: _receiptRows(m),
+                  ),
+                ),
+                kind: BtnKind.outline,
+              ),
+            ),
+            Expanded(
+              child: Btn(
+                'Download PDF',
+                () => leave(
+                  () => savePdf(
+                    context,
+                    file: 'krietas-receipt-${m.reference}.pdf',
+                    title: 'Receipt',
+                    subtitle: '${m.title} · ${tsh(m.amount)}',
+                    rows: _receiptRows(m),
+                    done: 'Receipt saved',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+      (_, MoveStatus.pending) => [
+        help,
+        Btn(
+          'Cancel withdrawal',
+          () => leave(() async {
+            final yes = await confirm(
+              context,
+              title: 'Cancel this withdrawal?',
+              sub: '${tsh(m.amount)} goes back to your balance right away.',
+              cancel: 'Keep it',
+              action: 'Cancel it',
+              quiet: true,
+            );
+            if (!yes || !context.mounted) return;
+            await context.read<MoneyRepository>().cancelWithdrawal(m.id);
+            if (context.mounted) toast(context, 'Withdrawal cancelled');
+          }),
+          kind: BtnKind.danger,
+        ),
+      ],
+      (_, MoveStatus.rejected) => [
+        Btn('Withdraw again', () => leave(() => startWithdraw(context))),
+        help,
+      ],
+      _ => [help],
+    },
+  ]);
+});
+
+class WithdrawView extends StatelessWidget {
+  const WithdrawView({super.key});
+
+  @override
+  Widget build(BuildContext context) => LoadPage(
+    load: context.read<MoneyRepository>().wallet,
+    placeholder: Sample.wallet,
+    builder: (context, w, _) => ChangeNotifierProvider(
+      key: ValueKey(Skeleton.of(context)),
+      create: (c) => WithdrawViewModel(c.read(), w),
+      child: _WithdrawForm(w),
+    ),
+  );
+}
+
+class _WithdrawForm extends StatelessWidget {
+  const _WithdrawForm(this.wallet);
+  final Wallet wallet;
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<WithdrawViewModel>();
+    final w = wallet;
+    final problem = Withdrawals.problem(vm.amount, w.available);
+    Widget chip(String label, int v) {
+      final on = vm.amount == v;
+      return Tap(
+        label: label,
+        selected: on,
+        onTap: () => vm.set(v),
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: on ? Brand.green : const Color(0x24FFFFFF),
+            borderRadius: BorderRadius.circular(40),
+          ),
+          child: Center(
+            widthFactor: 1,
+            child: KText(label, m(14), color: on ? Colors.black : Colors.white),
+          ),
+        ),
+      );
+    }
+
+    return MoneyPage(
+      title: 'Withdraw',
+      close: true,
+      wallet: [
+        FromTo(
+          from: Party(
+            KIcons.wallet,
+            'From',
+            'Krietas balance',
+            trailing: KText(
+              tsh(w.available),
+              m(14),
+              color: const Color(0xCCFFFFFF),
+            ),
+          ),
+          to: Party(
+            KIcons.mobile,
+            'To ${w.payoutProvider}',
+            w.payoutAccount,
+            trailing: SmallBtn(
+              'Change',
+              () => changeNumber(context, w),
+              kind: BtnKind.onDark,
+            ),
+          ),
+        ),
+        Column(
+          spacing: 6,
+          children: [
+            MoneyText(vm.amount),
+            KText(
+              problem ?? 'Available ${tsh(w.available)} · minimum TSH 10,000',
+              r(12),
+              color: problem == null
+                  ? const Color(0xA6FFFFFF)
+                  : const Color(0xFFFFCF66),
+            ),
+          ],
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 8,
+          children: [
+            if (w.available > 50000) chip('50,000', 50000),
+            if (w.available > 200000) chip('200,000', 200000),
+            chip('All', w.available),
+          ],
+        ),
+      ],
+      sheet: [Keypad(vm.key)],
+      footer: [
+        Btn(
+          'Withdraw ${tsh(vm.amount)}',
+          () => _confirm(context, vm),
+          enabled: problem == null,
+        ),
+      ],
+    );
+  }
+
+  void _confirm(BuildContext context, WithdrawViewModel vm) {
+    showSheet(
+      context,
+      'Withdraw ${tsh(vm.amount)}',
+      (sheet) => Builder(
+        builder: (sheet) {
+          Future<void> send() async {
+            Navigator.pop(sheet);
+            late MoneyMove receipt;
+            try {
+              receipt = await vm.send();
+            } on StateError catch (error) {
+              if (context.mounted) toast(context, error.message);
+              return;
+            }
+            if (context.mounted) {
+              context.pushReplacement(
+                Uri(
+                  path: '/c/withdraw/sent',
+                  queryParameters: {'id': receipt.id},
+                ).toString(),
+              );
+            }
+          }
+
+          return VStack(18, [
+            KText(
+              'Confirm with your passkey (demo). No money will move.',
+              r(15),
+              color: sheet.k.muted,
+            ),
+            KCard([
+              Fact('To ${wallet.payoutProvider}', wallet.payoutAccount),
+              const Fact('Payout fee', 'TSH 0'),
+              Fact('You receive', tsh(vm.amount), big: true),
+            ]),
+            Btn('Use passkey', send),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+class Keypad extends StatelessWidget {
+  const Keypad(this.onKey, {super.key});
+
+  final ValueChanged<String> onKey;
+
+  @override
+  Widget build(BuildContext context) => VStack(8, [
+    for (final row in const [
+      ['1', '2', '3'],
+      ['4', '5', '6'],
+      ['7', '8', '9'],
+      ['000', '0', '⌫'],
+    ])
+      Row(
+        spacing: 8,
+        children: [
+          for (final x in row)
+            Expanded(
+              child: Tap(
+                label: x == '⌫' ? 'Delete' : x,
+                onTap: () => onKey(x),
+                child: Container(
+                  height: 54,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: context.k.card,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: x == '⌫'
+                      ? const KIcon(KIcons.chevronLeft)
+                      : KText(x, m(24)),
+                ),
+              ),
+            ),
+        ],
+      ),
+  ]);
+}
+
+class WithdrawSentView extends StatelessWidget {
+  const WithdrawSentView(this.id, {super.key});
+
+  final String? id;
+
+  @override
+  Widget build(BuildContext context) => LoadPage<Wallet>(
+    load: context.read<MoneyRepository>().wallet,
+    placeholder: Sample.wallet,
+    builder: (context, wallet, _) {
+      final move = wallet.moves
+          .where((m) => m.kind == MoveKind.withdrawal && m.id == id)
+          .firstOrNull;
+      if (move == null) {
+        return KPage(
+          title: 'Withdrawal unavailable',
+          children: [
+            Btn('See withdrawals', () => context.go('/c/withdrawals')),
+          ],
+        );
+      }
+      return MoneyResult(
+        value: move.amount,
+        sub: 'On its way to your ${move.title}',
+        ticketLabel: 'Sent to',
+        ticketTitle: move.party,
+        rows: [
+          ('Payout fee', 'TSH 0'),
+          ('You receive', tsh(move.amount)),
+          ('Requested', move.date),
+          ('Reference', move.reference),
+          (
+            'Status',
+            move.status == MoveStatus.pending ? 'Pending' : move.status.name,
+          ),
+        ],
+        buttons: [
+          Btn(
+            'See withdrawals',
+            () => context.pushReplacement('/c/withdrawals'),
+          ),
+          Btn('Go to home', () => context.go('/c'), kind: BtnKind.onDark),
+        ],
+      );
+    },
+  );
+}
+
+/// Mobile money network and number, or a bank account.
+void changeNumber(BuildContext context, Wallet w) =>
+    w.bank != null ? _bank(context, w) : _mobile(context, w);
+
+void _mobile(BuildContext context, Wallet w) => pickNumber(
+  context,
+  w.network,
+  w.phone,
+  context.read<MoneyRepository>().setNumber,
+  onBank: () => _bank(context, w),
+);
+
+void pickNumber(
+  BuildContext context,
+  String network,
+  String phone,
+  void Function(String network, String phone) onSave, {
+  VoidCallback? onBank,
+}) => showSheet(
+  context,
+  'Mobile money number',
+  (sheet) => StatefulBuilder(
+    builder: (sheet, set) => VStack(18, [
+      MoneyNetworks(network, (n) => set(() => network = n)),
+      Field(
+        'Phone number',
+        icon: KIcons.mobile,
+        value: phone,
+        keyboard: TextInputType.phone,
+        onChanged: (v) => set(() => phone = v),
+      ),
+      Btn('Save number', () {
+        Navigator.pop(sheet);
+        onSave(network, phone.trim());
+        toast(context, 'Saved');
+      }, enabled: phone.replaceAll(RegExp(r'\D'), '').length >= 9),
+      if (onBank != null)
+        Btn('Use a bank account', () {
+          Navigator.pop(sheet);
+          onBank();
+        }, kind: BtnKind.light),
+    ]),
+  ),
+);
+
+class MoneyNetworks extends StatelessWidget {
+  const MoneyNetworks(this.value, this.onChanged, {super.key});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => RowsCard(gap: 14, [
+    for (final (n, who) in const [
+      ('M-Pesa', 'Vodacom'),
+      ('Mixx by Yas', 'Yas'),
+      ('Airtel Money', 'Airtel'),
+    ])
+      LinkRow(
+        n,
+        sub: who,
+        icon: KIcons.mobile,
+        onTap: () => onChanged(n),
+        trailing: RadioDot(n == value),
+      ),
+  ]);
+}
+
+void _bank(BuildContext context, Wallet w) {
+  var name = w.bank?.name ?? '';
+  var holder = w.bank?.holder ?? '';
+  var number = w.bank?.account ?? '';
+  showSheet(
+    context,
+    'Bank account',
+    (sheet) => StatefulBuilder(
+      builder: (sheet, set) => VStack(18, [
+        Field(
+          'Bank name',
+          hint: 'CRDB Bank',
+          value: name,
+          onChanged: (v) => set(() => name = v),
+        ),
+        Field(
+          'Account name',
+          hint: 'As the bank has it',
+          value: holder,
+          onChanged: (v) => set(() => holder = v),
+        ),
+        Field(
+          'Account number',
+          hint: '0150 0000 0000',
+          keyboard: TextInputType.number,
+          value: number,
+          onChanged: (v) => set(() => number = v),
+        ),
+        Btn(
+          'Save account',
+          () async {
+            await context.read<MoneyRepository>().setBank(
+              name.trim(),
+              holder.trim(),
+              number.trim(),
+            );
+            if (sheet.mounted) Navigator.pop(sheet);
+          },
+          enabled:
+              name.trim().isNotEmpty &&
+              holder.trim().isNotEmpty &&
+              RegExp(r'^\d+$').hasMatch(number.replaceAll(' ', '')),
+        ),
+        Btn('Use mobile money', () {
+          Navigator.pop(sheet);
+          _mobile(context, w);
+        }, kind: BtnKind.light),
+      ]),
+    ),
+  );
+}
+
+/// Opens the withdraw page, or explains that identity comes first.
+Future<void> startWithdraw(BuildContext context) async {
+  final a = await context.read<AccountRepository>().account();
+  if (!context.mounted) return;
+  if (a.kyc == Kyc.approved) {
+    context.push('/c/withdraw');
+    return;
+  }
+  final w = await context.read<MoneyRepository>().wallet();
+  if (!context.mounted) return;
+  final waiting = a.kyc == Kyc.review;
+  showSheet(
+    context,
+    null,
+    (sheet) => VStack(18, [
+      const Center(
+        child: IconDot(
+          KIcons.verified,
+          size: 70,
+          bg: Brand.green,
+          fg: Colors.black,
+        ),
+      ),
+      KText(
+        waiting ? 'We’re checking your details' : 'Verify once to withdraw',
+        h(24),
+        align: TextAlign.center,
+      ),
+      KText(
+        waiting
+            ? 'Your ${tsh(w.available)} is safe in your balance. We tell you when you can withdraw.'
+            : 'Your ${tsh(w.available)} is safe in your balance. It takes your NIDA number and one photo.',
+        r(15),
+        color: sheet.k.muted,
+        align: TextAlign.center,
+      ),
+      Btn(waiting ? 'See verification' : 'Verify my identity', () {
+        Navigator.pop(sheet);
+        context.push(waiting ? '/c/verification' : '/c/verification/edit');
+      }),
+      Btn('Later', () => Navigator.pop(sheet), kind: BtnKind.light),
+    ]),
+  );
+}

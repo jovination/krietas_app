@@ -1,0 +1,276 @@
+import Flutter
+import QuickLook
+import QuickLookThumbnailing
+import UIKit
+import UniformTypeIdentifiers
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let files = AttachmentPicker()
+
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KrietasBrowser") else { return }
+    files.register(registrar.messenger())
+    FlutterMethodChannel(name: "krietas/browser", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { call, result in
+        guard call.method == "open" else { result(FlutterMethodNotImplemented); return }
+        guard let address = call.arguments as? String, let url = URL(string: address),
+              let scheme = url.scheme, ["https", "http"].contains(scheme),
+              url.host?.isEmpty == false else { result(false); return }
+        UIApplication.shared.open(url, options: [:]) { opened in result(opened) }
+      }
+  }
+}
+
+/// The document picker grants access to the selected URL only. Keep the grant
+/// while the sheet is open so a failed read can be retried from byte zero.
+private final class AttachmentPicker: NSObject, UIDocumentPickerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+  private let queue = DispatchQueue(label: "com.krietas.file-reader")
+  private var pending: FlutterResult?
+  private var exporter: FileExporter?
+  private var viewer: FileViewer?
+  private var sources: [String: (url: URL, scoped: Bool)] = [:]
+  private var temporary = Set<String>()
+  private var streams: [String: FileHandle] = [:]
+
+  func register(_ messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "krietas/files", binaryMessenger: messenger)
+      .setMethodCallHandler { [self] call, result in
+        if call.method == "pick" { pick(call.arguments as? String, result); return }
+        if call.method == "export" || call.method == "share" { send(call, result); return }
+        if call.method == "picture" { picture(call.arguments as? String, result); return }
+        if call.method == "view" { view(call.arguments as? String, result); return }
+        queue.async {
+          do {
+            let id = call.arguments as? String ?? ""
+            let value: Any?
+            switch call.method {
+            case "directory":
+              var folder = try FileManager.default.url(for: .applicationSupportDirectory,
+                in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("attachments")
+              try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.complete])
+              var props = URLResourceValues()
+              props.isExcludedFromBackup = true
+              try folder.setResourceValues(props)
+              value = folder.path
+            case "begin":
+              guard let source = self.sources[id] else { throw CocoaError(.fileNoSuchFile) }
+              try self.streams.removeValue(forKey: id)?.close()
+              self.streams[id] = try FileHandle(forReadingFrom: source.url)
+              value = nil
+            case "read":
+              guard let stream = self.streams[id] else { throw CocoaError(.fileReadUnknown) }
+              value = try stream.read(upToCount: 256 * 1024).map { FlutterStandardTypedData(bytes: $0) }
+            case "close", "release":
+              try self.streams.removeValue(forKey: id)?.close()
+              if call.method == "release", let source = self.sources.removeValue(forKey: id) {
+                if source.scoped { source.url.stopAccessingSecurityScopedResource() }
+                if self.temporary.remove(id) != nil { try? FileManager.default.removeItem(at: source.url) }
+              }
+              value = nil
+            default: value = FlutterMethodNotImplemented
+            }
+            DispatchQueue.main.async { result(value) }
+          } catch {
+            DispatchQueue.main.async { result(FlutterError(code: "file_unavailable", message: "Unable to read the selected file.", details: nil)) }
+          }
+        }
+      }
+  }
+
+  /// Only files this app imported may be shown.
+  private func owned(_ path: String?) -> URL? {
+    guard let path = path, let support = try? FileManager.default.url(for: .applicationSupportDirectory,
+      in: .userDomainMask, appropriateFor: nil, create: false) else { return nil }
+    let root = support.appendingPathComponent("attachments").resolvingSymlinksInPath().path + "/"
+    let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    guard file.path.hasPrefix(root), FileManager.default.isReadableFile(atPath: file.path) else { return nil }
+    return file
+  }
+
+  /// First video frame or first page, small enough for a preview.
+  private func picture(_ path: String?, _ result: @escaping FlutterResult) {
+    guard let file = owned(path) else { result(nil); return }
+    let request = QLThumbnailGenerator.Request(fileAt: file, size: CGSize(width: 540, height: 540),
+      scale: 2, representationTypes: .thumbnail)
+    QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { image, _ in
+      let bytes = image?.uiImage.jpegData(compressionQuality: 0.85)
+      DispatchQueue.main.async { result(bytes.map { FlutterStandardTypedData(bytes: $0) }) }
+    }
+  }
+
+  private func view(_ path: String?, _ result: @escaping FlutterResult) {
+    guard viewer == nil, let file = owned(path), QLPreviewController.canPreview(file as NSURL),
+          let presenter = topController() else { result(false); return }
+    let shown = FileViewer(file) { [weak self] in self?.viewer = nil }
+    viewer = shown
+    let controller = QLPreviewController()
+    controller.dataSource = shown
+    controller.delegate = shown
+    presenter.present(controller, animated: !UIAccessibility.isReduceMotionEnabled) { result(true) }
+  }
+
+  private func topController() -> UIViewController? {
+    var top = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }.first { $0.isKeyWindow }?.rootViewController
+    while let modal = top?.presentedViewController { top = modal }
+    return top
+  }
+
+  private func send(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    guard exporter == nil else {
+      result(FlutterError(code: "busy", message: "Another file is being saved.", details: nil)); return
+    }
+    guard let args = call.arguments as? [String: Any], let name = args["name"] as? String,
+          let bytes = (args["bytes"] as? FlutterStandardTypedData)?.data, let presenter = topController() else {
+      result(FlutterError(code: "export_unavailable", message: "Unable to save the file.", details: nil)); return
+    }
+    exporter = FileExporter { [weak self] value in self?.exporter = nil; result(value) }
+    exporter?.start(name, bytes, share: call.method == "share", from: presenter)
+  }
+
+  private func pick(_ use: String?, _ result: @escaping FlutterResult) {
+    guard pending == nil else {
+      result(FlutterError(code: "busy", message: "Another picker is open.", details: nil)); return
+    }
+    guard let presenter = topController() else {
+      result(FlutterError(code: "picker_unavailable", message: "No active window.", details: nil)); return
+    }
+    if use == "camera" {
+      guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+        result(FlutterError(code: "camera_unavailable", message: "Camera unavailable.", details: nil)); return
+      }
+      let camera = UIImagePickerController()
+      camera.sourceType = .camera
+      camera.delegate = self
+      pending = result
+      presenter.present(camera, animated: !UIAccessibility.isReduceMotionEnabled)
+      return
+    }
+    let types: [UTType]
+    switch use {
+    case "image": types = [.image]
+    case "media": types = [.image, .movie]
+    case "document": types = [.jpeg, .png, .pdf] + ["doc", "docx"].compactMap { UTType(filenameExtension: $0) }
+    case "deliverable": types = [.image, .movie, .pdf]
+    default: types = [.item]
+    }
+    pending = result
+    let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+    picker.delegate = self
+    picker.modalPresentationStyle = .fullScreen
+    presenter.present(picker, animated: !UIAccessibility.isReduceMotionEnabled)
+  }
+
+  func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+    let result = pending
+    pending = nil
+    picker.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) { result?(nil) }
+  }
+
+  func imagePickerController(_ picker: UIImagePickerController,
+    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+    guard let result = pending else { return }
+    pending = nil
+    let image = info[.originalImage] as? UIImage
+    picker.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) {
+      self.queue.async {
+        let id = UUID().uuidString
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("krietas-camera-" + id + ".jpg")
+        do {
+          guard let bytes = image?.jpegData(compressionQuality: 0.83) else { throw CocoaError(.fileReadCorruptFile) }
+          try bytes.write(to: url, options: [.atomic, .completeFileProtection])
+          self.sources[id] = (url, false)
+          self.temporary.insert(id)
+          DispatchQueue.main.async { result(["id": id, "name": "document.jpg", "size": bytes.count]) }
+        } catch {
+          try? FileManager.default.removeItem(at: url)
+          DispatchQueue.main.async { result(FlutterError(code: "capture_failed", message: "Could not read the photo.", details: nil)) }
+        }
+      }
+    }
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    pending?(nil)
+    pending = nil
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard let result = pending else { return }
+    pending = nil
+    guard let url = urls.first else { result(nil); return }
+    queue.async {
+      let id = UUID().uuidString
+      let scoped = url.startAccessingSecurityScopedResource()
+      self.sources[id] = (url, scoped)
+      let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+      var value: [String: Any] = ["id": id, "name": url.lastPathComponent]
+      if let size = size { value["size"] = size }
+      DispatchQueue.main.async { result(value) }
+    }
+  }
+}
+
+/// Writes a private temporary copy, lets the person choose where it goes, then
+/// removes the copy again.
+private final class FileExporter: NSObject, UIDocumentPickerDelegate {
+  private let done: (Any?) -> Void
+  private var folder: URL?
+
+  init(_ done: @escaping (Any?) -> Void) { self.done = done }
+
+  func start(_ name: String, _ bytes: Data, share: Bool, from presenter: UIViewController) {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("krietas-export-" + UUID().uuidString)
+    self.folder = folder
+    let file = folder.appendingPathComponent(name)
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try bytes.write(to: file, options: [.atomic, .completeFileProtection])
+    } catch {
+      finish(FlutterError(code: "export_failed", message: "Unable to save the file.", details: nil)); return
+    }
+    let animated = !UIAccessibility.isReduceMotionEnabled
+    if share {
+      let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+      sheet.popoverPresentationController?.sourceView = presenter.view
+      sheet.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.maxY, width: 0, height: 0)
+      sheet.completionWithItemsHandler = { _, _, _, _ in self.finish(true) }
+      presenter.present(sheet, animated: animated)
+    } else {
+      let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+      picker.delegate = self
+      presenter.present(picker, animated: animated)
+    }
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { finish(!urls.isEmpty) }
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(false) }
+
+  private func finish(_ value: Any?) {
+    if let folder = folder { try? FileManager.default.removeItem(at: folder) }
+    folder = nil
+    done(value)
+  }
+}
+
+/// Keeps one private file open in the system viewer.
+private final class FileViewer: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+  private let file: URL
+  private let done: () -> Void
+
+  init(_ file: URL, _ done: @escaping () -> Void) { self.file = file; self.done = done }
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { file as NSURL }
+  func previewControllerDidDismiss(_ controller: QLPreviewController) { done() }
+}

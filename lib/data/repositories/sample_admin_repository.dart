@@ -1,0 +1,257 @@
+import '../../domain/models/admin.dart';
+import '../../domain/models/brand.dart';
+import '../../domain/models/models.dart';
+import '../../domain/repositories/admin_repository.dart';
+import '../services/sample_admin.dart';
+import 'sample_store.dart';
+import 'attachment_records.dart';
+
+mixin SampleAdminRepository on SampleStore implements AdminRepository {
+  List<AdminUser> _users = SampleAdmin.users;
+  List<IdentityCheck> _checks = SampleAdmin.checks;
+  List<BrandCampaign> _all = SampleAdmin.campaigns;
+  List<AdminApplication> _applications = SampleAdmin.applications;
+  List<ProjectFund> _funds = SampleAdmin.funds;
+  List<PayoutRequest> _payouts = SampleAdmin.payouts;
+  List<PlatformMove> _moves = SampleAdmin.moves;
+  List<Report> _reports = SampleAdmin.reports;
+  List<ContactNote> _notes = SampleAdmin.notes;
+  List<Lead> _leads = SampleAdmin.leads;
+  List<MailThread> _mail = SampleAdmin.mail;
+  Map<String, Object> _platform = SampleAdmin.platform;
+
+  @override
+  RecordMap attachmentRecords() => {
+    ...super.attachmentRecords(),
+    'checks': _checks
+        .map(encodeIdentityCheck)
+        .where(
+          (row) => keepOwner('checks', row['userId'], containsDeviceFile(row)),
+        )
+        .toList(),
+  };
+
+  @override
+  void restoreAttachments(RecordMap state) {
+    super.restoreAttachments(state);
+    for (final check in records(state, 'checks').map(decodeIdentityCheck)) {
+      _checks = _put(_checks, check, (x) => x.userId == check.userId);
+      _setKyc(check.userId, check.kyc);
+    }
+  }
+
+  Set<Platform> publicPlatforms(String id) => {
+    for (final user in _users.where((u) => !u.brand && u.id == id))
+      for (final (platform, _) in user.socials) platform,
+  };
+
+  String? completedGigs(String id) =>
+      _users.where((u) => !u.brand && u.id == id).firstOrNull?.count;
+
+  Counts adminCounts(int chats, int notices) => Counts(
+    chats: chats,
+    notices: notices,
+    work: _checks.where((c) => c.kyc == Kyc.review).length,
+    toFix: _all.where((c) => c.stage == CampaignStage.review).length,
+    payouts: _payouts.where((p) => p.status == MoveStatus.pending).length,
+    reports: _reports.where((r) => r.stage == ReportStage.open).length,
+  );
+
+  /// Replaces the items that match, or adds the new one first.
+  List<T> _put<T>(List<T> list, T item, bool Function(T) same) => list.any(same)
+      ? [for (final x in list) same(x) ? item : x]
+      : [item, ...list];
+
+  @override
+  Future<List<AdminUser>> users() => after(() => _users);
+  @override
+  Future<void> saveUser(AdminUser user) =>
+      change(() => _users = _put(_users, user, (x) => x.id == user.id));
+  @override
+  Future<void> deleteUser(String id) =>
+      change(() => _users = _users.where((x) => x.id != id).toList());
+
+  @override
+  Future<List<IdentityCheck>> checks() => after(() => _checks);
+  @override
+  Future<void> decideCheck(
+    IdentityCheck check, {
+    required bool approve,
+    String reason = '',
+  }) => change(() {
+    final kyc = approve ? Kyc.approved : Kyc.declined;
+    _checks = _put(
+      _checks,
+      check.decided(kyc, reason: approve ? '' : reason.trim()),
+      (x) => x.userId == check.userId,
+    );
+    _setKyc(check.userId, kyc);
+  });
+  @override
+  Future<void> deleteCheck(IdentityCheck check) => change(() {
+    _checks = _checks.where((x) => x.userId != check.userId).toList();
+    _setKyc(check.userId, Kyc.none);
+  });
+
+  IdentityCheck? verificationFor(String id) =>
+      _checks.where((c) => c.userId == id).firstOrNull;
+
+  void resubmitBusiness(Person owner, Business business) {
+    final check = IdentityCheck(
+      userId: owner.id,
+      name: business.name,
+      brand: true,
+      photo: owner.photo,
+      number: business.tin.length >= 4
+          ? 'TIN ···${business.tin.substring(business.tin.length - 4)}'
+          : 'TIN',
+      day: 'Today',
+      when: 'just now',
+      files: [
+        if (business.tinFile != null) ('TIN certificate', business.tinFile!),
+        if (business.nidaFile != null) ('NIDA document', business.nidaFile!),
+        if (business.brelaFile != null)
+          ('BRELA certificate', business.brelaFile!),
+      ],
+      identity: [
+        ('Legal business name', business.name),
+        ('TIN', business.tin),
+        ('NIDA number', business.nida),
+      ],
+      contact: [('Email', business.email), ('Phone', business.phone)],
+    );
+    _checks = _put(_checks, check, (c) => c.userId == owner.id);
+    _setKyc(owner.id, Kyc.review);
+  }
+
+  void resubmitCreator(
+    Person person,
+    Account account,
+    Iterable<SocialAccount> socials,
+  ) {
+    final check = IdentityCheck(
+      userId: person.id,
+      name: person.name,
+      photo: person.photo,
+      number: account.nida.length >= 4
+          ? 'NIDA ···${account.nida.substring(account.nida.length - 4)}'
+          : 'NIDA',
+      day: 'Today',
+      when: 'just now',
+      files: [
+        if (account.document != null) ('NIDA document', account.document!),
+      ],
+      identity: [
+        ('Legal name', account.legalName),
+        ('NIDA number', account.nida),
+      ],
+      contact: [('Email', account.email), ('Phone', account.phone)],
+      socials: [
+        for (final s in socials)
+          if (s.connected) (s.platform.label, s.handle!),
+      ],
+    );
+    _checks = _put(_checks, check, (c) => c.userId == person.id);
+    _setKyc(person.id, Kyc.review);
+  }
+
+  void _setKyc(String id, Kyc kyc) =>
+      _users = [for (final u in _users) u.id == id ? u.copyWith(kyc: kyc) : u];
+
+  void applyOwnedDecision(BrandCampaign campaign);
+  void syncBrandCampaign(BrandCampaign campaign) {
+    if (campaign.stage == CampaignStage.draft) {
+      _all = _all.where((c) => c.id != campaign.id).toList();
+    } else {
+      _all = _put(_all, campaign, (c) => c.id == campaign.id);
+    }
+  }
+
+  @override
+  Future<List<BrandCampaign>> allCampaigns() => after(() => _all);
+  @override
+  Future<void> decideCampaign(BrandCampaign campaign, CampaignStage stage) =>
+      change(() {
+        final updated = campaign.copyWith(stage: stage);
+        syncBrandCampaign(updated);
+        applyOwnedDecision(updated);
+      });
+
+  @override
+  Future<List<AdminApplication>> applications() => after(() => _applications);
+  @override
+  Future<void> saveApplication(AdminApplication application) => change(
+    () => _applications = _put(
+      _applications,
+      application,
+      (x) =>
+          x.userId == application.userId &&
+          x.campaignId == application.campaignId,
+    ),
+  );
+
+  @override
+  Future<List<ProjectFund>> funds() => after(() => _funds);
+  @override
+  Future<void> saveFund(ProjectFund fund) => change(() {
+    final now = _funds.where((x) => x.id == fund.id).firstOrNull;
+    if (fund.stage == FundStage.released) {
+      if (now == null || !now.canRelease) {
+        throw StateError('This project cannot be released.');
+      }
+      if (now.stage == FundStage.disputed && fund.decision.trim().length < 3) {
+        throw StateError('A disputed project needs a decision first.');
+      }
+    }
+    _funds = _put(_funds, fund, (x) => x.id == fund.id);
+  });
+
+  @override
+  Future<List<PayoutRequest>> payouts() => after(() => _payouts);
+  @override
+  Future<void> savePayout(PayoutRequest payout) =>
+      change(() => _payouts = _put(_payouts, payout, (x) => x.id == payout.id));
+
+  @override
+  Future<List<PlatformMove>> moves() => after(() => _moves);
+  @override
+  Future<void> deleteMove(String id) =>
+      change(() => _moves = _moves.where((x) => x.id != id).toList());
+
+  @override
+  Future<List<Report>> reports() => after(() => _reports);
+  @override
+  Future<void> saveReport(Report report) => change(() {
+    final current = _reports.where((r) => r.id == report.id).firstOrNull;
+    if (current == null ||
+        current.stage == ReportStage.resolved ||
+        current.stage == ReportStage.dismissed) {
+      return;
+    }
+    _reports = _put(_reports, report, (x) => x.id == report.id);
+  });
+
+  @override
+  Future<List<ContactNote>> contactNotes() => after(() => _notes);
+  @override
+  Future<void> saveContactNote(ContactNote note) =>
+      change(() => _notes = _put(_notes, note, (x) => x.email == note.email));
+
+  @override
+  Future<List<Lead>> leads() => after(() => _leads);
+  @override
+  Future<void> saveLead(Lead lead) =>
+      change(() => _leads = _put(_leads, lead, (x) => x.id == lead.id));
+
+  @override
+  Future<List<MailThread>> mail() => after(() => _mail);
+  @override
+  Future<void> saveMail(MailThread thread) =>
+      change(() => _mail = _put(_mail, thread, (x) => x.id == thread.id));
+
+  @override
+  Future<Map<String, Object>> platform() => after(() => _platform);
+  @override
+  Future<void> savePlatform(Map<String, Object> changes) =>
+      change(() => _platform = {..._platform, ...changes});
+}

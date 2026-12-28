@@ -1,0 +1,445 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/kit.dart';
+import '../../money/views/money_views.dart';
+import 'campaign_budget_filter.dart';
+
+/// "TSH 1.39M" with a softer "TSH".
+class ShortMoney extends StatelessWidget {
+  const ShortMoney(
+    this.value, {
+    super.key,
+    this.size = 32,
+    this.color,
+    this.currencyOpacity = .5,
+  });
+
+  final int value;
+  final double size, currencyOpacity;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Colors.white;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        KText('TSH ', h(size), color: c.withValues(alpha: currencyOpacity)),
+        KText(short(value), h(size), color: c),
+      ],
+    );
+  }
+}
+
+/// Round arrow in the corner of a number card.
+class GoDot extends StatelessWidget {
+  const GoDot({super.key, this.dark = false});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => IconDot(
+    KIcons.arrowUpRight,
+    size: 40,
+    iconSize: 20,
+    bg: dark ? Colors.black : Brand.green,
+    fg: dark ? Colors.white : Colors.black,
+  );
+}
+
+/// Overlapping round photos.
+class Faces extends StatelessWidget {
+  const Faces(this.photos, {super.key, this.size = 40, this.ring});
+
+  final List<String> photos;
+  final double size;
+  final Color? ring;
+
+  @override
+  Widget build(BuildContext context) => photos.isEmpty
+      ? const SizedBox()
+      : SizedBox(
+          width: size + (photos.length - 1) * (size - 12),
+          height: size,
+          child: Stack(
+            children: [
+              for (final (i, p) in photos.indexed)
+                Positioned(
+                  left: i * (size - 12),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Skeleton.of(context)
+                            ? Colors.transparent
+                            : ring ?? context.k.card,
+                        width: 2,
+                      ),
+                    ),
+                    child: Photo.round(p, size - 4),
+                  ),
+                ),
+            ],
+          ),
+        );
+}
+
+/// Time or amount above a status badge, at the end of a row.
+class RowEnd extends StatelessWidget {
+  const RowEnd(this.text, this.badge, {super.key});
+
+  final String text;
+  final Widget badge;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    spacing: 2,
+    children: [KText(text, b(15)), badge],
+  );
+}
+
+/// One choice in the filter sheet: it hides items, orders them, or neither.
+typedef Pick<T> = ({
+  String name,
+  bool Function(T)? test,
+  int Function(T, T)? order,
+});
+
+Pick<T> anyOf<T>(String name) => (name: name, test: null, order: null);
+Pick<T> only<T>(String name, bool Function(T) test) =>
+    (name: name, test: test, order: null);
+Pick<T> sorted<T>(String name, int Function(T, T) order) =>
+    (name: name, test: null, order: order);
+
+/// Every list the team works through: search, chips, a filter sheet and rows
+/// grouped by day. With [wallet] it takes the money look.
+class AdminList<T> extends StatefulWidget {
+  const AdminList({
+    super.key,
+    required this.title,
+    required this.load,
+    required this.placeholder,
+    required this.row,
+    this.chips = const {},
+    this.hint,
+    this.text,
+    this.filters = const {},
+    this.campaignBudget,
+    this.filterAction = 'Show results',
+    this.group,
+    this.cards = false,
+    this.header,
+    this.wallet,
+    this.action,
+    this.footer = const [],
+    this.what = 'Items',
+  });
+
+  final String title, filterAction, what;
+  final Future<List<T>> Function() load;
+  final List<T> placeholder;
+  final Widget Function(BuildContext, T) row;
+  final Map<String, bool Function(T)> chips;
+  final String? hint;
+
+  /// What the search looks through.
+  final String Function(T)? text;
+  final Map<String, List<Pick<T>>> filters;
+  final int Function(T)? campaignBudget;
+  final String Function(T)? group;
+
+  /// Rows bring their own card.
+  final bool cards;
+  final List<Widget> Function(BuildContext, List<T>)? header, wallet;
+  final Widget? action;
+  final List<Widget> footer;
+
+  @override
+  State<AdminList<T>> createState() => _AdminListState<T>();
+}
+
+class _AdminListState<T> extends State<AdminList<T>> {
+  late String _chip = widget.chips.keys.firstOrNull ?? '';
+  final _picked = <String, int>{};
+  String _q = '';
+  RangeValues _budget = CampaignBudgetFilter.any;
+
+  List<T> _pick(List<T> all, Map<String, int> picked) {
+    var list = all
+        .where(widget.chips[_chip] ?? (_) => true)
+        .where(
+          (x) =>
+              widget.text == null ||
+              widget.text!(x).toLowerCase().contains(_q.toLowerCase()),
+        )
+        .toList();
+    for (final MapEntry(key: name, value: options) in widget.filters.entries) {
+      final o = options[picked[name] ?? 0];
+      if (o.test != null) list = list.where(o.test!).toList();
+      if (o.order != null) list.sort(o.order);
+    }
+    final amount = widget.campaignBudget;
+    if (amount != null) {
+      list = list.where((item) {
+        final value = amount(item);
+        return value >= _budget.start && value <= _budget.end;
+      }).toList();
+    }
+    return list;
+  }
+
+  void _filter(List<T> all) {
+    var budget = _budget;
+    final amount = widget.campaignBudget;
+    final highest = amount == null
+        ? 0
+        : all.fold<int>(0, (n, item) {
+            final value = amount(item);
+            return n > value ? n : value;
+          });
+    final picked = {..._picked};
+    showSheet(
+      context,
+      'Filters',
+      (sheet) => StatefulBuilder(
+        builder: (sheet, set) => VStack(18, [
+          for (final MapEntry(key: name, value: options)
+              in widget.filters.entries) ...[
+            KText(name, b(13), color: sheet.k.muted),
+            ChipWrap(
+              [for (final o in options) o.name],
+              (x) => options[picked[name] ?? 0].name == x,
+              (x) => set(
+                () => picked[name] = options.indexWhere((o) => o.name == x),
+              ),
+            ),
+          ],
+          if (amount != null)
+            CampaignBudgetFilter(budget, highest, (v) => set(() => budget = v)),
+          Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: Btn('Clear', () {
+                  Navigator.pop(sheet);
+                  setState(() {
+                    _picked.clear();
+                    _budget = CampaignBudgetFilter.any;
+                  });
+                }, kind: BtnKind.light),
+              ),
+              Expanded(
+                child: Btn(widget.filterAction, () {
+                  Navigator.pop(sheet);
+                  setState(() {
+                    _picked.addAll(picked);
+                    _budget = budget;
+                  });
+                }),
+              ),
+            ],
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    return LoadPage<List<T>>(
+      load: w.load,
+      placeholder: w.placeholder,
+      builder: (context, all, loader) {
+        final list = _pick(all, _picked);
+        final hasFilters = w.filters.isNotEmpty || w.campaignBudget != null;
+        final body = [
+          if (w.header != null) ...w.header!(context, all),
+          if (w.hint != null)
+            SearchField(
+              w.hint!,
+              onChanged: (v) => setState(() => _q = v),
+              button: hasFilters ? KIcons.filter : null,
+              onButton: hasFilters ? () => _filter(all) : null,
+            ),
+          if (w.chips.isNotEmpty)
+            ChipRow(
+              items: w.chips.keys.toList(),
+              value: _chip,
+              label: (s) => s,
+              onChanged: (s) => setState(() => _chip = s),
+            ),
+          if (list.isEmpty)
+            NothingCard(w.what)
+          else if (w.cards)
+            MoreList(key: ValueKey('$_chip $_q'), [
+              for (final x in list) w.row(context, x),
+            ])
+          else
+            KCard([
+              MoreList(key: ValueKey('$_chip $_q'), [
+                for (final (i, x) in list.indexed)
+                  VStack(16, [
+                    if (w.group != null &&
+                        (i == 0 || w.group!(list[i - 1]) != w.group!(x)))
+                      KText(w.group!(x), b(12), color: context.k.muted),
+                    w.row(context, x),
+                  ]),
+              ]),
+            ]),
+        ];
+        if (w.wallet != null) {
+          return MoneyPage(
+            title: w.title,
+            action: w.action,
+            onRefresh: loader.load,
+            wallet: w.wallet!(context, all),
+            sheet: body,
+          );
+        }
+        return KPage(
+          title: w.title,
+          action: w.action,
+          onBack: () => goBack(context, '/a'),
+          onRefresh: loader.load,
+          footer: w.footer,
+          children: body,
+        );
+      },
+    );
+  }
+}
+
+/// Loads a list and shows the one item an address points to.
+class AdminOne<T> extends StatelessWidget {
+  const AdminOne({
+    super.key,
+    required this.load,
+    required this.placeholder,
+    required this.find,
+    required this.builder,
+  });
+
+  final Future<List<T>> Function() load;
+  final T placeholder;
+  final bool Function(T) find;
+  final Widget Function(BuildContext, T, List<T>) builder;
+
+  Future<(T?, List<T>)> _one() async {
+    final all = await load();
+    return (all.where(find).firstOrNull, all);
+  }
+
+  @override
+  Widget build(BuildContext context) => LoadPage<(T?, List<T>)>(
+    load: _one,
+    placeholder: (placeholder, [placeholder]),
+    builder: (context, v, _) {
+      final x = v.$1;
+      if (x != null) return builder(context, x, v.$2);
+      return KPage(
+        title: '',
+        onBack: () => goBack(context, '/a'),
+        children: [
+          EmptyState(
+            photos: const [Photos.coffee, Photos.funkyPhone, Photos.tote],
+            title: 'Already gone',
+            sub: 'Someone on the team removed this.',
+            action: 'Go to overview',
+            onAction: () => context.go('/a'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// A sheet that asks for a short text before something is decided.
+void askText(
+  BuildContext context, {
+  required String title,
+  required String sub,
+  required String label,
+  required String hint,
+  required String action,
+  void Function(String)? onDone,
+  void Function(String topic)? onTopic,
+  List<String> topics = const [],
+  bool quiet = true,
+  bool needed = true,
+  String value = '',
+}) {
+  var text = value;
+  var topic = topics.firstOrNull;
+  showSheet(
+    context,
+    title,
+    (sheet) => StatefulBuilder(
+      builder: (sheet, set) => VStack(18, [
+        KText(sub, r(14), color: sheet.k.muted),
+        if (topics.isNotEmpty)
+          ChipWrap(topics, (x) => x == topic, (x) => set(() => topic = x)),
+        Field(
+          label,
+          lines: 4,
+          value: value,
+          hint: hint,
+          onChanged: (v) => set(() => text = v),
+        ),
+        Row(
+          spacing: 10,
+          children: [
+            Expanded(
+              child: Btn(
+                'Cancel',
+                () => Navigator.pop(sheet),
+                kind: BtnKind.light,
+              ),
+            ),
+            Expanded(
+              child: Btn(
+                action,
+                () {
+                  Navigator.pop(sheet);
+                  onDone?.call(text.trim());
+                  onTopic?.call(topic ?? '');
+                },
+                kind: quiet ? BtnKind.danger : BtnKind.primary,
+                enabled: !needed || text.trim().length > 2,
+              ),
+            ),
+          ],
+        ),
+      ]),
+    ),
+  );
+}
+
+/// Asks for the passkey before money or keys change.
+Future<bool> confirmYou(BuildContext context) async =>
+    await showSheet<bool>(
+      context,
+      null,
+      (sheet) => VStack(18, [
+        const Center(
+          child: IconDot(
+            KIcons.lock,
+            size: 72,
+            iconSize: 30,
+            bg: Brand.green,
+            fg: Colors.black,
+          ),
+        ),
+        KText('Confirm it’s you', h(24), align: TextAlign.center),
+        KText(
+          'Use your passkey to continue.',
+          r(15),
+          color: sheet.k.muted,
+          align: TextAlign.center,
+        ),
+        Btn('Use passkey', () => Navigator.pop(sheet, true)),
+      ]),
+    ) ??
+    false;
