@@ -13,7 +13,7 @@ import 'api_json.dart';
 
 /// Shared by all parts of the API version: who is signed in, people that were
 /// already looked up, sent files and the signals pages listen to.
-abstract class ApiStore implements DataChanges {
+abstract class ApiStore implements DataChanges, KnownBefore {
   ApiStore(this.api, {this.readFile = readAttachment});
 
   final ApiClient api;
@@ -46,6 +46,9 @@ abstract class ApiStore implements DataChanges {
 
   void changed() => _changed.add(null);
 
+  @override
+  Future<T?> early<T>(Future<T> Function() load) => ApiClient.early(load);
+
   /// Runs something the person asked for. A problem is told to them and stops
   /// the page, so nothing says "Saved" when it was not.
   Future<T> change<T>(Future<T> Function() f) async {
@@ -70,7 +73,13 @@ abstract class ApiStore implements DataChanges {
   // Who is signed in ----------------------------------------------------------
 
   Json? _me;
-  Future<Json> whoAmI() async => _me ??= await api.map('/me');
+  Future<Json> whoAmI() async {
+    if (_me case final me?) return me;
+    final me = await api.map('/me');
+    // What is only known from before must not stand for the new answer.
+    return ApiClient.isEarly ? me : _me = me;
+  }
+
   Future<String> get myId async => (await whoAmI()).str('id');
 
   /// Empties everything that belongs to one person.
@@ -79,7 +88,7 @@ abstract class ApiStore implements DataChanges {
     _people.clear();
     _sent.clear();
     _ratesAt = null;
-    api.forget();
+    unawaited(api.forgetAll());
   }
 
   void forgetMe() => _me = null;
@@ -102,7 +111,7 @@ abstract class ApiStore implements DataChanges {
       providerPercent: r.decimal('checkout_provider_fee_percent'),
       providerFixed: r.count('checkout_provider_fee_fixed'),
     );
-    _ratesAt = DateTime.now();
+    if (!ApiClient.isEarly) _ratesAt = DateTime.now();
   }
 
   // People --------------------------------------------------------------------
@@ -117,6 +126,7 @@ abstract class ApiStore implements DataChanges {
     if (old != null && DateTime.now().difference(old.$1) < _keepPeople) {
       return old.$2;
     }
+    if (ApiClient.isEarly) return load();
     final person = load();
     _people[id] = (DateTime.now(), person);
     person.then<void>((_) {}, onError: (_) => _people.remove(id));

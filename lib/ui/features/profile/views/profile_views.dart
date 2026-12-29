@@ -10,9 +10,9 @@ import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/use_cases/post_link.dart';
 import '../../../core/kit.dart';
-import '../../earn/views/earn_creator_views.dart';
 import '../../brand/views/work_review_views.dart';
 import '../../campaigns/views/campaign_views.dart';
+import '../../earn/views/earn_creator_views.dart';
 import '../../setup/views/pickers.dart';
 import '../../socials/views/social_cards.dart';
 
@@ -64,7 +64,7 @@ class ProfileCover extends StatelessWidget implements KeepsStill {
                       label: 'Back',
                       onPhoto: true,
                     )
-                  : const Gap(44),
+                  : const Gap(Room.round),
               const Spacer(),
               if (onShare != null && !shareBeside) ...[
                 RoundBtn(KIcons.share, onShare, label: 'Share', onPhoto: true),
@@ -114,6 +114,7 @@ class ProfileCover extends StatelessWidget implements KeepsStill {
                   label: 'Share',
                   size: 50,
                   onPhoto: true,
+                  iconSize: 22,
                 ),
             ],
           ),
@@ -179,6 +180,10 @@ class _WorkTile extends StatelessWidget {
               size: 32,
               color: Brand.green,
             ),
+          ),
+        if (isPublicVideo(work.photo))
+          const Center(
+            child: KIcon(KIcons.playFill, size: 32, color: Colors.white),
           ),
         if (pill.isNotEmpty)
           Align(
@@ -538,6 +543,7 @@ class _PersonViewState extends State<PersonView> {
 
   @override
   Widget build(BuildContext context) => LoadPage<PublicProfile>(
+    quick: true,
     key: ValueKey(widget.id),
     load: () => context.read<ProfileRepository>().publicProfile(widget.id),
     placeholder: PublicProfile(
@@ -893,6 +899,7 @@ class MyReviewsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadPage(
+    quick: true,
     load: context.read<FeedRepository>().reviews,
     placeholder: Sample.reviews,
     builder: (context, list, loader) => list.isEmpty
@@ -1514,6 +1521,7 @@ class InsightsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadPage<CreatorInsights>(
+    quick: true,
     load: context.read<ProfileRepository>().insights,
     placeholder: const CreatorInsights(
       accounts: Sample.accounts,

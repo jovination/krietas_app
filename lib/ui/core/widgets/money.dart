@@ -174,7 +174,10 @@ class MoneyPage extends StatelessWidget {
     final edge = Color.lerp(
       Brand.money.colors[0],
       Brand.money.colors[1],
-      ((topInset(context) + 44) / (tall * Brand.money.stops![1])).clamp(0, 1),
+      ((topInset(context) + Room.round) / (tall * Brand.money.stops![1])).clamp(
+        0,
+        1,
+      ),
     )!;
     return LightStatusBar(
       backdrop: const BoxDecoration(gradient: Brand.money),

@@ -1,16 +1,19 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:http/io_client.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
-import 'data/uploads/local_upload.dart';
 import 'data/api/api_client.dart';
 import 'data/api/api_repositories.dart';
+import 'data/api/saved_answers.dart';
 import 'data/api/token_store.dart';
 import 'data/repositories/sample_repositories.dart';
 import 'data/repositories/settings_repository.dart';
+import 'data/uploads/local_upload.dart';
 import 'domain/repositories/repositories.dart';
 
 /// The Krietas API. The app uses the live one unless another is set:
@@ -53,10 +56,27 @@ Future<void> _openApp() async {
         attachmentStore: await openAttachmentStore(),
       );
     } else {
-      final tokens = await DeviceTokenStore.open();
+      final (tokens, saved) = await (
+        DeviceTokenStore.open(),
+        SavedAnswers.open(),
+      ).wait;
       // A sign-in from a restored backup or from the sample app leads nowhere.
-      if (tokens.tokens == null) await settings.setRole(null);
-      repositories = ApiRepositories(ApiClient(Uri.parse(_api), tokens));
+      if (tokens.tokens == null) {
+        await settings.setRole(null);
+        await saved.wipe();
+      }
+      // Opening a line takes longer than most answers, so lines stay open.
+      final lines = HttpClient()
+        ..idleTimeout = const Duration(seconds: 90)
+        ..connectionTimeout = const Duration(seconds: 15);
+      repositories = ApiRepositories(
+        ApiClient(
+          Uri.parse(_api),
+          tokens,
+          client: IOClient(lines),
+          saved: saved,
+        ),
+      );
     }
     runApp(KrietasApp(settings: settings, repositories: repositories));
   } catch (_) {

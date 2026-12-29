@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'upload.dart';
 import 'attachment_store.dart';
+import 'upload.dart';
 
 class LocalUploadService implements UploadService {
   const LocalUploadService({this.directory});

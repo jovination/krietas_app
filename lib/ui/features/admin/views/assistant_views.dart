@@ -172,6 +172,7 @@ class _FridayViewState extends State<FridayView> {
                 size: 54,
                 bg: Brand.green,
                 fg: Colors.black,
+                iconSize: 22,
               ),
             ],
           ),

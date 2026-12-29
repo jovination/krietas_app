@@ -92,6 +92,38 @@ void brandFlows() {
     await r.tap('Leave');
     await r.tap('Save and leave');
     r.sees('Half an idea');
+    // It can be thrown away again, after a question.
+    await r.tap('Delete draft');
+    r.sees('Delete this draft?');
+    await r.tap('Cancel');
+    r.sees('Half an idea');
+    await r.tap('Delete draft');
+    await r.tap('Delete');
+    r.misses('Half an idea');
+  });
+
+  flow('a brand leaves and deletes what it wrote', Role.brand, '/b/post', (
+    r,
+  ) async {
+    await r.type('Half an idea');
+    await r.tap('Leave');
+    await r.tap('Delete draft');
+    r.sees('“Half an idea” can’t be brought back.');
+    await r.tap('Delete');
+    r.sees('My campaigns');
+    r.misses('Half an idea');
+  });
+
+  flow('a saved draft is deleted from its form', Role.brand, '/b/campaigns', (
+    r,
+  ) async {
+    await r.tap('Drafts');
+    r.sees('Snack swap');
+    await r.tap('Snack swap');
+    await r.tap('Leave');
+    await r.tap('Delete draft');
+    await r.tap('Delete');
+    r.misses('Snack swap');
   });
 
   flow(

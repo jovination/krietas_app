@@ -9,6 +9,9 @@ abstract interface class EarnRepository {
   /// Returns the id, which a new campaign gets when it is saved.
   Future<String> saveEarn(EarnCampaign campaign);
 
+  /// Removes a draft that was not paid for.
+  Future<void> deleteEarn(String id);
+
   /// How many creators can join with these rules.
   Future<int> earnMatches(EarnWho who, int followers, List<String> makes);
   Future<void> setEarnStage(String id, EarnStage stage, {String note = ''});

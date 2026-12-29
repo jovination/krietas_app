@@ -2,12 +2,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../account/views/own_picture.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
+import '../../account/views/own_picture.dart';
 import '../../campaigns/views/campaign_views.dart';
 import '../../earn/views/earn_creator_views.dart';
 import '../view_models/submit_view_model.dart';
@@ -249,6 +249,7 @@ class JobView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadPage<Job?>(
+    quick: true,
     load: () => context.read<WorkRepository>().job(id),
     placeholder: Sample.jobs.first,
     builder: (context, job, _) => job == null

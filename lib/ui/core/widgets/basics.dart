@@ -3,14 +3,14 @@ import 'dart:math' show min;
 import 'dart:ui';
 
 import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../saved_picture.dart';
-import '../motion.dart';
 import '../../../data/uploads/local_upload.dart';
 import '../../../data/uploads/upload.dart';
+import '../feel.dart';
+import '../motion.dart';
+import '../saved_picture.dart';
 import '../theme/icons.dart';
 import '../theme/palette.dart';
 import '../theme/type.dart';
@@ -249,7 +249,7 @@ class _TapState extends State<Tap> with SingleTickerProviderStateMixin {
           onTapCancel: _up,
           onTapUp: (_) => _up(),
           onTap: () {
-            if (widget.selected != null) HapticFeedback.selectionClick();
+            if (widget.selected != null) Feel.pick();
             widget.onTap!();
           },
           child: AnimatedBuilder(
@@ -413,7 +413,8 @@ class Photo extends StatelessWidget {
         child: child == null ? null : Opacity(opacity: 0, child: child),
       );
     }
-    if (isWebFile(src) || isLocalAttachment(src) && !isImageAttachment(src)) {
+    if (isWebFile(src) && !isPublicVideo(src) ||
+        isLocalAttachment(src) && !isImageAttachment(src)) {
       return Container(
         width: width,
         height: height,
@@ -481,7 +482,13 @@ class Photo extends StatelessWidget {
     final image = isLocalAttachment(src)
         ? localImage(src)
         : src.startsWith('http')
-        ? webPicture(src, large: math.min(width ?? 999, height ?? 999) > 240)
+        ? webPicture(
+            src,
+            side:
+                // A tile that shares its row is about as wide as it is high.
+                math.max(width ?? 0, height ?? (width == null ? 390 : 0)) *
+                math.min(MediaQuery.devicePixelRatioOf(context), 2.5),
+          )
         : AssetImage(src) as ImageProvider;
     final picture = DecoratedBox(
       decoration: BoxDecoration(
@@ -667,6 +674,62 @@ class _LongTextState extends State<LongText> {
           : text,
     );
   }
+}
+
+/// Round photo with the green "active" dot.
+class FacePhoto extends StatelessWidget {
+  const FacePhoto(
+    this.photo,
+    this.size, {
+    super.key,
+    this.online = false,
+    this.edge,
+    this.ring = false,
+  });
+
+  final String photo;
+  final double size;
+  final bool online;
+
+  /// Also a green line around someone who is there.
+  final bool ring;
+
+  /// What the photo lies on, a card unless told.
+  final Color? edge;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: Stack(
+      children: [
+        if (ring && online)
+          Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Brand.green, width: 2),
+            ),
+            child: Photo.round(photo, size - 8),
+          )
+        else
+          Photo.round(photo, size),
+        if (online && !Skeleton.of(context))
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              width: size < 50 ? 14 : 16,
+              height: size < 50 ? 14 : 16,
+              decoration: BoxDecoration(
+                color: Brand.green,
+                shape: BoxShape.circle,
+                border: Border.all(color: edge ?? context.k.card, width: 3),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Title above a muted line, used in nearly every row.

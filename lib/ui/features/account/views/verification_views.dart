@@ -9,6 +9,7 @@ import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
 import '../../campaigns/views/campaign_views.dart';
 import '../../setup/views/pickers.dart';
+import '../../socials/view_models/socials_view_model.dart';
 import '../../socials/views/social_cards.dart';
 
 typedef _Status = ({Account account, List<SocialAccount> socials});
@@ -363,6 +364,7 @@ class _VerifyStepsState extends State<_VerifySteps> {
           ),
           DocumentField(
             label: 'NIDA document',
+            card: true,
             file: _file,
             onChanged: (f) => setState(() => _file = f),
           ),
@@ -375,7 +377,7 @@ class _VerifyStepsState extends State<_VerifySteps> {
         title: 'Social media',
         sub: 'Connect at least 2 accounts.',
         next: 'Submit',
-        enabled: _agreed,
+        enabled: _agreed && context.watch<SocialsViewModel>().enough,
         busy: _busy,
         onBack: () => _to(2),
         aboveButton: Consent(

@@ -119,7 +119,7 @@ class _ChatsViewState extends State<ChatsView> {
   }
 
   Widget _row(BuildContext context, Chat c, String route) => Tap(
-    label: '${c.person.name}, ${c.last}',
+    label: [c.person.name, if (c.online) 'active now', c.last].join(', '),
     onTap: () => context.push(route),
     child: Row(
       spacing: 12,
@@ -165,39 +165,6 @@ class _ChatsViewState extends State<ChatsView> {
               ),
           ],
         ),
-      ],
-    ),
-  );
-}
-
-/// Round photo with the green "active" dot.
-class FacePhoto extends StatelessWidget {
-  const FacePhoto(this.photo, this.size, {super.key, this.online = false});
-
-  final String photo;
-  final double size;
-  final bool online;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: Stack(
-      children: [
-        Photo.round(photo, size),
-        if (online && !Skeleton.of(context))
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              width: 16,
-              height: 16,
-              decoration: BoxDecoration(
-                color: Brand.green,
-                shape: BoxShape.circle,
-                border: Border.all(color: context.k.card, width: 3),
-              ),
-            ),
-          ),
       ],
     ),
   );
@@ -283,7 +250,12 @@ class _NewMessageViewState extends State<NewMessageView> {
                     child: Column(
                       spacing: 6,
                       children: [
-                        Photo.round(recent[i].person.photo, 74),
+                        FacePhoto(
+                          recent[i].person.photo,
+                          74,
+                          online: recent[i].online,
+                          edge: context.k.page,
+                        ),
                         KText(
                           recent[i].person.name.split(' ').first,
                           b(12),
@@ -306,6 +278,7 @@ class _NewMessageViewState extends State<NewMessageView> {
                   sub: c.about,
                   photo: c.person.photo,
                   verified: c.person.verified,
+                  online: c.online,
                   size: 50,
                   onTap: () => open(c),
                   trailing: const IconDot(
@@ -376,6 +349,7 @@ class _ConversationState extends State<_Conversation> {
   }
 
   Future<void> _send(ChatViewModel vm, ChatMessage message) async {
+    Feel.light();
     unawaited(_deliver(vm, message));
     if (!_scroll.hasClients || _scroll.offset == 0) return;
     if (Motion.still(context)) {
@@ -436,7 +410,7 @@ class _ConversationState extends State<_Conversation> {
                     shrinkWrap: true,
                     padding: EdgeInsets.fromLTRB(
                       20,
-                      topInset(context) + (_pinned(chat) == null ? 70 : 138),
+                      topInset(context) + (_pinned(chat) == null ? 74 : 142),
                       20,
                       bottomInset(context) + 100,
                     ),
@@ -505,7 +479,7 @@ class _ConversationState extends State<_Conversation> {
     color: context.k.page.withValues(alpha: .86),
     padding: EdgeInsets.fromLTRB(20, topInset(context), 20, 12),
     child: VStack(12, [
-      _who(context, chat.person),
+      _who(context, chat.person, online: chat.online),
       if (_pinned(chat) case final c?) _campaign(context, c),
     ]),
   );
@@ -558,7 +532,7 @@ class _ConversationState extends State<_Conversation> {
     );
   }
 
-  Widget _who(BuildContext context, Person p) => Row(
+  Widget _who(BuildContext context, Person p, {required bool online}) => Row(
     spacing: 10,
     children: [
       RoundBtn(
@@ -569,28 +543,29 @@ class _ConversationState extends State<_Conversation> {
       ),
       Expanded(
         child: Tap(
-          label: 'Open ${p.name}',
+          label: 'Open ${p.name}${online ? ', active now' : ''}',
           onTap: () => context.push('/people/${p.id}'),
           child: Row(
             spacing: 10,
             children: [
-              Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Brand.green, width: 2),
-                ),
-                child: Photo.round(p.photo, 38),
+              // The ring and the dot only stand for someone who is there.
+              FacePhoto(
+                p.photo,
+                46,
+                online: online,
+                ring: true,
+                edge: context.k.page,
               ),
               Expanded(
                 child: TitleSub(
                   p.name,
-                  context.read<ChatViewModel>().chat?.online == true
+                  online
                       ? 'Active now'
                       : p.isBrand
                       ? p.handle
                       : p.about,
                   subSize: 12,
+                  subColor: online ? context.k.tintText : null,
                   verified: p.verified,
                 ),
               ),
@@ -686,6 +661,7 @@ class _ConversationState extends State<_Conversation> {
             size: 54,
             bg: k.inkFill,
             fg: k.onInk,
+            iconSize: 22,
           ),
           Expanded(
             child: Padding(
@@ -713,6 +689,7 @@ class _ConversationState extends State<_Conversation> {
             size: 54,
             bg: Brand.green,
             fg: Colors.black,
+            iconSize: 22,
           ),
         ],
       ),
@@ -758,9 +735,17 @@ class _ConversationState extends State<_Conversation> {
       spacing: 6,
       children: [
         GestureDetector(
-          onLongPress: () => _options(context, vm, i, x),
+          onLongPress: () {
+            Feel.firm();
+            _options(context, vm, i, x);
+          },
           onSecondaryTap: () => _options(context, vm, i, x),
-          onDoubleTap: sample ? () => vm.like(i) : null,
+          onDoubleTap: sample
+              ? () {
+                  Feel.light();
+                  vm.like(i);
+                }
+              : null,
           onTap: x.mine && x.photo == null
               ? () => _options(context, vm, i, x)
               : null,
@@ -816,6 +801,7 @@ class _ConversationState extends State<_Conversation> {
                     label: name,
                     size: 56,
                     bg: sheet.k.card,
+                    iconSize: 22,
                   ),
               ],
             ),
@@ -892,6 +878,7 @@ class _NoticesViewState extends State<NoticesView> {
 
   @override
   Widget build(BuildContext context) => LoadPage(
+    quick: true,
     load: () => context.read<FeedRepository>().notices(widget.role),
     placeholder: Sample.creatorNotices,
     builder: (context, all, loader) {

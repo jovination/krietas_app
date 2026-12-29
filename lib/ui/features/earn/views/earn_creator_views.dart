@@ -827,6 +827,7 @@ class EarnHubView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadPage<MyEarn>(
+    quick: true,
     load: myEarn(context.read()),
     placeholder: _sample(),
     builder: (context, mine, loader) {

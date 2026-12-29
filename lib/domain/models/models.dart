@@ -555,6 +555,7 @@ class Chat {
     int? unread,
     List<ChatMessage>? messages,
     Campaign? campaign,
+    bool? online,
   }) => Chat(
     id: id,
     person: person,
@@ -562,7 +563,7 @@ class Chat {
     when: when ?? this.when,
     messages: messages ?? this.messages,
     unread: unread ?? this.unread,
-    online: online,
+    online: online ?? this.online,
     about: about,
     campaign: campaign ?? this.campaign,
     campaignTitle: campaignTitle,

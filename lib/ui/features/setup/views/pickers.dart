@@ -126,14 +126,37 @@ class DocumentField extends StatelessWidget {
     required this.label,
     required this.file,
     required this.onChanged,
+    this.card = false,
   });
 
   final String label;
   final String? file;
   final ValueChanged<String?> onChanged;
 
-  Future<void> _select(BuildContext context, FileUse use) async {
-    final selected = await chooseAttachment(context, use, maxBytes: 10000000);
+  /// An ID card, and not a paper.
+  final bool card;
+
+  static const _max = 10000000;
+
+  Future<void> _scan(BuildContext context) async {
+    final scan = await scanDocument(context, paper: !card);
+    if (!context.mounted) return;
+    switch (scan) {
+      case ScanTaken(:final photo):
+        final kept = await keepUpload(context, photo, maxBytes: _max);
+        if (context.mounted && kept != null) onChanged(kept);
+      case ScanFromPhone():
+        await _choose(context);
+      case null:
+    }
+  }
+
+  Future<void> _choose(BuildContext context) async {
+    final selected = await chooseAttachment(
+      context,
+      FileUse.document,
+      maxBytes: _max,
+    );
     if (context.mounted && selected != null) onChanged(selected);
   }
 
@@ -142,16 +165,12 @@ class DocumentField extends StatelessWidget {
     KText(label, b(14)),
     if (file == null) ...[
       UploadBox(
-        'Take a photo',
-        'Photograph your document',
+        card ? 'Scan your card' : 'Scan your document',
+        'With your camera',
         height: 130,
-        () => _select(context, FileUse.camera),
+        () => _scan(context),
       ),
-      SmallBtn(
-        'Choose a file',
-        () => _select(context, FileUse.document),
-        kind: BtnKind.light,
-      ),
+      SmallBtn('Choose a file', () => _choose(context), kind: BtnKind.light),
       KText('PNG, JPG, PDF or Word · max 10MB', r(13), color: context.k.muted),
     ] else
       KCard(padding: const EdgeInsets.all(16), radius: 28, [
@@ -164,6 +183,7 @@ class DocumentField extends StatelessWidget {
             () => onChanged(null),
             label: 'Remove file',
             iconSize: 18,
+            size: 44,
           ),
         ),
       ]),

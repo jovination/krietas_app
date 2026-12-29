@@ -1947,6 +1947,7 @@ class _AdminDiscoverViewState extends State<AdminDiscoverView> {
   /// Looks like the Discover page of creators. The star features someone.
   @override
   Widget build(BuildContext context) => LoadPage(
+    quick: true,
     load: _repo(context).users,
     placeholder: SampleAdmin.users,
     builder: (context, all, loader) {

@@ -166,8 +166,13 @@ mixin ApiCreator on ApiStore
       if (_workIds[w] != null) continue;
       final files = w.files.isEmpty ? [w.photo] : w.files;
       for (final f in files) {
+        final image = f.isEmpty ? '' : await sendPicture(f, 'portfolio');
+        // Saved by an earlier try that stopped halfway.
+        if (image.isNotEmpty && before.any((b) => b.photo == image)) {
+          continue;
+        }
         await api.post('/creators/me/portfolio', {
-          if (f.isNotEmpty) 'image_url': await sendPicture(f, 'portfolio'),
+          if (image.isNotEmpty) 'image_url': image,
           if (w.link.isNotEmpty) 'url': w.link,
           if (w.title.isNotEmpty) 'description': w.title,
           'sort_order': i,

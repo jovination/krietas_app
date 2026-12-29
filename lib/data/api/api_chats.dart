@@ -7,6 +7,7 @@ import '../uploads/upload.dart';
 import 'api_brand.dart';
 import 'api_json.dart';
 import 'api_store.dart';
+import 'live.dart';
 
 /// Conversations. They have their own signal, so a new message does not make
 /// every open page load again.
@@ -21,6 +22,58 @@ class ApiChats implements ChatRepository {
     );
   }
 
+  /// Open while the app is, also away from the chats.
+  late final Live live = Live(
+    _store.api,
+    onEvent: (type, payload) {
+      if (type != 'presence.updated') return;
+      final id = payload.str('user_id');
+      if (payload.flag('online') ? _online.add(id) : _online.remove(id)) {
+        _tell();
+      }
+    },
+    onChange: () {
+      _lookedAt = null;
+      if (_changed.hasListener) unawaited(_whoIsOnline());
+    },
+  );
+
+  /// Ids of the people who have Krietas open right now.
+  final _online = <String>{};
+  DateTime? _lookedAt;
+  String _lookedFor = '';
+
+  /// Asks who is active. The open line tells what changes after that, so with
+  /// it this is only a check now and then.
+  Future<void> _whoIsOnline() async {
+    final ids = {for (final c in _chats.values) c.person.id}.toList()..sort();
+    if (ids.isEmpty) return;
+    final at = _lookedAt, now = DateTime.now();
+    if (at != null &&
+        _lookedFor == '$ids' &&
+        now.difference(at) < (live.connected ? _everyLive : _everyOnline)) {
+      return;
+    }
+    _lookedAt = now;
+    _lookedFor = '$ids';
+    var found = <String>{};
+    try {
+      final answer = await _store.api.map('/presence', {'user_ids': ids});
+      found = answer.strings('online_user_ids').toSet();
+    } on ApiException {
+      _lookedAt = null;
+    } on OfflineException {
+      _lookedAt = null;
+    }
+    if (found.length == _online.length && _online.containsAll(found)) return;
+    _online
+      ..clear()
+      ..addAll(found);
+    _tell();
+  }
+
+  static const _everyOnline = Duration(seconds: 30);
+  static const _everyLive = Duration(minutes: 1);
   static const _every = Duration(seconds: 15);
   static const _everyOpen = Duration(seconds: 4);
 
@@ -70,6 +123,8 @@ class ApiChats implements ChatRepository {
     loaded = false;
     _asked = null;
     _seenList = '';
+    _online.clear();
+    _lookedAt = null;
   }
 
   // Reading -------------------------------------------------------------------
@@ -95,6 +150,7 @@ class ApiChats implements ChatRepository {
   Chat _whole(Chat c) => c.copyWith(
     messages: [...?_messages[c.id], ...?_sending[c.id]],
     campaign: _campaigns[_campaignIds[c.id]],
+    online: _online.contains(c.person.id),
   );
 
   /// The open conversation shows its campaign. Without it the chat still works.
@@ -117,7 +173,7 @@ class ApiChats implements ChatRepository {
     try {
       final rows = await _store.api.list('/conversations');
       final seen = '$rows';
-      if (seen == _seenList && loaded) return;
+      if (seen == _seenList && loaded) return unawaited(_whoIsOnline());
       final me = await _store.whoAmI();
       final mine = me.str('role');
       final all = await each(rows, (c) => _chat(c, mine));
@@ -131,6 +187,7 @@ class ApiChats implements ChatRepository {
       _seenList = seen;
       loaded = true;
       _tell();
+      unawaited(_whoIsOnline());
     } on ApiException {
       _failed();
     } on OfflineException {

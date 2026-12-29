@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Photograph a verification document when you choose Take a photo.</string>
+	<string>Scan your NIDA card or another document to verify your account.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Krietas</string>
 	<key>CFBundleExecutable</key>

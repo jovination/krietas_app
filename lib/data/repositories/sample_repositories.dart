@@ -1,22 +1,22 @@
-import '../uploads/upload.dart';
-import '../../domain/models/models.dart';
 import '../../domain/models/brand.dart';
 import '../../domain/models/earn.dart';
+import '../../domain/models/models.dart';
+import '../../domain/repositories/repositories.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
-import '../../domain/repositories/repositories.dart';
 import '../../ui/core/theme/photos.dart';
 import '../services/sample_admin.dart';
 import '../services/sample_brand.dart';
 import '../services/sample_data.dart';
 import '../services/sample_earn.dart';
 import '../uploads/attachment_store.dart';
+import '../uploads/upload.dart';
+import 'attachment_records.dart';
 import 'demo_mobile_money.dart';
 import 'sample_admin_repository.dart';
 import 'sample_brand_repository.dart';
 import 'sample_earn_repository.dart';
 import 'sample_store.dart';
-import 'attachment_records.dart';
 
 /// Stand-ins used until the app talks to the Krietas API.
 /// [delay] imitates the network so loading states can be seen.
@@ -218,6 +218,8 @@ class SampleRepositories extends SampleStore
   @override
   Future<SignInStep> checkTwoStep(String code) =>
       after(() => const SignedIn(Role.creator));
+  @override
+  Future<SignInStep?> resume() async => null;
   @override
   Future<void> chooseRole(Role role) => after(() {});
   @override

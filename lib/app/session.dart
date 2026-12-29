@@ -15,14 +15,27 @@ class Session extends ChangeNotifier {
       // The sign-in ran out, so only this phone has to forget it.
       _data.signedOut.listen((_) => _leave()),
     ];
+    _back = Back(_refresh, here: _present);
+    _present(true);
+  }
+
+  bool _here = true;
+
+  /// Others see this person as active while the app is open.
+  void _present([bool? here]) {
+    _here = here ?? _here;
+    if (_data case final Present data) data.present(_here && role != null);
   }
 
   late final List<StreamSubscription<void>> _subs;
+  late final Back _back;
   bool _gone = false;
 
   @override
   void dispose() {
     _gone = true;
+    _present(false);
+    _back.dispose();
     for (final s in _subs) {
       s.cancel();
     }
@@ -61,6 +74,7 @@ class Session extends ChangeNotifier {
   Future<void> signIn(Role role) async {
     await _settings.setSeenIntro();
     await _settings.setRole(role);
+    _present();
     notifyListeners();
     await _refresh();
   }
@@ -72,6 +86,7 @@ class Session extends ChangeNotifier {
 
   Future<void> _leave() async {
     await _settings.setRole(null);
+    _present();
     entryCampaign = null;
     _counts = const Counts();
     _known = false;
@@ -96,16 +111,20 @@ class Session extends ChangeNotifier {
     final r = role;
     if (r == null) return;
     try {
-      if (!_known) {
-        await _data.me(r);
+      final (_, counts) = await (
+        _known ? Future<void>.value() : _data.me(r),
+        _data.counts(r),
+      ).wait;
+      if (role == r) {
         _known = true;
+        _counts = counts;
       }
-      final counts = await _data.counts(r);
-      if (role == r) _counts = counts;
     } on Exception {
       // The old numbers stay until the next try.
       return;
     }
     notifyListeners();
+    if (role != r) return;
+    if (_data case final KnownBefore data) unawaited(data.ready(r));
   }
 }

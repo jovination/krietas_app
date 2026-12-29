@@ -404,7 +404,7 @@ class MenuPanel extends StatelessWidget {
       child: UnderTitle(
         color: Brand.forest,
         bar: SizedBox(
-          height: 44,
+          height: Room.round,
           child: Row(
             children: [
               const Wordmark(height: 30, color: Colors.white),
@@ -523,6 +523,8 @@ class MenuPanel extends StatelessWidget {
 class HomeBar extends StatelessWidget {
   const HomeBar(this.role, {super.key});
 
+  static const _size = Room.round, _icon = 28.0;
+
   final Role role;
 
   @override
@@ -532,7 +534,7 @@ class HomeBar extends StatelessWidget {
     return Skeleton(
       active: false,
       child: SizedBox(
-        height: 44,
+        height: _size,
         child: Row(
           children: [
             if (!isWide(context))
@@ -540,6 +542,8 @@ class HomeBar extends StatelessWidget {
                 KIcons.menu4,
                 () => context.push('$base/menu'),
                 label: 'Menu',
+                size: _size,
+                iconSize: _icon,
                 glass: true,
               ),
             const Spacer(),
@@ -548,14 +552,14 @@ class HomeBar extends StatelessWidget {
               onTap: () => context.push('$base/notifications'),
               child: Glass(
                 lens: true,
-                radius: 22,
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 9),
+                radius: _size / 2,
+                height: _size,
+                padding: const EdgeInsets.symmetric(horizontal: 11),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: 8,
                   children: [
-                    const KIcon(KIcons.bell, size: 26),
+                    const KIcon(KIcons.bell, size: _icon),
                     if (notices > 0) ...[
                       KText('$notices', m(16)),
                       const Gap(0),
@@ -569,6 +573,8 @@ class HomeBar extends StatelessWidget {
               KIcons.search,
               () => context.push('$base/search'),
               label: 'Search',
+              size: _size,
+              iconSize: _icon,
               glass: true,
             ),
           ],

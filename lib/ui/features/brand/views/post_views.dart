@@ -218,6 +218,8 @@ class _PostStepsState extends State<_PostSteps> {
                     vm.places == 1 ? null : () => vm.change(() => vm.places--),
                     label: 'One less',
                     bg: context.k.quiet,
+                    size: 44,
+                    iconSize: 22,
                   ),
                   SizedBox(
                     width: 28,
@@ -233,6 +235,8 @@ class _PostStepsState extends State<_PostSteps> {
                     label: 'One more',
                     bg: Brand.green,
                     fg: Colors.black,
+                    size: 44,
+                    iconSize: 22,
                   ),
                 ],
               ),
@@ -408,18 +412,15 @@ class _PostStepsState extends State<_PostSteps> {
     );
   }
 
-  void _leave(BuildContext context, PostViewModel vm) => showSheet(
+  void _leave(BuildContext context, PostViewModel vm) => leaveDraft(
     context,
-    'Leave this draft?',
-    (sheet) => VStack(18, [
-      KText('We’ll keep what you wrote in My campaigns.', r(16)),
-      Btn('Keep writing', () => Navigator.pop(sheet), kind: BtnKind.outline),
-      Btn('Save and leave', () async {
-        Navigator.pop(sheet);
-        final done = await worked(vm.save(draft: true));
-        if (done && context.mounted) context.go('/b/campaigns');
-      }, kind: BtnKind.dark),
-    ]),
+    title: vm.title,
+    onSave: () async {
+      final done = await worked(vm.save(draft: true));
+      if (done && context.mounted) context.go('/b/campaigns');
+    },
+    delete: vm.delete,
+    onDeleted: () => context.go('/b/campaigns'),
   );
 }
 

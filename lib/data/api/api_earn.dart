@@ -144,6 +144,10 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
   final _earnSaved = <String, String>{};
 
   @override
+  Future<void> deleteEarn(String id) =>
+      change(() => api.delete('/earn/campaigns/${_earnSaved[id] ?? id}'));
+
+  @override
   Future<String> saveEarn(EarnCampaign campaign) => change(() async {
     final c = campaign;
     final base = await _base();

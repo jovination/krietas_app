@@ -251,6 +251,10 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
   static final _apiId = RegExp(r'^[0-9a-f]{8}-[0-9a-f-]{27}$');
 
   @override
+  Future<void> deleteCampaign(String id) =>
+      change(() => api.delete('/campaigns/${_saved[id] ?? id}'));
+
+  @override
   Future<String> saveCampaign(BrandCampaign campaign) => change(() async {
     final c = campaign.campaign;
     var id =

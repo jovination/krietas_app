@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var files: AttachmentPicker? = null
+    private var camera: CameraViewFactory? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == files?.requestCode) files?.picked(resultCode, data)
@@ -16,9 +17,15 @@ class MainActivity : FlutterActivity() {
         else super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == camera?.requestCode) camera?.answered()
+        else super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         files?.dispose()
         files = null
+        camera = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -27,6 +34,9 @@ class MainActivity : FlutterActivity() {
         files = AttachmentPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.platformViewsController.registry
             .registerViewFactory("krietas/player", WebPlayerFactory(flutterEngine.dartExecutor.binaryMessenger))
+        camera = CameraViewFactory(this, flutterEngine.dartExecutor.binaryMessenger).also {
+            flutterEngine.platformViewsController.registry.registerViewFactory("krietas/camera", it)
+        }
         Secrets(this).register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "krietas/browser")
             .setMethodCallHandler { call, result ->

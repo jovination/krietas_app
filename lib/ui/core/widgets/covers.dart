@@ -432,7 +432,22 @@ class PlayerControls extends StatefulWidget {
 
 class _PlayerControlsState extends State<PlayerControls> {
   Timer? _leave;
-  bool _called = false;
+
+  /// Whether a touch brought the controls. A video that waits to be started
+  /// begins with them.
+  late bool _called = !widget.playing && widget.shown;
+
+  @override
+  void didUpdateWidget(PlayerControls old) {
+    super.didUpdateWidget(old);
+    // A paused video keeps them until the next touch.
+    if (old.playing != widget.playing && _called) _stay();
+  }
+
+  void _stay() {
+    _leave?.cancel();
+    if (widget.playing) _leave = Timer(PlayerControls.stay, _hide);
+  }
 
   @override
   void dispose() {
@@ -441,8 +456,7 @@ class _PlayerControlsState extends State<PlayerControls> {
   }
 
   void _call() {
-    _leave?.cancel();
-    _leave = Timer(PlayerControls.stay, _hide);
+    _stay();
     if (!_called) setState(() => _called = true);
   }
 
@@ -469,10 +483,7 @@ class _PlayerControlsState extends State<PlayerControls> {
   @override
   Widget build(BuildContext context) {
     // A screen reader needs something to find.
-    final seen =
-        !widget.playing ||
-        _called ||
-        MediaQuery.accessibleNavigationOf(context);
+    final seen = _called || MediaQuery.accessibleNavigationOf(context);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -480,11 +491,7 @@ class _PlayerControlsState extends State<PlayerControls> {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onTap: !widget.playing
-                ? _toggle
-                : _called
-                ? _hide
-                : _call,
+            onTap: _called ? _hide : _call,
           ),
         // Taken away when unseen, so that nothing is drawn over the video.
         AnimatedSwitcher(
@@ -504,15 +511,15 @@ class _PlayerControlsState extends State<PlayerControls> {
             label: 'Close',
             onTap: () => Navigator.pop(context),
             child: Container(
-              width: 44,
-              height: 44,
+              width: Room.round,
+              height: Room.round,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: const Color(0x66000000),
                 border: Border.all(color: const Color(0x33FFFFFF)),
               ),
-              child: const KIcon(KIcons.x, size: 20, color: Colors.white),
+              child: const KIcon(KIcons.x, size: 26, color: Colors.white),
             ),
           ),
         ),
@@ -783,6 +790,27 @@ class DoneMark extends StatelessWidget {
       iconSize: 14,
       bg: Brand.green,
       fg: Colors.black,
+    ),
+  );
+}
+
+/// The bin in the corner of a draft's card.
+class DeleteMark extends StatelessWidget {
+  const DeleteMark(this.onTap, {super.key});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tap(
+    label: 'Delete draft',
+    onTap: onTap,
+    child: SizedBox(
+      width: 44,
+      height: 44,
+      child: Align(
+        alignment: Alignment.topRight,
+        child: KIcon(KIcons.trash2, size: 22, color: context.k.muted),
+      ),
     ),
   );
 }

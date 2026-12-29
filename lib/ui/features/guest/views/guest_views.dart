@@ -17,7 +17,7 @@ class GuestBar extends StatelessWidget {
   Widget build(BuildContext context) => Skeleton(
     active: false,
     child: SizedBox(
-      height: 44,
+      height: Room.round,
       child: Row(
         spacing: 6,
         children: [
@@ -117,6 +117,7 @@ class GuestFeedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GuestShell(
     child: LoadPage(
+      quick: true,
       load: context.read<FeedRepository>().creatorHome,
       placeholder: Sample.creatorHome,
       builder: (context, data, loader) => KPage(

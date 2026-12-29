@@ -1,13 +1,13 @@
 // Posts and portfolio videos play inside the app.
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:krietas/app/public_website.dart';
 import 'package:krietas/domain/use_cases/post_link.dart';
 import 'package:krietas/ui/core/kit.dart';
-import 'package:krietas/ui/core/widgets/player_page.dart';
 import 'package:krietas/ui/core/theme/app_theme.dart';
+import 'package:krietas/ui/core/widgets/player_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:krietas/app/public_website.dart';
 
 import 'helpers.dart';
 
@@ -187,5 +187,66 @@ void main() {
     await t.pump(PlayerControls.stay);
     await t.pumpAndSettle();
     expect(find.byType(Track), findsNothing);
+  });
+
+  testWidgets('one touch shows the seek bar, the next one hides it', (t) async {
+    final playing = ValueNotifier(false), started = ValueNotifier(false);
+    var toggles = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.of(Brightness.light),
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: Listenable.merge([playing, started]),
+            builder: (_, _) => PlayerControls(
+              playing: playing.value,
+              shown: started.value,
+              now: 1,
+              length: 9,
+              onToggle: () {
+                toggles++;
+                playing.value = !playing.value;
+              },
+              onSeek: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> touch() async {
+      await t.tapAt(const Offset(400, 120));
+      await t.pumpAndSettle();
+    }
+
+    final bar = find.byType(Track);
+    // Loading, then the first moment before it plays: nothing stands there.
+    started.value = true;
+    await t.pumpAndSettle();
+    expect(bar, findsNothing);
+    playing.value = true;
+    await t.pumpAndSettle();
+    expect(bar, findsNothing);
+    await touch();
+    expect(bar, findsOneWidget);
+    await touch();
+    expect(bar, findsNothing);
+    // Paused: they stay as long as nobody touches the screen.
+    await touch();
+    await t.tap(find.bySemanticsLabel('Pause'));
+    await t.pump();
+    await t.pump(PlayerControls.stay * 2);
+    await t.pumpAndSettle();
+    expect(bar, findsOneWidget);
+    await touch();
+    expect(bar, findsNothing);
+    expect(toggles, 1, reason: 'touching the screen must not start the video');
+    await touch();
+    expect(bar, findsOneWidget);
+    // And they leave after it plays again.
+    await t.tap(find.bySemanticsLabel('Play'));
+    await t.pump();
+    await t.pump(PlayerControls.stay);
+    await t.pumpAndSettle();
+    expect(bar, findsNothing);
   });
 }

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 
 /// The address of a public picture at about the size it is shown. Null for all
 /// others, such as documents and pictures with a private address.
@@ -18,17 +19,51 @@ String? smallPicture(String src, int width) {
   return '${Uri.https('krietas.com', '/_next/image', {'url': src, 'w': '$width', 'q': '75'})}';
 }
 
+/// A video of ours that everyone may see, such as work in a portfolio. Its
+/// tile shows a still, which the phone reads from the video itself.
+bool isPublicVideo(String src) {
+  final uri = Uri.tryParse(src);
+  return uri != null &&
+      uri.scheme == 'https' &&
+      uri.host.endsWith('.t3.tigrisfiles.io') &&
+      !uri.hasQuery &&
+      RegExp(r'\.(mp4|mov|m4v|webm)$', caseSensitive: false).hasMatch(uri.path);
+}
+
 /// A public picture from the internet that stays on the phone, so it is there
 /// at once the next time.
 class SavedPicture extends ImageProvider<SavedPicture> {
-  const SavedPicture(this.src, this.width);
+  SavedPicture(this.src, this.width) : _same = sameAddress(src);
+
+  /// Platforms sign their addresses anew all the time. Without the signature
+  /// it is the same picture, which doesn't have to be loaded again.
+  static String sameAddress(String src) {
+    final uri = Uri.tryParse(src);
+    if (uri?.pathSegments.lastOrNull != 'social-thumbnail') return src;
+    final inner = Uri.tryParse(uri!.queryParameters['url'] ?? '');
+    if (inner == null || !inner.hasQuery) return src;
+    final kept = {
+      for (final MapEntry(:key, :value) in inner.queryParameters.entries)
+        if (!_signs.hasMatch(key)) key: value,
+    };
+    final names = kept.keys.toList()..sort();
+    return '${inner.host}${inner.path}?${[for (final n in names) '$n=${kept[n]}'].join('&')}';
+  }
+
+  static final _signs = RegExp(
+    r'^(oh|oe|x-expires|x-signature|x-signature-expires|_nc_.*)$',
+    caseSensitive: false,
+  );
+
+  final String _same;
 
   final String src;
   final int width;
 
   static final _http = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 15);
-  static const _most = 300;
+    ..connectionTimeout = const Duration(seconds: 15)
+    ..idleTimeout = const Duration(seconds: 90);
+  static const _most = 600;
   static Future<Directory>? _room;
 
   static Future<Directory> _open() async {
@@ -73,11 +108,29 @@ class SavedPicture extends ImageProvider<SavedPicture> {
     }
   }
 
+  static Future<Uint8List?> _still(String src) async {
+    try {
+      return await const MethodChannel('krietas/files')
+          .invokeMethod<Uint8List>('frame', src);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// The small one from the server, or the whole one when it has none.
+  Future<Uint8List?> _picture() async {
+    if (isPublicVideo(src)) return _still(src);
+    final small = smallPicture(src, width);
+    return (small == null ? null : await _fetch(small)) ?? await _fetch(src);
+  }
+
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
     File? file;
     try {
       file = File(
-        '${(await (_room ??= _open())).path}/${_name('$width $src')}',
+        '${(await (_room ??= _open())).path}/${_name('$width $_same')}',
       );
       if (await file.exists()) {
         final kept = await file.readAsBytes();
@@ -86,9 +139,7 @@ class SavedPicture extends ImageProvider<SavedPicture> {
     } on Exception {
       // A phone without room still shows the picture.
     }
-    final small = smallPicture(src, width);
-    final bytes =
-        (small == null ? null : await _fetch(small)) ?? await _fetch(src);
+    final bytes = await _picture();
     if (bytes == null || bytes.isEmpty) {
       // Tried again the next time it is shown.
       scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(this));
@@ -122,17 +173,23 @@ class SavedPicture extends ImageProvider<SavedPicture> {
 
   @override
   bool operator ==(Object other) =>
-      other is SavedPicture && other.src == src && other.width == width;
+      other is SavedPicture && other._same == _same && other.width == width;
 
   @override
-  int get hashCode => Object.hash(src, width);
+  int get hashCode => Object.hash(_same, width);
 }
 
 /// The picture at [src], kept on the phone when it is a public one.
-ImageProvider webPicture(String src, {required bool large}) {
-  final width = large ? 1200 : 640;
+/// [side] is the longest side it is shown at, in the phone's own dots.
+ImageProvider webPicture(String src, {required double side}) {
+  if (isPublicVideo(src)) return SavedPicture(src, 640);
+  // Room for the part that is cut off when a wide picture fills a square.
+  final width = _widths.firstWhere((w) => w >= side * 1.2, orElse: () => 1200);
   final public =
       smallPicture(src, width) != null ||
       Uri.tryParse(src)?.host == 'i.ytimg.com';
   return public ? SavedPicture(src, width) : NetworkImage(src);
 }
+
+/// The sizes the server makes.
+const _widths = [128, 256, 384, 640, 828, 1200];

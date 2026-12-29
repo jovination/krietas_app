@@ -485,6 +485,7 @@ class _AnalyticsViewState extends State<AnalyticsView> {
 
   @override
   Widget build(BuildContext context) => LoadPage<_Numbers>(
+    quick: true,
     load: _load(context.read()),
     placeholder: (
       campaigns: SampleBrand.campaigns,

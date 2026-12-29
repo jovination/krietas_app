@@ -1,3 +1,4 @@
+import AVFoundation
 import Flutter
 import QuickLook
 import QuickLookThumbnailing
@@ -22,6 +23,7 @@ import WebKit
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KrietasBrowser") else { return }
     files.register(registrar.messenger())
     registrar.register(WebPlayerFactory(registrar.messenger()), withId: "krietas/player")
+    registrar.register(CameraFactory(registrar.messenger()), withId: "krietas/camera")
     FlutterMethodChannel(name: "krietas/browser", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in
         guard call.method == "open" else { result(FlutterMethodNotImplemented); return }
@@ -102,6 +104,125 @@ private final class WebPlayer: NSObject, FlutterPlatformView, WKNavigationDelega
   }
 }
 
+private final class CameraFactory: NSObject, FlutterPlatformViewFactory {
+  private let messenger: FlutterBinaryMessenger
+
+  init(_ messenger: FlutterBinaryMessenger) { self.messenger = messenger }
+
+  func create(withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?) -> FlutterPlatformView {
+    Camera(FlutterMethodChannel(name: "krietas/camera/\(viewId)", binaryMessenger: messenger))
+  }
+}
+
+/// The back camera behind the scan frame. Nothing is written to storage.
+private final class Camera: NSObject, FlutterPlatformView, AVCapturePhotoCaptureDelegate {
+  private final class Screen: UIView {
+    override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    var picture: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+  }
+
+  private let screen = Screen()
+  private let session = AVCaptureSession()
+  private let output = AVCapturePhotoOutput()
+  private let queue = DispatchQueue(label: "com.krietas.camera")
+  private let app: FlutterMethodChannel
+  private var taking: (result: FlutterResult, part: CGRect)?
+
+  init(_ app: FlutterMethodChannel) {
+    self.app = app
+    super.init()
+    screen.backgroundColor = .black
+    screen.picture.session = session
+    screen.picture.videoGravity = .resizeAspectFill
+    app.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { result(nil); return }
+      switch call.method {
+      case "start": result(nil); self.start()
+      case "capture": self.capture(call.arguments as? [Double] ?? [], result)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  deinit {
+    let session = self.session
+    queue.async { session.stopRunning() }
+  }
+
+  func view() -> UIView { screen }
+
+  private func tell(_ what: String) {
+    DispatchQueue.main.async { [weak self] in self?.app.invokeMethod(what, arguments: nil) }
+  }
+
+  private func start() {
+    guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
+      tell("missing"); return
+    }
+    AVCaptureDevice.requestAccess(for: .video) { [weak self] allowed in
+      guard let self = self else { return }
+      guard allowed else { self.tell("denied"); return }
+      self.queue.async {
+        self.session.beginConfiguration()
+        self.session.sessionPreset = .photo
+        guard let input = try? AVCaptureDeviceInput(device: camera), self.session.canAddInput(input),
+              self.session.canAddOutput(self.output) else {
+          self.session.commitConfiguration()
+          self.tell("missing"); return
+        }
+        self.session.addInput(input)
+        self.session.addOutput(self.output)
+        self.session.commitConfiguration()
+        self.session.startRunning()
+        self.tell(self.session.isRunning ? "ready" : "missing")
+      }
+    }
+  }
+
+  private func capture(_ part: [Double], _ result: @escaping FlutterResult) {
+    guard taking == nil, part.count == 4, session.isRunning else {
+      result(FlutterError(code: "capture_failed", message: "The camera is not ready.", details: nil)); return
+    }
+    let size = screen.bounds.size
+    let frame = CGRect(x: part[0] * size.width, y: part[1] * size.height,
+      width: part[2] * size.width, height: part[3] * size.height)
+    // Where the frame lies on the photo, which the sensor takes on its side.
+    taking = (result, screen.picture.metadataOutputRectConverted(fromLayerRect: frame))
+    output.capturePhoto(with: AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg]), delegate: self)
+  }
+
+  func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+    let bytes = error == nil ? photo.fileDataRepresentation() : nil
+    DispatchQueue.main.async { [self] in
+      guard let (result, part) = taking else { return }
+      taking = nil
+      queue.async {
+        let card = bytes.flatMap { Self.cut($0, part) }
+        DispatchQueue.main.async {
+          result(card.map { FlutterStandardTypedData(bytes: $0) }
+            ?? FlutterError(code: "capture_failed", message: "No image was captured.", details: nil))
+        }
+      }
+    }
+  }
+
+  /// Keeps the part inside the frame and turns it upright.
+  private static func cut(_ bytes: Data, _ part: CGRect) -> Data? {
+    guard let photo = UIImage(data: bytes), let whole = photo.cgImage else { return nil }
+    let w = CGFloat(whole.width), h = CGFloat(whole.height)
+    let area = CGRect(x: part.minX * w, y: part.minY * h, width: part.width * w, height: part.height * h).integral
+    guard let inside = whole.cropping(to: area) else { return nil }
+    let card = UIImage(cgImage: inside, scale: 1, orientation: photo.imageOrientation)
+    let shrink = min(1, 2000 / max(card.size.width, card.size.height))
+    let size = CGSize(width: (card.size.width * shrink).rounded(), height: (card.size.height * shrink).rounded())
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    return UIGraphicsImageRenderer(size: size, format: format)
+      .jpegData(withCompressionQuality: 0.9) { _ in card.draw(in: CGRect(origin: .zero, size: size)) }
+  }
+}
+
 /// The sign-in, kept in the Keychain of this phone only.
 private enum Secrets {
   private static let item: [String: Any] = [
@@ -141,13 +262,12 @@ private enum Secrets {
 
 /// The document picker grants access to the selected URL only. Keep the grant
 /// while the sheet is open so a failed read can be retried from byte zero.
-private final class AttachmentPicker: NSObject, UIDocumentPickerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+private final class AttachmentPicker: NSObject, UIDocumentPickerDelegate {
   private let queue = DispatchQueue(label: "com.krietas.file-reader")
   private var pending: FlutterResult?
   private var exporter: FileExporter?
   private var viewer: FileViewer?
   private var sources: [String: (url: URL, scoped: Bool)] = [:]
-  private var temporary = Set<String>()
   private var streams: [String: FileHandle] = [:]
 
   func register(_ messenger: FlutterBinaryMessenger) {
@@ -156,6 +276,7 @@ private final class AttachmentPicker: NSObject, UIDocumentPickerDelegate, UIImag
         if call.method == "pick" { pick(call.arguments as? String, result); return }
         if call.method == "export" || call.method == "share" { send(call, result); return }
         if call.method == "picture" { picture(call.arguments as? String, result); return }
+        if call.method == "frame" { frame(call.arguments as? String, result); return }
         if call.method == "view" { view(call.arguments as? String, result); return }
         queue.async {
           do {
@@ -183,7 +304,6 @@ private final class AttachmentPicker: NSObject, UIDocumentPickerDelegate, UIImag
               try self.streams.removeValue(forKey: id)?.close()
               if call.method == "release", let source = self.sources.removeValue(forKey: id) {
                 if source.scoped { source.url.stopAccessingSecurityScopedResource() }
-                if self.temporary.remove(id) != nil { try? FileManager.default.removeItem(at: source.url) }
               }
               value = nil
             default: value = FlutterMethodNotImplemented
@@ -214,6 +334,23 @@ private final class AttachmentPicker: NSObject, UIDocumentPickerDelegate, UIImag
     QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { image, _ in
       let bytes = image?.uiImage.jpegData(compressionQuality: 0.85)
       DispatchQueue.main.async { result(bytes.map { FlutterStandardTypedData(bytes: $0) }) }
+    }
+  }
+
+  /// A still of a public video of ours. Only the part that holds it is loaded.
+  private func frame(_ address: String?, _ result: @escaping FlutterResult) {
+    guard let address = address, let url = URL(string: address), url.scheme == "https",
+          url.host?.hasSuffix(".t3.tigrisfiles.io") == true else { result(nil); return }
+    let maker = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+    maker.appliesPreferredTrackTransform = true
+    maker.maximumSize = CGSize(width: 640, height: 1138)
+    let time = NSValue(time: CMTime(seconds: 1, preferredTimescale: 600))
+    maker.generateCGImagesAsynchronously(forTimes: [time]) { _, image, _, _, _ in
+      let bytes = image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) }
+      DispatchQueue.main.async {
+        _ = maker  // Stays until its picture is there.
+        result(bytes.map { FlutterStandardTypedData(bytes: $0) })
+      }
     }
   }
 
@@ -254,17 +391,6 @@ private final class AttachmentPicker: NSObject, UIDocumentPickerDelegate, UIImag
     guard let presenter = topController() else {
       result(FlutterError(code: "picker_unavailable", message: "No active window.", details: nil)); return
     }
-    if use == "camera" {
-      guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-        result(FlutterError(code: "camera_unavailable", message: "Camera unavailable.", details: nil)); return
-      }
-      let camera = UIImagePickerController()
-      camera.sourceType = .camera
-      camera.delegate = self
-      pending = result
-      presenter.present(camera, animated: !UIAccessibility.isReduceMotionEnabled)
-      return
-    }
     let types: [UTType]
     switch use {
     case "image": types = [.image]
@@ -278,35 +404,6 @@ private final class AttachmentPicker: NSObject, UIDocumentPickerDelegate, UIImag
     picker.delegate = self
     picker.modalPresentationStyle = .fullScreen
     presenter.present(picker, animated: !UIAccessibility.isReduceMotionEnabled)
-  }
-
-  func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-    let result = pending
-    pending = nil
-    picker.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) { result?(nil) }
-  }
-
-  func imagePickerController(_ picker: UIImagePickerController,
-    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-    guard let result = pending else { return }
-    pending = nil
-    let image = info[.originalImage] as? UIImage
-    picker.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) {
-      self.queue.async {
-        let id = UUID().uuidString
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("krietas-camera-" + id + ".jpg")
-        do {
-          guard let bytes = image?.jpegData(compressionQuality: 0.83) else { throw CocoaError(.fileReadCorruptFile) }
-          try bytes.write(to: url, options: [.atomic, .completeFileProtection])
-          self.sources[id] = (url, false)
-          self.temporary.insert(id)
-          DispatchQueue.main.async { result(["id": id, "name": "document.jpg", "size": bytes.count]) }
-        } catch {
-          try? FileManager.default.removeItem(at: url)
-          DispatchQueue.main.async { result(FlutterError(code: "capture_failed", message: "Could not read the photo.", details: nil)) }
-        }
-      }
-    }
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {

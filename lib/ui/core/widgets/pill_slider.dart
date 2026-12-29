@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../feel.dart';
 import '../theme/palette.dart';
 
 /// Shared single- and dual-thumb control. While dragging, the pill follows the
@@ -125,7 +126,7 @@ class _PillSliderState extends State<PillSlider> {
       switch (Theme.of(context).platform) {
         case TargetPlatform.iOS:
         case TargetPlatform.android:
-          HapticFeedback.selectionClick();
+          Feel.pick();
         default:
           break;
       }

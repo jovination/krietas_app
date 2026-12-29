@@ -319,6 +319,7 @@ class _TipViewState extends State<TipView> {
 
   @override
   Widget build(BuildContext context) => LoadPage(
+    quick: true,
     load: context.read<FeedRepository>().tips,
     placeholder: SampleEarn.tips,
     builder: (context, tips, _) => _page(context, tips),

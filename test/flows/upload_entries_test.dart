@@ -23,18 +23,6 @@ void main() {
 
 void entryChecks() {
   testWidgets(
-    'Camera cancellation preserves the document field and Files fallback',
-    (t) async {
-      final r = Robot(t), picker = _DismissPicker();
-      await r.open(null, '/setup/identity', uploads: picker);
-      await r.tap('Take a photo');
-      expect(picker.requests, [FileUse.camera]);
-      r.sees('Choose a file');
-      r.misses('Upload complete');
-      await r.close();
-    },
-  );
-  testWidgets(
     'Cancel from photo and media pickers retains each onboarding, owner, portfolio and campaign route',
     (t) async {
       final r = Robot(t);

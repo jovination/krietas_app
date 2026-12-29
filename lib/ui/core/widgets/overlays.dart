@@ -4,6 +4,8 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../answers.dart';
+import '../feel.dart';
 import '../motion.dart';
 import '../theme/icons.dart';
 import '../theme/palette.dart';
@@ -66,6 +68,65 @@ Future<bool> confirm(
     ) ??
     false;
 
+/// Asks first, then deletes a draft. Returns true when it is gone.
+Future<bool> deleteDraft(
+  BuildContext context, {
+  required String title,
+  required Future<void> Function() delete,
+}) async {
+  final name = title.trim();
+  final yes = await confirm(
+    context,
+    title: 'Delete this draft?',
+    sub: name.isEmpty
+        ? 'You can’t get it back.'
+        : '“${name.length > 40 ? '${name.substring(0, 40).trim()}…' : name}” can’t be brought back.',
+    action: 'Delete',
+    quiet: true,
+  );
+  if (!yes || !await worked(delete())) return false;
+  if (context.mounted) toast(context, 'Draft deleted', icon: KIcons.trash2);
+  return true;
+}
+
+/// Closing a campaign that is being written: keep it or delete it.
+/// A tap outside the sheet goes back to writing.
+Future<void> leaveDraft(
+  BuildContext context, {
+  required String title,
+  required VoidCallback onSave,
+  required Future<void> Function() delete,
+  required VoidCallback onDeleted,
+}) => showSheet(
+  context,
+  'Leave this draft?',
+  (sheet) => VStack(18, [
+    KText('Saved drafts wait in My campaigns.', r(16)),
+    Row(
+      spacing: 10,
+      children: [
+        Expanded(
+          child: Btn('Delete draft', () async {
+            Navigator.pop(sheet);
+            final gone = await deleteDraft(
+              context,
+              title: title,
+              delete: delete,
+            );
+            if (gone && context.mounted) onDeleted();
+          }, kind: BtnKind.danger),
+        ),
+        Expanded(
+          child: Btn('Save and leave', () {
+            Navigator.pop(sheet);
+            onSave();
+          }, kind: BtnKind.dark),
+        ),
+      ],
+    ),
+  ]),
+);
+
 /// Success sheet with a big green check.
 Future<void> showDone(
   BuildContext context, {
@@ -110,6 +171,7 @@ void toast(BuildContext context, String text, {KIcons icon = KIcons.check}) =>
     toastOn(Overlay.of(context, rootOverlay: true), text, icon: icon);
 
 void toastOn(OverlayState overlay, String text, {KIcons icon = KIcons.check}) {
+  icon == KIcons.help ? Feel.bad() : Feel.light();
   _toast?.remove();
   late final OverlayEntry entry;
   entry = OverlayEntry(

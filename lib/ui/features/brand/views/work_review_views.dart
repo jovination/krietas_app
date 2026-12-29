@@ -647,6 +647,7 @@ class _HiredViewState extends State<HiredView> {
 
   @override
   Widget build(BuildContext context) => LoadPage(
+    quick: true,
     load: context.read<BrandRepository>().hired,
     placeholder: SampleBrand.hired,
     builder: (context, all, loader) {

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-enum FileUse { image, media, document, deliverable, any, camera }
+enum FileUse { image, media, document, deliverable, any }
 
 class PickedUpload {
   const PickedUpload(this.name, this.size, this.stream, {this.release});

@@ -59,6 +59,7 @@ class _CampaignStoryViewState extends State<CampaignStoryView> {
 
   @override
   Widget build(BuildContext context) => LoadPage<_Reel>(
+    quick: true,
     load: _load,
     placeholder: (
       campaigns: [

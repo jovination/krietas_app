@@ -78,6 +78,40 @@ void main() {
       expect((await d.me(Role.creator)).name, 'Fresh Person');
       await d.signOut();
     });
+    test('a new creator is set up step by step', () async {
+      final d = _guest();
+      const email = 'new.creator@example.com';
+      expect(await d.resume(), isNull);
+      await d.sendCode(email, name: 'New Creator');
+      await d.checkCode(email, '1234', name: 'New Creator');
+      expect(await d.resume(), isA<NeedsSetup>());
+      await d.chooseRole(Role.creator);
+      await expectLater(
+        d.editOwner(Role.creator, (p) => p.edited(handle: '@asha')),
+        throwsA(isA<ApiException>()),
+      );
+      await d.editOwner(
+        Role.creator,
+        (p) => p.edited(handle: '@new.creator', city: 'Arusha, Tanzania'),
+      );
+      // The same picture again, as after a try that stopped halfway.
+      for (var i = 0; i < 2; i++) {
+        await d.editOwner(
+          Role.creator,
+          (p) => p.edited(
+            portfolio: [
+              const Work(picture, '', files: [picture]),
+              ...p.portfolio,
+            ],
+          ),
+        );
+      }
+      final me = await d.me(Role.creator);
+      expect(me.handle, '@new.creator');
+      expect(me.portfolio, hasLength(1));
+      await d.finishSetup();
+      expect(await d.resume(), isA<SignedIn>());
+    });
   });
 
   group('creator', () {

@@ -5,8 +5,8 @@ import '../../domain/models/models.dart';
 import '../../domain/repositories/admin_repository.dart';
 import '../services/sample_admin.dart';
 import '../services/sample_admin_numbers.dart';
-import 'sample_store.dart';
 import 'attachment_records.dart';
+import 'sample_store.dart';
 
 mixin SampleAdminRepository on SampleStore implements AdminRepository {
   List<AdminUser> _users = SampleAdmin.users;

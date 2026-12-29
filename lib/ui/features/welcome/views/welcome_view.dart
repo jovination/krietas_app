@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -19,6 +20,17 @@ enum _Slide {
 
   const _Slide(this.title, this.photo);
   final String title, photo;
+
+  static int get last => values.length - 1;
+
+  /// How much of this slide shows at [at]. Past the last slide comes the
+  /// first one again.
+  double weight(double at) {
+    final apart = (index - at).abs();
+    return math.max(0.0, 1 - math.min(apart, values.length - apart));
+  }
+
+  bool leads(double at) => at.round() % values.length == index;
 }
 
 class WelcomeView extends StatefulWidget {
@@ -33,8 +45,12 @@ class _WelcomeViewState extends State<WelcomeView>
   static const _settle = Duration(milliseconds: 300);
   late final _position = AnimationController(
     vsync: this,
-    upperBound: (_Slide.values.length - 1).toDouble(),
+    upperBound: _Slide.values.length.toDouble(),
   );
+
+  /// Long enough to read a slide.
+  static const _stay = Duration(seconds: 4);
+  Timer? _next;
   late double _dragOrigin, _dragPosition;
   int _selected = 0;
   double? _imageScale;
@@ -45,18 +61,57 @@ class _WelcomeViewState extends State<WelcomeView>
     if (Motion.still(context)) {
       _position.value = index.toDouble();
     } else {
+      _land();
       _position.animateTo(
         index.toDouble(),
         duration: _settle,
         curve: Curves.easeOut,
       );
     }
+    _wait();
+  }
+
+  /// On the way from the last slide to the first: takes the nearer one.
+  void _land() {
+    if (_position.value <= _Slide.last) return;
+    _position.value = _Slide.discover.leads(_position.value)
+        ? 0
+        : _Slide.last.toDouble();
+  }
+
+  /// Moves on by itself, unless another page is open, or the person asked for
+  /// less movement or has the page read out.
+  void _wait() {
+    _next?.cancel();
+    if (Motion.still(context) ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    _next = Timer(_stay, () async {
+      final next = _selected + 1;
+      setState(() => _selected = next % _Slide.values.length);
+      _wait();
+      try {
+        await _position
+            .animateTo(
+              next.toDouble(),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.easeInOut,
+            )
+            .orCancel;
+      } on TickerCanceled {
+        return;
+      }
+      if (mounted && next == _Slide.values.length) _position.value = 0;
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (Motion.still(context)) _position.value = _selected.toDouble();
+    _wait();
     final scale = MediaQuery.devicePixelRatioOf(context);
     if (_imageScale != scale) {
       _imageScale = scale;
@@ -68,6 +123,7 @@ class _WelcomeViewState extends State<WelcomeView>
 
   @override
   void dispose() {
+    _next?.cancel();
     _position.dispose();
     super.dispose();
   }
@@ -104,14 +160,16 @@ class _WelcomeViewState extends State<WelcomeView>
                 builder: (context, box) => GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onHorizontalDragStart: (_) {
+                    _next?.cancel();
                     _position.stop();
+                    _land();
                     _dragOrigin = _dragPosition = _position.value;
                   },
                   onHorizontalDragUpdate: (event) {
                     _dragPosition =
                         (_dragPosition -
                                 forward * event.delta.dx / box.maxWidth)
-                            .clamp(0.0, _position.upperBound);
+                            .clamp(0.0, _Slide.last.toDouble());
                     if (!Motion.still(context)) _position.value = _dragPosition;
                   },
                   onHorizontalDragEnd: (event) {
@@ -273,16 +331,14 @@ class _SlideLayers extends StatelessWidget {
           animation: position,
           child: builder(slide),
           builder: (_, child) {
-            final weight = (1 - (slide.index - position.value).abs()).clamp(
-              0.0,
-              1.0,
-            );
+            final at = position.value;
+            final weight = slide.weight(at);
+            // The first slide lies under the last one.
+            final under = at > _Slide.last ? 0 : at.floor();
             // Opaque artwork dissolves over a solid lower image. Fading both
             // would expose the background halfway through every swipe.
-            final opacity = opaqueFrame && position.value.floor() == slide.index
-                ? 1.0
-                : weight;
-            final active = position.value.round() == slide.index;
+            final opacity = opaqueFrame && under == slide.index ? 1.0 : weight;
+            final active = slide.leads(at);
             return ExcludeSemantics(
               excluding: !active,
               child: IgnorePointer(
@@ -452,8 +508,7 @@ class _Indicators extends StatelessWidget {
               for (final slide in _Slide.values)
                 Builder(
                   builder: (_) {
-                    final weight = (1 - (slide.index - position.value).abs())
-                        .clamp(0.0, 1.0);
+                    final weight = slide.weight(position.value);
                     return Container(
                       width: 8 + 12 * weight,
                       height: 8,

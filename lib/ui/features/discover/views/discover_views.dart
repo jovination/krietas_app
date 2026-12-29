@@ -4,9 +4,9 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/session.dart';
 import '../../../../data/services/sample_data.dart';
-import '../../../../domain/use_cases/your_creators.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../../domain/use_cases/your_creators.dart';
 import '../../../core/kit.dart';
 import '../../earn/widgets/earn_parts.dart';
 
@@ -160,6 +160,7 @@ class _SearchViewState extends State<SearchView> {
     final role = context.read<Session>().role;
     final home = context.read<Session>().home;
     return LoadPage<_Found>(
+      quick: true,
       load: _load(context.read(), context.read()),
       placeholder: (people: Sample.people, campaigns: Sample.campaigns),
       builder: (context, v, _) {
@@ -541,8 +542,8 @@ class CreatorCreateSheet extends StatefulWidget {
 
 class _CreatorCreateSheetState extends State<CreatorCreateSheet> {
   String _due = 'Due 12 Jan', _work = '/c/work/ramadan/submit';
-  String _open = '14 match your profile', _photo = Photos.reach;
-  String _title = 'Submit campaign work';
+  String _open = '14 match your profile';
+  String _title = 'Submit work';
 
   @override
   void initState() {
@@ -570,10 +571,9 @@ class _CreatorCreateSheetState extends State<CreatorCreateSheet> {
       if (!mounted) return;
       setState(() {
         if (job != null) {
-          _title = 'Submit campaign work';
+          _title = 'Submit work';
           _due = job.campaign.title;
           _work = '/c/work/${job.campaign.id}/submit';
-          _photo = job.campaign.photo;
         }
         if (open > 0) _open = open == 1 ? '1 is open' : '$open are open';
       });
@@ -589,10 +589,10 @@ class _CreatorCreateSheetState extends State<CreatorCreateSheet> {
       Row(
         spacing: 10,
         children: [
-          Expanded(child: CreateTile(_photo, _title, _due, _work)),
+          Expanded(child: CreateTile(KIcons.upload, _title, _due, _work)),
           const Expanded(
             child: CreateTile(
-              Photos.limeCase,
+              KIcons.imagePlus,
               'Add to portfolio',
               'Photo or video',
               '/c/portfolio/add',
@@ -601,51 +601,73 @@ class _CreatorCreateSheetState extends State<CreatorCreateSheet> {
         ],
       ),
       CreateTile(
-        Photos.funkyPhone,
+        KIcons.search,
         'Find a campaign',
         _open,
         '/c/campaigns',
-        height: 130,
+        wide: true,
       ),
     ]),
   );
 }
 
+/// One thing to make: an icon, what it is and a few words about it.
 class CreateTile extends StatelessWidget {
   const CreateTile(
-    this.photo,
+    this.icon,
     this.title,
     this.sub,
     this.route, {
     super.key,
-    this.height = 190,
+    this.wide = false,
     this.onTap,
   });
 
   final VoidCallback? onTap;
 
-  final String photo, title, sub, route;
-  final double height;
+  final KIcons icon;
+  final String title, sub, route;
+
+  /// A full row, with the words beside the icon.
+  final bool wide;
 
   @override
-  Widget build(BuildContext context) => Tap(
-    label: title,
-    onTap: onTap ?? () => context.pushReplacement(route),
-    child: Photo(
-      photo,
-      height: height,
-      radius: 34,
-      shade: Shades.tile,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.end,
-        spacing: 2,
-        children: [
-          KText(title, b(18), color: Colors.white),
-          KText(sub, r(12), color: Colors.white),
-        ],
+  Widget build(BuildContext context) {
+    final mark = IconDot(
+      icon,
+      size: 48,
+      iconSize: 22,
+      bg: Brand.green,
+      fg: Colors.black,
+    );
+    final words = VStack(2, [
+      KText(title, b(18), max: 1),
+      KText(sub, r(12), color: context.k.muted, max: 1),
+    ]);
+    return Tap(
+      label: title,
+      onTap: onTap ?? () => context.pushReplacement(route),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        constraints: BoxConstraints(minHeight: wide ? 88 : 148),
+        decoration: BoxDecoration(
+          color: context.k.card,
+          borderRadius: BorderRadius.circular(34),
+        ),
+        child: wide
+            ? Row(
+                spacing: 14,
+                children: [
+                  mark,
+                  Expanded(child: words),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 24,
+                children: [mark, words],
+              ),
       ),
-    ),
-  );
+    );
+  }
 }

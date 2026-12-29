@@ -1,13 +1,13 @@
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:krietas/ui/features/chats/views/chat_views.dart';
-import 'package:krietas/ui/features/creator_home/views/creator_home_view.dart';
 import 'package:krietas/domain/models/models.dart';
 import 'package:krietas/ui/core/kit.dart';
 import 'package:krietas/ui/core/theme/app_theme.dart';
+import 'package:krietas/ui/features/chats/views/chat_views.dart';
+import 'package:krietas/ui/features/creator_home/views/creator_home_view.dart';
 import 'package:krietas/ui/features/profile/views/profile_views.dart';
 import 'package:krietas/ui/features/sign_in/views/sign_in_view.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'helpers.dart';
 

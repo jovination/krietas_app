@@ -45,6 +45,10 @@ abstract interface class AuthRepository {
   /// The code from an authenticator app, or a backup code.
   Future<SignInStep> checkTwoStep(String code);
 
+  /// Where a sign-in from before leads, or null without one. The app may have
+  /// closed before the account was set up.
+  Future<SignInStep?> resume();
+
   /// A new account picks this once, before it is set up.
   Future<void> chooseRole(Role role);
   Future<void> finishSetup();
@@ -213,6 +217,21 @@ abstract interface class ChatRepository implements DataChanges {
 /// Fires after something changed, so open pages can load again.
 abstract interface class DataChanges {
   Stream<void> get changes;
+}
+
+/// Knows what was loaded before, so pages can show it while they load again.
+abstract interface class KnownBefore {
+  /// What [load] would say from the last answers alone. Null when it can't.
+  Future<T?> early<T>(Future<T> Function() load);
+
+  /// Loads what the next pages of [role] need, once the first one is there.
+  Future<void> ready(Role role);
+}
+
+/// Lets others see that this person is active.
+abstract interface class Present {
+  /// True while someone is signed in and has the app open.
+  void present(bool here);
 }
 
 /// Thrown by a repository when the phone has no connection.

@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import '../../domain/use_cases/log_text.dart';
 import '../../domain/models/admin.dart';
 import '../../domain/models/admin_numbers.dart';
 import '../../domain/models/brand.dart';
@@ -9,6 +8,7 @@ import '../../domain/repositories/admin_repository.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
+import '../../domain/use_cases/log_text.dart';
 import 'api_auth.dart';
 import 'api_brand.dart';
 import 'api_creator.dart';

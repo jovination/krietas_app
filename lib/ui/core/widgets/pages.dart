@@ -1,11 +1,12 @@
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
-import 'package:go_router/go_router.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../feel.dart';
 import '../motion.dart';
 import '../theme/icons.dart';
 import '../theme/palette.dart';
@@ -130,6 +131,9 @@ double topInset(BuildContext c) {
 abstract final class Room {
   /// The bar that floats over a page, with a small gap above it.
   static const bar = 71.0;
+
+  /// The round buttons at the top of a page, and so the height of that row.
+  static const round = 48.0;
 }
 
 /// Room under the last thing on a page, clear of the phone's own bar.
@@ -162,7 +166,7 @@ class TopBar extends StatelessWidget {
   Widget build(BuildContext context) => Skeleton(
     active: false,
     child: SizedBox(
-      height: 44,
+      height: Room.round,
       child: Row(
         children: [
           RoundBtn(
@@ -187,7 +191,7 @@ class TopBar extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: 44,
+            width: Room.round,
             // It looks ready, but has nothing to work with yet.
             child: IgnorePointer(ignoring: Skeleton.of(context), child: action),
           ),
@@ -321,7 +325,10 @@ class KPage extends StatelessWidget {
                       children: [
                         list,
                         if (bar != null)
-                          SoftEdge(at(topInset(context) + 44), min(gap, 16))
+                          SoftEdge(
+                            at(topInset(context) + Room.round),
+                            min(gap, 16),
+                          )
                         else if (clock > 0)
                           SoftEdge(at(clock), 5, above: clock, start: at(0)),
                         if (footer.isNotEmpty) SoftEdge(page, 24, bottom: true),
@@ -627,6 +634,7 @@ class LinkRow extends StatelessWidget {
     this.onTap,
     this.trailing,
     this.verified = false,
+    this.online = false,
     this.size = 46,
     this.small = false,
   });
@@ -638,18 +646,19 @@ class LinkRow extends StatelessWidget {
   final KIcons? icon;
   final VoidCallback? onTap;
   final Widget? trailing;
+  final bool online;
   final bool verified;
   final double size;
 
   @override
   Widget build(BuildContext context) => Tap(
     onTap: onTap,
-    label: [title, ?sub].join(', '),
+    label: [title, if (online) 'active now', ?sub].join(', '),
     child: Row(
       spacing: size > 50 ? 12 : 14,
       children: [
         if (icon != null) RowIcon(icon!, height: size),
-        if (photo != null) Photo.round(photo!, size),
+        if (photo != null) FacePhoto(photo!, size, online: online),
         Expanded(
           child: TitleSub(
             title,
@@ -985,7 +994,7 @@ class MomentPage extends StatelessWidget {
                           Expanded(
                             child: Padding(
                               padding: EdgeInsets.only(
-                                top: topInset(context) + 52,
+                                top: topInset(context) + 56,
                               ),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -1140,7 +1149,7 @@ class _SlideButtonState extends State<SlideButton>
       curve: Curves.easeOut,
     );
     if (!mounted) return;
-    HapticFeedback.mediumImpact();
+    Feel.firm();
     widget.onDone();
     _home();
   }

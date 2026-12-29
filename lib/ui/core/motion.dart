@@ -5,9 +5,9 @@ import 'package:cupertino_ui/cupertino_ui.dart'
         CupertinoPageTransitionsBuilder,
         CupertinoSliverRefreshControl,
         RefreshIndicatorMode;
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'feel.dart';
 import 'theme/palette.dart';
 import 'widgets/basics.dart';
 import 'widgets/controls.dart';
@@ -158,9 +158,7 @@ class _PopState extends State<Pop> {
   void initState() {
     super.initState();
     if (widget.wait == 0) {
-      widget.good
-          ? HapticFeedback.successNotification()
-          : HapticFeedback.warningNotification();
+      widget.good ? Feel.good() : Feel.bad();
     }
   }
 
@@ -433,7 +431,7 @@ class PullRefresh extends StatelessWidget {
     refreshTriggerPullDistance: 90,
     refreshIndicatorExtent: 56,
     onRefresh: () async {
-      HapticFeedback.mediumImpact();
+      Feel.firm();
       await onRefresh();
     },
     builder: (context, mode, pulled, trigger, extent) {

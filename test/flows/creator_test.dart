@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:krietas/domain/models/models.dart';
 import 'package:krietas/data/repositories/sample_repositories.dart';
+import 'package:krietas/domain/models/models.dart';
 
 import 'helpers.dart';
 

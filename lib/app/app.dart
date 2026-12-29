@@ -6,7 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/exports/export_service.dart';
+import '../data/previews/file_preview_service.dart';
 import '../data/repositories/sample_repositories.dart';
+import '../data/uploads/local_upload.dart';
 import '../domain/repositories/admin_repository.dart';
 import '../domain/repositories/brand_repository.dart';
 import '../domain/repositories/earn_repository.dart';
@@ -14,12 +17,9 @@ import '../domain/repositories/mobile_money.dart';
 import '../domain/repositories/repositories.dart';
 import '../ui/core/kit.dart';
 import '../ui/core/theme/app_theme.dart';
+import 'public_website.dart';
 import 'router.dart';
 import 'session.dart';
-import 'public_website.dart';
-import '../data/exports/export_service.dart';
-import '../data/previews/file_preview_service.dart';
-import '../data/uploads/local_upload.dart';
 
 /// Connects repositories, session, routes and themes.
 class KrietasApp extends StatefulWidget {

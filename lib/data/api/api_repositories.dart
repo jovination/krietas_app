@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../domain/models/models.dart';
 import '../../domain/repositories/mobile_money.dart';
 import '../../domain/repositories/repositories.dart';
 import 'api_admin.dart';
@@ -15,7 +16,7 @@ import 'api_store.dart';
 /// All data of the app, from the Krietas API.
 class ApiRepositories extends ApiStore
     with ApiAuth, ApiCreator, ApiBrand, ApiEarn, ApiAdmin
-    implements AppData {
+    implements AppData, Present {
   ApiRepositories(super.api, {super.readFile}) {
     api.onSignedOut = () {
       forgetPerson();
@@ -38,9 +39,45 @@ class ApiRepositories extends ApiStore
   late final MobileMoney mobileMoney = ApiMobileMoney(this);
 
   @override
+  void present(bool here) => messages.live.want(here);
+
+  /// The change that the next pages were last loaded after.
+  int? _readyAt;
+
+  @override
+  Future<void> ready(Role role) async {
+    final now = api.age;
+    // An admin's pages are always asked for anew.
+    if (_readyAt == now || role == Role.admin) return;
+    final first = _readyAt == null;
+    _readyAt = now;
+    // One after the other, so what the person opens goes first.
+    for (final next in <Future<Object?> Function()>[
+      if (role == Role.creator) jobs,
+      if (role == Role.brand) ...[brandCampaigns, deliveries],
+      earnCampaigns,
+      // These long lists don't change with what the person does.
+      if (first) ...[
+        messages.refresh,
+        if (role == Role.creator) people,
+        if (role == Role.brand) creators,
+      ],
+    ]) {
+      // Something changed or someone signed out: these answers are not wanted.
+      if (api.age != now) return;
+      try {
+        await next();
+      } on Object {
+        // The page asks again when it opens, and tells what is wrong.
+      }
+    }
+  }
+
+  @override
   void forgetPerson() {
     super.forgetPerson();
     messages.forget();
+    _readyAt = null;
   }
 
   /// Files of an identity check only open for a short time, and each opening

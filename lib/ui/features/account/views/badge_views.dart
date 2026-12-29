@@ -4,9 +4,9 @@ import 'package:provider/provider.dart';
 
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
-import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/repositories/brand_repository.dart';
 import '../../../../domain/repositories/mobile_money.dart';
+import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../money/views/money_views.dart';

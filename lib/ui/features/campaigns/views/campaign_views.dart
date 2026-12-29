@@ -299,6 +299,7 @@ class CampaignDetailView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadPage<_CampaignAndJob>(
+    quick: true,
     load: _load(context.read(), context.read()),
     placeholder: (campaign: Sample.ramadan, job: null),
     builder: (context, v, _) {

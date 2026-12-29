@@ -63,6 +63,7 @@ class _SocialCard extends StatelessWidget {
                   () => vm.show(p, null),
                   label: 'Close',
                   iconSize: 18,
+                  size: 44,
                 ),
               if (wait) const Spinner(size: 28),
               if (step == SocialStep.connected || step == SocialStep.open)

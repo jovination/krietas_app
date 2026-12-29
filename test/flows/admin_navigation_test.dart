@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krietas/app/session.dart';
-import 'package:krietas/ui/core/theme/app_theme.dart';
-import 'package:provider/provider.dart';
 import 'package:krietas/data/repositories/sample_repositories.dart';
 import 'package:krietas/domain/models/models.dart';
 import 'package:krietas/ui/core/kit.dart';
+import 'package:krietas/ui/core/theme/app_theme.dart';
 import 'package:krietas/ui/core/widgets/glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import 'helpers.dart';
 

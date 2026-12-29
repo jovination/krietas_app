@@ -129,6 +129,67 @@ void main() {
   setUpAll(loadFonts);
   welcomeFlows();
 
+  testWidgets('the slides play by themselves in a loop', (t) async {
+    final r = Robot(t);
+    await r.open(null, '/welcome');
+    Future<void> turn() async {
+      await t.pump(const Duration(milliseconds: 4100));
+      await t.pump(const Duration(milliseconds: 350));
+    }
+
+    Future<void> rest() async {
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump();
+    }
+
+    double shown(int i) => t
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byType(Photo).at(i),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    // Starts the time anew.
+    await t.tap(_indicator(0));
+    await t.pump(const Duration(milliseconds: 400));
+    for (final next in [1, 2]) {
+      await turn();
+      await rest();
+      _checkPage(t, next);
+    }
+    // From the last straight to the first, without the one between them.
+    await turn();
+    expect(shown(0), 1);
+    expect(shown(1), 0);
+    expect(shown(2), allOf(greaterThan(0), lessThan(1)));
+    await rest();
+    _checkPage(t, 0);
+    await turn();
+    await rest();
+    _checkPage(t, 1);
+
+    // A finger holds it, and so does another page.
+    final finger = await t.startGesture(t.getCenter(_pager));
+    await finger.moveBy(const Offset(-30, 0));
+    await t.pump(const Duration(seconds: 9));
+    _checkPage(t, 1);
+    await finger.moveBy(const Offset(30, 0));
+    await finger.up();
+    await t.pump(const Duration(milliseconds: 400));
+    final router = GoRouter.of(t.element(_pager));
+    await r.tap('Login');
+    await t.pump(const Duration(seconds: 20));
+    router.pop();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    _checkPage(t, 1);
+    await r.close();
+  });
+
   testWidgets(
     'keyboard navigation respects reduced motion and horizontal bounds',
     (t) async {
@@ -149,6 +210,8 @@ void main() {
         await t.pump();
         _checkPage(t, index);
       }
+      await t.pump(const Duration(seconds: 9));
+      _checkPage(t, 2);
       await r.close();
     },
   );

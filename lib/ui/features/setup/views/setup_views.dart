@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/session.dart';
-import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/models/models.dart';
+import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
 import '../../socials/view_models/socials_view_model.dart';
 import '../../socials/views/social_cards.dart';
@@ -18,33 +18,43 @@ class ChooseRoleView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<SetupViewModel>();
-    Widget option(Role role, String title, String sub, String photo) => Tap(
+    Widget option(Role role, String title, String sub, KIcons icon) => Tap(
       label: '$title. $sub',
       selected: vm.role == role,
       onTap: () => vm.change((v) => v.role = role),
-      child: Photo(
-        photo,
-        height: 206,
-        radius: 36,
-        shade: Shades.tile,
-        border: vm.role == role
-            ? Border.all(color: Brand.green, width: 5)
-            : null,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 176),
         padding: const EdgeInsets.all(20),
-        child: Stack(
+        decoration: BoxDecoration(
+          color: context.k.card,
+          borderRadius: BorderRadius.circular(34),
+        ),
+        // Drawn on top, so the words don't move when it is chosen.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(34),
+          border: vm.role == role
+              ? Border.all(color: Brand.green, width: 3)
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          spacing: 32,
           children: [
             Align(
-              alignment: Alignment.bottomLeft,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  KText(title, h(24), color: Colors.white),
-                  KText(sub, r(14), color: Colors.white),
-                ],
+              alignment: Alignment.centerLeft,
+              child: IconDot(
+                icon,
+                size: 48,
+                iconSize: 22,
+                bg: Brand.green,
+                fg: Colors.black,
               ),
             ),
+            VStack(4, [
+              KText(title, h(24)),
+              KText(sub, r(14), color: context.k.muted),
+            ]),
           ],
         ),
       ),
@@ -59,12 +69,12 @@ class ChooseRoleView extends StatelessWidget {
               ? 'Continue as a creator'
               : 'Continue as a brand',
           () async {
-            if (vm.busy) return;
-            vm.change((v) => v.busy = true);
-            final done = await worked(
-              context.read<AuthRepository>().chooseRole(vm.role),
-            );
-            vm.change((v) => v.busy = false);
+            final done = await vm.work(() async {
+              final sample = isSample(context);
+              final profiles = context.read<ProfileRepository>();
+              await context.read<AuthRepository>().chooseRole(vm.role);
+              if (!sample) vm.fill(await profiles.me(vm.role));
+            });
             if (!done || !context.mounted) return;
             context.push(
               vm.role == Role.creator ? '/setup/profile' : '/setup/brand',
@@ -83,13 +93,13 @@ class ChooseRoleView extends StatelessWidget {
           Role.creator,
           'Creator',
           'Find campaigns, make content and get paid.',
-          Photos.reach,
+          KIcons.camera,
         ),
         option(
           Role.brand,
           'Brand',
           'Post campaigns and hire creators.',
-          Photos.handbags,
+          KIcons.briefcase,
         ),
       ],
     );
@@ -130,8 +140,23 @@ class SetupProfileView extends StatelessWidget {
       footer: [
         Btn(
           'Continue',
-          () => context.push('/setup/socials'),
+          () async {
+            // Saved here, so a name that is taken can be changed right away.
+            final done = await vm.work(
+              () => context.read<ProfileRepository>().editOwner(
+                Role.creator,
+                (p) => p.edited(
+                  photo: vm.photo.isEmpty ? null : vm.photo,
+                  handle: '@${vm.username.trim().toLowerCase()}',
+                  city: vm.location,
+                  bio: vm.bio.trim(),
+                ),
+              ),
+            );
+            if (done && context.mounted) context.push('/setup/socials');
+          },
           enabled: vm.username.trim().length > 2,
+          busy: vm.busy,
         ),
       ],
       children: [
@@ -194,41 +219,57 @@ class SetupSocialsView extends StatelessWidget {
   const SetupSocialsView({super.key});
 
   @override
-  Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (c) => SocialsViewModel(c.read(), fresh: true),
-    child: Builder(
-      builder: (context) {
-        final done = context.watch<SocialsViewModel>().connected > 0;
-        void next() => context.push('/setup/portfolio');
-        return KPage(
-          title: 'Step 2 of 4',
-          gap: 20,
-          footer: [
-            Btn('Continue', next, enabled: done),
-            if (!done) Btn('Skip for now', next, kind: BtnKind.light),
-          ],
-          children: [
-            const Steps(2, 4),
-            const SetupIntro(
-              'Connect your socials',
-              'Brands check these before they hire.',
-            ),
-            const SocialCards(),
-            KText(
-              'Use public accounts.',
-              r(14),
-              align: TextAlign.center,
-              color: context.k.muted,
-            ),
-          ],
-        );
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final done = context.watch<SocialsViewModel>().connected > 0;
+    void next() => context.push('/setup/portfolio');
+    return KPage(
+      title: 'Step 2 of 4',
+      gap: 20,
+      footer: [
+        Btn('Continue', next, enabled: done),
+        if (!done) Btn('Skip for now', next, kind: BtnKind.light),
+      ],
+      children: [
+        const Steps(2, 4),
+        const SetupIntro(
+          'Connect your socials',
+          'Brands check these before they hire.',
+        ),
+        const SocialCards(),
+        KText(
+          'Connect 2 public accounts to get verified.',
+          r(14),
+          align: TextAlign.center,
+          color: context.k.muted,
+        ),
+      ],
+    );
+  }
 }
 
 class SetupPortfolioView extends StatelessWidget {
   const SetupPortfolioView({super.key});
+
+  Future<void> _save(BuildContext context, SetupViewModel vm) async {
+    final profiles = context.read<ProfileRepository>();
+    final had = (await profiles.me(Role.creator)).portfolio;
+    final fresh = [
+      for (final ref in vm.portfolio)
+        if (!had.any((w) => w.photo == ref)) Work(ref, '', files: [ref]),
+    ];
+    if (fresh.isEmpty && vm.removed.isEmpty) return;
+    await profiles.editOwner(
+      Role.creator,
+      (p) => p.edited(
+        portfolio: [
+          ...fresh,
+          ...p.portfolio.where((w) => !vm.removed.contains(w.photo)),
+        ],
+      ),
+    );
+    final now = await profiles.me(Role.creator);
+    vm.change((v) => v.showPortfolio(now.portfolio));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -238,8 +279,16 @@ class SetupPortfolioView extends StatelessWidget {
       title: 'Step 3 of 4',
       gap: 20,
       footer: [
-        Btn('Continue', next, enabled: vm.portfolio.isNotEmpty),
-        if (vm.portfolio.isEmpty)
+        Btn(
+          'Continue',
+          () async {
+            final done = await vm.work(() => _save(context, vm));
+            if (done && context.mounted) next();
+          },
+          enabled: vm.portfolio.isNotEmpty || vm.removed.isNotEmpty,
+          busy: vm.busy,
+        ),
+        if (vm.portfolio.isEmpty && vm.removed.isEmpty)
           Btn('Skip for now', next, kind: BtnKind.light),
       ],
       children: [
@@ -256,12 +305,14 @@ class SetupPortfolioView extends StatelessWidget {
                   top: 8,
                   child: RoundBtn(
                     KIcons.x,
-                    () => vm.change(
-                      (v) => v.portfolio = [...v.portfolio]..remove(p),
-                    ),
+                    () => vm.change((v) {
+                      v.portfolio = [...v.portfolio]..remove(p);
+                      if (!isLocalAttachment(p)) v.removed.add(p);
+                    }),
                     label: 'Remove',
                     onPhoto: true,
                     iconSize: 18,
+                    size: 44,
                   ),
                 ),
               ],
@@ -324,23 +375,60 @@ class TwoGrid extends StatelessWidget {
 class SetupIdentityView extends StatelessWidget {
   const SetupIdentityView({super.key});
 
+  void _connect(BuildContext context, SocialsViewModel socials) =>
+      showSheet<void>(
+        context,
+        'Connect your socials',
+        (sheet) => ChangeNotifierProvider.value(
+          value: socials,
+          child: VStack(18, [
+            const SocialCards(),
+            Btn('Done', () => Navigator.pop(sheet)),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<SetupViewModel>();
+    final socials = context.watch<SocialsViewModel>();
+    final ready = vm.canFinish && socials.enough;
+    Future<void> finish({required bool later}) async {
+      final done = await vm.work(() async {
+        final accounts = context.read<AccountRepository>();
+        final auth = context.read<AuthRepository>();
+        if (!later) {
+          await accounts.submitVerification(
+            (await accounts.account()).copyWith(
+              phone: vm.phone,
+              legalName: vm.legalName,
+              nida: vm.nida,
+              document: vm.document,
+            ),
+          );
+        }
+        await auth.finishSetup();
+      });
+      if (!done || !context.mounted) return;
+      context.go(later ? '/setup/ready?later=1' : '/setup/ready');
+    }
+
     return KPage(
       title: 'Step 4 of 4',
       gap: 14,
       footer: [
         Btn(
           'Finish setup',
-          () => context.go('/setup/ready'),
-          enabled: vm.canFinish,
+          () => finish(later: false),
+          enabled: ready,
+          busy: ready && vm.busy,
         ),
-        if (!vm.canFinish)
+        if (!ready)
           Btn(
             'Finish later',
-            () => context.go('/setup/ready?later=1'),
+            () => finish(later: true),
             kind: BtnKind.light,
+            busy: vm.busy,
           ),
       ],
       children: [
@@ -349,6 +437,16 @@ class SetupIdentityView extends StatelessWidget {
           'Verify your identity',
           'We need your NIDA to pay you.',
         ),
+        if (socials.loaded && !socials.enough)
+          RowsCard([
+            LinkRow(
+              'Connect your socials first',
+              sub:
+                  '${socials.connected} of ${SocialsViewModel.needed} connected',
+              icon: KIcons.link,
+              onTap: () => _connect(context, socials),
+            ),
+          ]),
         Field(
           'Full legal name (as on NIDA)',
           icon: KIcons.profile,
@@ -375,6 +473,7 @@ class SetupIdentityView extends StatelessWidget {
         ),
         DocumentField(
           label: 'NIDA card or slip',
+          card: true,
           file: vm.document,
           onChanged: (f) => vm.change((v) => v.document = f),
         ),
@@ -391,37 +490,11 @@ class SetupReadyView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = context.read<Session>();
-    Future<bool> finish() => worked(() async {
-      final auth = context.read<AuthRepository>();
-      final vm = context.read<SetupViewModel>();
-      final accounts = context.read<AccountRepository>();
-      await context.read<ProfileRepository>().editOwner(
-        Role.creator,
-        (p) => p.edited(
-          photo: vm.photo,
-          handle: '@${vm.username.trim().replaceFirst(RegExp(r'^@'), '')}',
-          city: vm.location,
-          bio: vm.bio,
-          portfolio: vm.portfolio.isEmpty
-              ? null
-              : [
-                  for (final ref in vm.portfolio) Work(ref, '', files: [ref]),
-                ],
-        ),
-      );
-      if (!later && vm.canFinish) {
-        await accounts.submitVerification(
-          (await accounts.account()).copyWith(
-            phone: vm.phone,
-            legalName: vm.legalName,
-            nida: vm.nida,
-            document: vm.document,
-          ),
-        );
-      }
-      await auth.finishSetup();
+    // Everything was saved on the way here.
+    Future<void> enter(String to) async {
       await session.signIn(Role.creator);
-    }());
+      if (context.mounted) context.go(session.finishEntry(to));
+    }
 
     return MomentPage(
       photo: Photos.hero,
@@ -430,18 +503,13 @@ class SetupReadyView extends StatelessWidget {
           ? 'Verify your identity before you withdraw.'
           : 'Your profile is live. We’re checking your ID.',
       action: 'Browse campaigns',
-      onAction: () async {
-        if (!await finish() || !context.mounted) return;
-        context.go(session.finishEntry('/c/campaigns'));
-      },
+      onAction: () => enter('/c/campaigns'),
       second: 'Go to home',
       onSecond: () async {
         // Passkeys need the website until the app is linked to it.
-        final next = isSample(context) ? '/setup/passkey' : null;
-        if (!await finish() || !context.mounted) return;
-        next == null
-            ? context.go(session.finishEntry('/c'))
-            : context.push(next);
+        if (!isSample(context)) return enter('/c');
+        await session.signIn(Role.creator);
+        if (context.mounted) context.push('/setup/passkey');
       },
     );
   }

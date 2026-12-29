@@ -190,6 +190,17 @@ class _BrandCampaignsViewState extends State<BrandCampaignsView> {
                     stageBadge(c.stage).$2,
                   ),
                   top: [KText(c.campaign.title, b(16), max: 1)],
+                  mark: c.stage == CampaignStage.draft
+                      ? DeleteMark(
+                          () => deleteDraft(
+                            context,
+                            title: c.campaign.title,
+                            delete: () => context
+                                .read<BrandRepository>()
+                                .deleteCampaign(c.id),
+                          ),
+                        )
+                      : null,
                   bottom: _places(
                     hired,
                     c.places,
@@ -230,6 +241,15 @@ class _BrandCampaignsViewState extends State<BrandCampaignsView> {
           earnStage(c.stage).$2,
         ),
         top: [KText(c.title, b(16), max: 1)],
+        mark: c.stage == EarnStage.draft
+            ? DeleteMark(
+                () => deleteDraft(
+                  context,
+                  title: c.title,
+                  delete: () => context.read<EarnRepository>().deleteEarn(c.id),
+                ),
+              )
+            : null,
         bottom: _places(c.joined, c.creators, 'joined', switch (c.stage) {
           EarnStage.open when n > 0 =>
             n == 1 ? '1 video to review' : '$n videos to review',

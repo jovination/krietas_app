@@ -2,12 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/use_cases/format.dart';
+import '../feel.dart';
 import '../motion.dart';
 import '../theme/icons.dart';
 import '../theme/palette.dart';
 import '../theme/type.dart';
 import 'basics.dart';
 import 'glass_lens.dart';
+import 'pages.dart';
 import 'pill_slider.dart';
 
 enum BtnKind { primary, dark, light, outline, danger, glass, onDark }
@@ -93,7 +95,13 @@ class Btn extends StatelessWidget {
     final glass = kind == BtnKind.glass && !off && !skeleton;
     return Tap(
       label: label,
-      onTap: enabled && !busy ? onTap : null,
+      onTap: enabled && !busy && onTap != null
+          ? () {
+              // Only the main step of a page answers the finger.
+              if (kind == BtnKind.primary) Feel.light();
+              onTap!();
+            }
+          : null,
       child: glass ? GlassLens(radius: 25, frost: 12, child: surface) : surface,
     );
   }
@@ -150,8 +158,8 @@ class RoundBtn extends StatelessWidget {
     this.onTap, {
     super.key,
     required this.label,
-    this.size = 44,
-    this.iconSize = 22,
+    this.size = Room.round,
+    this.iconSize = 28,
     this.bg,
     this.fg,
     this.glass = false,
@@ -545,7 +553,7 @@ class _GlassTabsState extends State<GlassTabs>
               0.0,
               widget.tabs.length - 1.0,
             );
-            if (at.round() != _under) HapticFeedback.selectionClick();
+            if (at.round() != _under) Feel.pick();
             setState(() {
               _under = at.round();
               _left = at;
@@ -701,7 +709,7 @@ class _KSwitchState extends State<KSwitch> {
 
   void _set(bool v) {
     if (v == widget.on) return;
-    HapticFeedback.lightImpact();
+    Feel.light();
     widget.onChanged(v);
   }
 
@@ -948,6 +956,7 @@ class SearchField extends StatelessWidget {
             size: 54,
             bg: k.inkFill,
             fg: k.onInk,
+            iconSize: 22,
           ),
       ],
     );

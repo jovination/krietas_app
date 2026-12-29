@@ -69,6 +69,9 @@ class PostViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether My campaigns already holds this draft.
+  late bool saved = _from != null && !again;
+
   /// One id for all tries, so a second tap doesn't post it twice.
   late final String _id = _from == null || again
       ? 'c${DateTime.now().millisecondsSinceEpoch}'
@@ -107,8 +110,14 @@ class PostViewModel extends ChangeNotifier {
           note: draft ? 'Not posted' : 'Sent today',
         ),
       );
+      saved = true;
     } finally {
       change(() => busy = false);
     }
+  }
+
+  /// Forgets what was written, also in My campaigns.
+  Future<void> delete() async {
+    if (saved) await _repo.deleteCampaign(_id);
   }
 }

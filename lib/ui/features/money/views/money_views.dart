@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
-import '../../../../domain/use_cases/fees.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../account/views/two_step.dart';
 import '../../earn/views/earn_creator_views.dart';

@@ -18,7 +18,7 @@ enum SocialStep {
 /// Connecting, refreshing and removing Instagram, TikTok and YouTube.
 class SocialsViewModel extends ChangeNotifier {
   SocialsViewModel(this._profiles, {bool fresh = false}) {
-    if (!fresh) _load();
+    fresh ? loaded = true : _load();
   }
 
   final ProfileRepository _profiles;
@@ -33,6 +33,10 @@ class SocialsViewModel extends ChangeNotifier {
   SocialStep step(Platform p) =>
       _steps[p] ??
       (accounts[p]!.connected ? SocialStep.connected : SocialStep.idle);
+
+  /// The identity check starts with this many accounts.
+  static const needed = 2;
+  bool get enough => connected >= needed;
 
   int get connected => accounts.values.where((a) => a.connected).length;
 

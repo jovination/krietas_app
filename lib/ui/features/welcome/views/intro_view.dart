@@ -1,7 +1,6 @@
-import 'package:flutter/services.dart';
-
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -30,11 +29,32 @@ class _SplashViewState extends State<SplashView> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => mounted ? setState(() => _full = true) : null,
     );
-    _timer = Timer(const Duration(milliseconds: 1100), () {
+    final s = context.read<Session>();
+    // Someone who left halfway through setting up goes on from there.
+    final before = s.role == null ? _before() : Future<SignInStep?>.value();
+    _timer = Timer(const Duration(milliseconds: 1100), () async {
+      final step = await before;
       if (!mounted) return;
-      final s = context.read<Session>();
+      switch (step) {
+        case NeedsSetup():
+          return context.go('/setup/role');
+        case SignedIn(:final role):
+          await s.signIn(role);
+          if (!mounted) return;
+        case _:
+      }
       context.go(s.role == null && !s.seenIntro ? '/intro' : s.home);
     });
+  }
+
+  Future<SignInStep?> _before() async {
+    try {
+      return await context.read<AuthRepository>().resume().timeout(
+        const Duration(seconds: 5),
+      );
+    } on Exception {
+      return null;
+    }
   }
 
   @override

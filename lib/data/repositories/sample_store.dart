@@ -1,9 +1,8 @@
 import 'dart:async';
 
+import '../../domain/repositories/repositories.dart';
 import '../uploads/attachment_store.dart';
 import 'attachment_records.dart';
-
-import '../../domain/repositories/repositories.dart';
 
 /// Shared by the sample repositories: a pretend network delay and a signal
 /// after every change.

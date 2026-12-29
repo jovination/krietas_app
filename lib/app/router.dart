@@ -38,6 +38,7 @@ import '../ui/features/sign_in/views/sign_in_view.dart';
 import '../ui/features/welcome/views/intro_view.dart';
 import '../ui/features/welcome/views/welcome_view.dart';
 import '../ui/features/work/views/work_views.dart';
+import '../ui/features/socials/view_models/socials_view_model.dart';
 import 'session.dart';
 
 GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
@@ -45,6 +46,8 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
   refreshListenable: session,
   redirect: (context, state) {
     final at = state.uri.path;
+    // Someone who is signed in has nothing to wait for on the opening page.
+    if (at == '/' && session.role != null) return session.home;
     final private = RegExp(r'^/[cba](/|$)').hasMatch(at);
     final signIn = RegExp(r'^/(welcome|login|sign-up|intro|guest)')
         .hasMatch(at);
@@ -107,8 +110,15 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
       ],
     ),
     ShellRoute(
-      builder: (_, _, child) => ChangeNotifierProvider(
-        create: (c) => SetupViewModel(sample: isSample(c)),
+      builder: (_, _, child) => MultiProvider(
+        providers: [
+          ChangeNotifierProvider(
+            create: (c) => SetupViewModel(sample: isSample(c)),
+          ),
+          ChangeNotifierProvider(
+            create: (c) => SocialsViewModel(c.read(), fresh: isSample(c)),
+          ),
+        ],
         child: child,
       ),
       routes: [

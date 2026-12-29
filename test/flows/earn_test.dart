@@ -171,6 +171,9 @@ void brandEarn() {
     await r.tap('Leave');
     await r.tap('Save and leave');
     r.sees('Half an idea');
+    await r.tap('Delete draft');
+    await r.tap('Delete');
+    r.misses('Half an idea');
   });
 
   flow(

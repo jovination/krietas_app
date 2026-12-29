@@ -61,11 +61,19 @@ mixin ApiAuth on ApiStore implements AuthRepository, AccountRepository {
       access: answer.str('access_token'),
       refresh: answer.str('refresh_token'),
     ));
+    return _whereTo();
+  }
+
+  Future<SignInStep> _whereTo() async {
     final me = await whoAmI();
     return me.flag('onboarding_complete')
         ? SignedIn(Role.values.byName(me.str('role')))
         : const NeedsSetup();
   }
+
+  @override
+  Future<SignInStep?> resume() async =>
+      api.tokens.tokens == null ? null : _whereTo();
 
   @override
   Future<void> chooseRole(Role role) => change(() async {

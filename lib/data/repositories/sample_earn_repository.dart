@@ -72,6 +72,10 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
   });
 
   @override
+  Future<void> deleteEarn(String id) =>
+      change(() => _earn = _earn.where((c) => c.id != id).toList());
+
+  @override
   Future<int> earnMatches(EarnWho who, int followers, List<String> makes) =>
       after(
         () =>

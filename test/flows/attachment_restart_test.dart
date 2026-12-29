@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:krietas/data/repositories/sample_repositories.dart';
 import 'package:krietas/data/uploads/local_upload_io.dart';
 import 'package:krietas/data/uploads/upload.dart';
-import 'package:krietas/domain/models/models.dart';
 import 'package:krietas/domain/models/brand.dart';
+import 'package:krietas/domain/models/models.dart';
 
 void main() => attachmentRestartChecks();
 

@@ -1,6 +1,6 @@
 // What the Krietas team does on their phone, from the overview to the end.
-import 'package:krietas/domain/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:krietas/domain/models/models.dart';
 
 import 'helpers.dart';
 

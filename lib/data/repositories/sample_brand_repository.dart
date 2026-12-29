@@ -7,8 +7,8 @@ import '../../domain/use_cases/format.dart';
 import '../../domain/use_cases/your_creators.dart';
 import '../services/sample_brand.dart';
 import '../services/sample_data.dart';
-import 'sample_store.dart';
 import 'attachment_records.dart';
+import 'sample_store.dart';
 
 mixin SampleBrandRepository on SampleStore implements BrandRepository {
   List<BrandCampaign> _campaigns = SampleBrand.campaigns;
@@ -177,6 +177,10 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
     syncBrandCampaign(campaign);
     return campaign.id;
   });
+
+  @override
+  Future<void> deleteCampaign(String id) =>
+      change(() => _campaigns = _campaigns.where((c) => c.id != id).toList());
 
   void _put(Proposal p, ProposalStage stage) => _proposals = [
     for (final x in _proposals)

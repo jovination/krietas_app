@@ -155,7 +155,7 @@ void glassButtonFlows() {
       final r = Robot(t);
       await r.open(Role.creator, '/c/campaigns/ocean/story');
       final close = _tap('Close');
-      expect(t.getSize(close), const Size.square(44));
+      expect(t.getSize(close), const Size.square(48));
       final surface = t.widget<Glass>(_inside(close, Glass));
       expect(
         [surface.color, surface.line],
@@ -207,7 +207,7 @@ void glassButtonFlows() {
       await r.tap('Write an email');
       final back = _tap('Back').hitTestable();
       final ctx = t.element(back);
-      expect(t.getSize(back), const Size.square(44));
+      expect(t.getSize(back), const Size.square(48));
       expect(ctx.k.glass, const Color(0x99FFFFFF));
       expect(ctx.k.glassLine, const Color(0x12000000));
       expect(_inside(back, GlassLens), findsOneWidget);

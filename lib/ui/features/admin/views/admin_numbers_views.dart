@@ -29,6 +29,7 @@ class _ReferralsViewState extends State<ReferralsView> {
 
   @override
   Widget build(BuildContext context) => LoadPage<ReferralNumbers>(
+    quick: true,
     load: context.read<AdminRepository>().referralNumbers,
     placeholder: SampleNumbers.referrals,
     builder: (context, n, loader) {
@@ -381,6 +382,7 @@ class _SourcesViewState extends State<SourcesView> {
   Widget build(BuildContext context) {
     final days = _days[_i];
     return LoadPage<SourceNumbers>(
+      quick: true,
       key: ValueKey(days),
       load: () => context.read<AdminRepository>().sources(days),
       placeholder: SampleNumbers.sources(days),
@@ -492,6 +494,7 @@ class _PlatformNumbersViewState extends State<PlatformNumbersView> {
 
   @override
   Widget build(BuildContext context) => LoadPage<PlatformNumbers>(
+    quick: true,
     load: context.read<AdminRepository>().numbers,
     placeholder: SampleNumbers.platform,
     builder: _page,
@@ -594,6 +597,7 @@ class SocialNumbersView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadPage<SocialNumbers>(
+    quick: true,
     load: context.read<AdminRepository>().socialNumbers,
     placeholder: SampleNumbers.social,
     builder: _page,
@@ -738,6 +742,7 @@ class BudgetsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoadPage<List<ServiceUse>>(
+    quick: true,
     load: context.read<AdminRepository>().budgets,
     placeholder: SampleNumbers.budgets,
     builder: (context, all, loader) => KPage(

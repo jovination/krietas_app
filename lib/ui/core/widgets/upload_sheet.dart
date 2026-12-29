@@ -24,11 +24,9 @@ Future<String?> chooseAttachment(
     if (context.mounted) {
       toast(
         context,
-        use == FileUse.camera
-            ? 'Camera unavailable. Choose a file instead.'
-            : (error.code == 'busy'
-                  ? 'A file picker is already open.'
-                  : 'Could not open the picker. Try again.'),
+        error.code == 'busy'
+            ? 'A file picker is already open.'
+            : 'Could not open the picker. Try again.',
       );
     }
     return null;
@@ -39,8 +37,22 @@ Future<String?> chooseAttachment(
     return null;
   }
   if (file == null) return null;
+  if (!context.mounted) {
+    await file.release?.call();
+    return null;
+  }
+  return keepUpload(context, file, maxBytes: maxBytes, done: done);
+}
+
+/// Copies [file] into the app and shows it. Answers with its reference.
+Future<String?> keepUpload(
+  BuildContext context,
+  PickedUpload file, {
+  int? maxBytes,
+  String done = 'Done',
+}) async {
+  final service = context.read<UploadService>();
   try {
-    if (!context.mounted) return null;
     return await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -51,7 +63,7 @@ Future<String?> chooseAttachment(
       sheetAnimationStyle: Motion.still(context)
           ? AnimationStyle.noAnimation
           : null,
-      builder: (_) => _UploadSheet(file!, service, maxBytes, done),
+      builder: (_) => _UploadSheet(file, service, maxBytes, done),
     );
   } finally {
     try {

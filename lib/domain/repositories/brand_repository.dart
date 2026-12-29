@@ -14,6 +14,9 @@ abstract interface class BrandRepository {
   /// Adds the campaign or replaces the one with the same id.
   /// Returns the id, which a new campaign gets when it is saved.
   Future<String> saveCampaign(BrandCampaign campaign);
+
+  /// Removes a draft for good. Anything that was posted can only be closed.
+  Future<void> deleteCampaign(String id);
   Future<InvitePlan> invitePlan(BrandCampaign campaign);
   Future<void> saveInvitePlan(BrandCampaign campaign, InvitePlan plan);
 

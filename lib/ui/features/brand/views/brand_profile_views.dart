@@ -684,7 +684,6 @@ class _BusinessStepsState extends State<_BusinessSteps> {
           DocumentField(
             label: 'TIN certificate',
             file: _x.tinFile,
-
             onChanged: (f) => _set(_x.copyWith(tinFile: () => f)),
           ),
           Field(
@@ -698,8 +697,8 @@ class _BusinessStepsState extends State<_BusinessSteps> {
           ),
           DocumentField(
             label: 'NIDA document',
+            card: true,
             file: _x.nidaFile,
-
             onChanged: (f) => _set(_x.copyWith(nidaFile: () => f)),
           ),
         ],
@@ -744,7 +743,6 @@ class _BusinessStepsState extends State<_BusinessSteps> {
           DocumentField(
             label: 'BRELA certificate (optional)',
             file: _x.brelaFile,
-
             onChanged: (f) => _set(_x.copyWith(brelaFile: () => f)),
           ),
         ],
@@ -864,6 +862,31 @@ class _SetupBrandViewState extends State<SetupBrandView> {
 
   void _to(int s) => setState(() => _step = s);
 
+  Future<void> _save(BuildContext context, SetupViewModel vm) async {
+    final business = context.read<BrandRepository>();
+    final auth = context.read<AuthRepository>();
+    await context.read<ProfileRepository>().editOwner(
+      Role.brand,
+      (p) => p.edited(
+        photo: vm.logo.isEmpty ? null : vm.logo,
+        name: vm.company.trim(),
+        city: vm.location,
+        bio: vm.bio.isEmpty ? null : vm.bio,
+        website: vm.links.first.isEmpty ? null : vm.links.first,
+      ),
+    );
+    await business.saveBusiness(
+      Business(
+        name: vm.company,
+        industry: vm.industry,
+        instagram: vm.links[1],
+        tiktok: vm.links[2],
+        kyc: Kyc.none,
+      ),
+    );
+    await auth.finishSetup();
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<SetupViewModel>();
@@ -958,8 +981,13 @@ class _SetupBrandViewState extends State<SetupBrandView> {
           title: 'Your brand profile',
           sub: 'This is what creators read before they apply.',
           next: 'Finish setup',
+          busy: vm.busy,
           onBack: () => _to(2),
-          onNext: () => context.push('/setup/brand/ready'),
+          onNext: () async {
+            // Saved here, where a mistake can still be put right.
+            if (!await vm.work(() => _save(context, vm))) return;
+            if (context.mounted) context.push('/setup/brand/ready');
+          },
           children: [
             Field(
               'Brand description',
@@ -998,12 +1026,8 @@ class BrandReadyView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Future<void> enter(String to) async {
-      final vm = context.read<SetupViewModel>();
-      if (vm.busy) return;
-      vm.busy = true;
-      final done = await worked(_save(context, vm));
-      vm.busy = false;
-      if (done && context.mounted) context.go(to);
+      await context.read<Session>().signIn(Role.brand);
+      if (context.mounted) context.go(to);
     }
 
     return MomentPage(
@@ -1015,33 +1039,6 @@ class BrandReadyView extends StatelessWidget {
       second: 'Find creators',
       onSecond: () => enter('/b/discover'),
     );
-  }
-
-  Future<void> _save(BuildContext context, SetupViewModel vm) async {
-    final session = context.read<Session>();
-    final business = context.read<BrandRepository>();
-    final auth = context.read<AuthRepository>();
-    await context.read<ProfileRepository>().editOwner(
-      Role.brand,
-      (p) => p.edited(
-        photo: vm.logo,
-        name: vm.company,
-        city: vm.location,
-        bio: vm.bio.isEmpty ? null : vm.bio,
-        website: vm.links.first.isEmpty ? null : vm.links.first,
-      ),
-    );
-    await business.saveBusiness(
-      Business(
-        name: vm.company,
-        industry: vm.industry,
-        instagram: vm.links[1],
-        tiktok: vm.links[2],
-        kyc: Kyc.none,
-      ),
-    );
-    await auth.finishSetup();
-    await session.signIn(Role.brand);
   }
 }
 
@@ -1322,13 +1319,13 @@ class _DraftTileState extends State<_DraftTile> {
     future: _draft,
     builder: (context, x) => switch (x.data) {
       final c? => CreateTile(
-        c.campaign.photo,
+        KIcons.edit2,
         'Continue a draft',
         c.campaign.title,
         '/b/post?from=${c.id}',
       ),
       null => const CreateTile(
-        Photos.fourPhones,
+        KIcons.folder,
         'My campaigns',
         'Open, drafts and closed',
         '/b/campaigns',
@@ -1349,7 +1346,7 @@ class BrandCreateSheet extends StatelessWidget {
         children: [
           Expanded(
             child: CreateTile(
-              Photos.redPhone,
+              KIcons.briefcase,
               'Post a campaign',
               'Write a brief and hire',
               '/b/post',
@@ -1363,7 +1360,7 @@ class BrandCreateSheet extends StatelessWidget {
           if (isSample(context))
             const Expanded(
               child: CreateTile(
-                Photos.fourPhones,
+                KIcons.edit2,
                 'Continue a draft',
                 'Snack swap',
                 '/b/post?from=snack',
@@ -1374,11 +1371,11 @@ class BrandCreateSheet extends StatelessWidget {
         ],
       ),
       CreateTile(
-        Photos.friends,
+        KIcons.camera,
         'Create and earn',
-        'Creators post videos, you pay for views',
+        'Pay for views',
         '/b/earn/new',
-        height: 130,
+        wide: true,
         onTap: () async {
           if (await readyToPost(context) && context.mounted) {
             context.pushReplacement('/b/earn/new');
@@ -1386,11 +1383,11 @@ class BrandCreateSheet extends StatelessWidget {
         },
       ),
       const CreateTile(
-        Photos.alice,
+        KIcons.users,
         'Find a creator',
         'By platform or followers',
         '/b/discover',
-        height: 130,
+        wide: true,
       ),
     ]),
   );

@@ -97,6 +97,9 @@ class _EarnStepsState extends State<_EarnSteps> {
   late int _step = _from?.stage == EarnStage.draft && !widget.again ? 6 : 1;
   bool _busy = false;
 
+  /// Whether the campaigns page already holds this draft.
+  late bool _saved = _from != null && !widget.again;
+
   late final Person _brand = _admin
       ? SampleEarn.krietas
       : context.read<ProfileRepository>().ownerProfile(Role.brand);
@@ -146,6 +149,7 @@ class _EarnStepsState extends State<_EarnSteps> {
     setState(() => _busy = true);
     final done = await worked(() async {
       _id = await context.read<EarnRepository>().saveEarn(_campaign(stage));
+      _saved = true;
     }());
     if (mounted) setState(() => _busy = false);
     return done && mounted;
@@ -185,17 +189,14 @@ class _EarnStepsState extends State<_EarnSteps> {
 
   void _leave() {
     if (_paid) return goBack(context, '${earnBase(widget.role)}/earn/$_id');
-    showSheet(
+    leaveDraft(
       context,
-      'Leave this draft?',
-      (sheet) => VStack(18, [
-        KText('We’ll keep what you wrote in campaigns.', r(16)),
-        Btn('Keep writing', () => Navigator.pop(sheet), kind: BtnKind.outline),
-        Btn('Save and leave', () {
-          Navigator.pop(sheet);
-          _draft();
-        }, kind: BtnKind.dark),
-      ]),
+      title: _title,
+      onSave: _draft,
+      delete: () async {
+        if (_saved) await context.read<EarnRepository>().deleteEarn(_id);
+      },
+      onDeleted: () => context.go(_admin ? '/a/campaigns' : '/b/campaigns'),
     );
   }
 
@@ -405,6 +406,8 @@ class _EarnStepsState extends State<_EarnSteps> {
                             ),
                       label: 'Fewer creators',
                       bg: context.k.quiet,
+                      size: 44,
+                      iconSize: 22,
                     ),
                     SizedBox(
                       width: 40,
@@ -428,6 +431,8 @@ class _EarnStepsState extends State<_EarnSteps> {
                       label: 'More creators',
                       bg: Brand.green,
                       fg: Colors.black,
+                      size: 44,
+                      iconSize: 22,
                     ),
                   ],
                 ),

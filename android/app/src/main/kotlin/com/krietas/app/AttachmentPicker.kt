@@ -8,7 +8,6 @@ import android.graphics.pdf.PdfRenderer
 import android.media.MediaMetadataRetriever
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
-import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import android.content.Intent
 import android.net.Uri
@@ -27,12 +26,11 @@ import java.util.concurrent.Executors
 /** System-granted, per-document access. Reads happen off the UI thread. */
 class AttachmentPicker(private val activity: Activity, messenger: BinaryMessenger) {
     private val queue = Executors.newSingleThreadExecutor()
+    private val frames = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
     private val sources = mutableMapOf<String, Uri>()
     private val streams = mutableMapOf<String, InputStream>()
     private var pending: MethodChannel.Result? = null
-    private var capture: File? = null
-    private val temporary = mutableMapOf<String, File>()
     val requestCode = 7621
     val exportCode = 7622
     private var export: Pair<MethodChannel.Result, ByteArray>? = null
@@ -44,6 +42,7 @@ class AttachmentPicker(private val activity: Activity, messenger: BinaryMessenge
                 "export" -> export(call.argument("name")!!, call.argument("type")!!, call.argument("bytes")!!, result)
                 "share" -> share(call.argument("name")!!, call.argument("type")!!, call.argument("bytes")!!, result)
                 "picture" -> background(result) { picture(owned(call.arguments as String)) }
+                "frame" -> frame(call.arguments as String, result)
                 "view" -> view(call.arguments as String, result)
                 "directory" -> result.success(File(activity.noBackupFilesDir, "attachments").absolutePath)
                 "begin", "read", "close", "release" -> background(result) {
@@ -62,7 +61,7 @@ class AttachmentPicker(private val activity: Activity, messenger: BinaryMessenge
                         }
                         else -> {
                             streams.remove(id)?.close()
-                            if (call.method == "release") { sources.remove(id); temporary.remove(id)?.delete() }
+                            if (call.method == "release") sources.remove(id)
                             null
                         }
                     }
@@ -107,6 +106,32 @@ class AttachmentPicker(private val activity: Activity, messenger: BinaryMessenge
         return image?.let {
             val small = if (it.width <= width) it else Bitmap.createScaledBitmap(it, width, it.height * width / it.width, true)
             ByteArrayOutputStream().also { out -> small.compress(Bitmap.CompressFormat.JPEG, 85, out) }.toByteArray()
+        }
+    }
+
+    /** A still of a public video of ours. Only the part that holds it is loaded. */
+    private fun frame(address: String, result: MethodChannel.Result) {
+        val uri = Uri.parse(address)
+        if (uri.scheme != "https" || uri.host?.endsWith(".t3.tigrisfiles.io") != true) {
+            result.success(null)
+            return
+        }
+        frames.execute {
+            val bytes = runCatching {
+                val media = MediaMetadataRetriever()
+                try {
+                    media.setDataSource(address, emptyMap())
+                    media.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } finally {
+                    media.release()
+                }?.let {
+                    val width = 640
+                    val small = if (it.width <= width) it else
+                        Bitmap.createScaledBitmap(it, width, it.height * width / it.width, true)
+                    ByteArrayOutputStream().also { out -> small.compress(Bitmap.CompressFormat.JPEG, 80, out) }.toByteArray()
+                }
+            }.getOrNull()
+            main.post { result.success(bytes) }
         }
     }
 
@@ -206,27 +231,6 @@ class AttachmentPicker(private val activity: Activity, messenger: BinaryMessenge
             result.error("busy", "Another picker is open.", null)
             return
         }
-        if (use == "camera") {
-            try {
-                val dir = File(activity.cacheDir, "camera").apply { mkdirs() }
-                val file = File.createTempFile("capture-", ".jpg", dir)
-                capture = file
-                val uri = FileProvider.getUriForFile(activity, activity.packageName + ".attachments", file)
-                val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                    putExtra(MediaStore.EXTRA_OUTPUT, uri)
-                    clipData = ClipData.newRawUri("capture", uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                }
-                pending = result
-                activity.startActivityForResult(intent, requestCode)
-            } catch (_: Exception) {
-                capture?.delete()
-                capture = null
-                pending = null
-                result.error("camera_unavailable", "Camera unavailable.", null)
-            }
-            return
-        }
         val types = when (use) {
             "image" -> arrayOf("image/*")
             "media" -> arrayOf("image/*", "video/*")
@@ -249,25 +253,6 @@ class AttachmentPicker(private val activity: Activity, messenger: BinaryMessenge
     fun picked(resultCode: Int, data: Intent?) {
         val result = pending ?: return
         pending = null
-        val photo = capture
-        capture = null
-        if (photo != null) {
-            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".attachments", photo)
-            activity.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            if (resultCode != Activity.RESULT_OK || photo.length() == 0L) {
-                photo.delete()
-                if (resultCode == Activity.RESULT_OK) result.error("capture_failed", "No image was captured.", null)
-                else result.success(null)
-                return
-            }
-            background(result) {
-                val id = UUID.randomUUID().toString()
-                sources[id] = uri
-                temporary[id] = photo
-                mapOf("id" to id, "name" to "document.jpg", "size" to photo.length())
-            }
-            return
-        }
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) {
             result.success(null)
@@ -293,11 +278,7 @@ class AttachmentPicker(private val activity: Activity, messenger: BinaryMessenge
         export = null
         pending?.success(null)
         pending = null
-        capture?.delete()
-        capture = null
         queue.execute {
-            temporary.values.forEach { it.delete() }
-            temporary.clear()
             streams.values.forEach { runCatching { it.close() } }
             streams.clear()
             sources.clear()
