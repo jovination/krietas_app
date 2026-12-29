@@ -218,6 +218,7 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
       paidOut: _brandWallet.paidOut,
       held: _brandWallet.held,
       payments: _brandWallet.payments,
+      unused: _brandWallet.unused,
       network: network,
       phone: phone,
     ),

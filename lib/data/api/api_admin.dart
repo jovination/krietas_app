@@ -504,18 +504,22 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
     final id = w.str('user_id'), at = w.time('created_at');
     final to = w.child('destination_details') ?? Json();
     final phone = w.str('phone', to.str('phone'));
-    final checked = approved[id];
+    final checked = approved[id], krietas = w.str('wallet') == 'krietas';
     return PayoutRequest(
       id: w.str('id'),
-      name: w.str('creator_name', 'Creator'),
-      photo: _photo(people, id),
+      name: krietas
+          ? dots(['Krietas wallet', w.str('creator_name')])
+          : w.str('creator_name', 'Creator'),
+      photo: krietas ? '' : _photo(people, id),
       network: to.str('bank_name', networkOf(phone)),
       phone: to.str('account_number', phoneText(phone)),
       amount: w.count('amount'),
       left: null,
       day: dayTitle(at),
       time: at == null ? '' : clock(at),
-      checked: checked != null
+      checked: krietas
+          ? 'Asked by the Krietas team'
+          : checked != null
           ? 'Approved ${shortDay(checked)}'
           : approved.containsKey(id)
           ? 'Approved'

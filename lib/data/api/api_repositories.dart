@@ -12,10 +12,11 @@ import 'api_earn.dart';
 import 'api_json.dart';
 import 'api_money.dart';
 import 'api_store.dart';
+import 'api_wallet.dart';
 
 /// All data of the app, from the Krietas API.
 class ApiRepositories extends ApiStore
-    with ApiAuth, ApiCreator, ApiBrand, ApiEarn, ApiAdmin
+    with ApiAuth, ApiCreator, ApiWallet, ApiBrand, ApiEarn, ApiAdmin
     implements AppData, Present {
   ApiRepositories(super.api, {super.readFile}) {
     api.onSignedOut = () {

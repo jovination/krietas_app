@@ -404,8 +404,8 @@ void earnActions(BuildContext context, Role role, EarnCampaign c) {
           context,
           title: 'Close campaign?',
           sub: role == Role.admin
-              ? 'Approved videos still get paid.'
-              : 'Approved videos still get paid. Unused money comes back.',
+              ? 'Approved videos still get paid. Unused money goes to the wallet of who paid.'
+              : 'Approved videos still get paid. Unused money goes to your wallet.',
           action: 'Close campaign',
           quiet: true,
         );

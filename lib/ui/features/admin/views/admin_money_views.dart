@@ -12,6 +12,7 @@ import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../account/views/invite_views.dart';
+import '../../money/views/unused_money_views.dart';
 import 'admin_kit.dart';
 
 AdminRepository _repo(BuildContext c) => c.read<AdminRepository>();
@@ -352,11 +353,10 @@ class PayoutsView extends StatelessWidget {
               'To review',
             ),
             WalletTile(
-              KIcons.check,
-              isSample(context)
-                  ? 'TSH 21M'
-                  : 'TSH ${short(_sum(all.where((p) => p.status == MoveStatus.done).map((p) => p.amount)))}',
-              'Paid out',
+              KIcons.wallet,
+              'Our wallet',
+              'Unused money',
+              onTap: () => context.push(unusedRoute(Role.admin)),
             ),
           ],
         ),
@@ -487,7 +487,7 @@ class PayoutView extends StatelessWidget {
     context,
     title: 'Reject this withdrawal?',
     sub: 'The ${tsh(p.amount)} goes back to ${p.name}’s balance.',
-    label: 'Reason shown to the creator',
+    label: 'Reason they will see',
     hint: 'The name on this ${p.network} number does not match your NIDA name.',
     action: 'Reject',
     onDone: (reason) => _end(

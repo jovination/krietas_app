@@ -31,6 +31,7 @@ import '../ui/features/earn/views/earn_record_view.dart';
 import '../ui/features/earn/views/earn_review_views.dart';
 import '../ui/features/guest/views/guest_views.dart';
 import '../ui/features/money/views/money_views.dart';
+import '../ui/features/money/views/unused_money_views.dart';
 import '../ui/features/profile/views/profile_views.dart';
 import '../ui/features/setup/view_models/setup_view_model.dart';
 import '../ui/features/setup/views/setup_views.dart';
@@ -482,7 +483,31 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
               path: 'analytics',
               builder: (_, _) => const AnalyticsView(),
             ),
-            GoRoute(path: 'billing', builder: (_, _) => const BillingView()),
+            GoRoute(
+              path: 'billing',
+              builder: (_, _) => const BillingView(),
+              routes: [
+                GoRoute(
+                  path: 'wallet',
+                  builder: (_, _) => const UnusedMoneyView(Role.brand),
+                  routes: [
+                    GoRoute(
+                      path: 'withdraw',
+                      builder: (_, _) => const WithdrawUnusedView(Role.brand),
+                      routes: [
+                        GoRoute(
+                          path: 'sent',
+                          builder: (_, s) => UnusedSentView(
+                            Role.brand,
+                            s.uri.queryParameters['id'],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
             GoRoute(
               path: 'payments',
               builder: (_, _) => const BrandPaymentsView(),
@@ -600,6 +625,25 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
                 path: 'withdrawals',
                 builder: (_, _) => const PayoutsView(),
                 routes: [
+                  GoRoute(
+                    path: 'wallet',
+                    builder: (_, _) => const UnusedMoneyView(Role.admin),
+                    routes: [
+                      GoRoute(
+                        path: 'withdraw',
+                        builder: (_, _) => const WithdrawUnusedView(Role.admin),
+                        routes: [
+                          GoRoute(
+                            path: 'sent',
+                            builder: (_, s) => UnusedSentView(
+                              Role.admin,
+                              s.uri.queryParameters['id'],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                   GoRoute(
                     path: ':id',
                     builder: (_, s) => PayoutView(s.id),

@@ -125,6 +125,7 @@ class _KrietasAppState extends State<KrietasApp> {
       Provider<WorkRepository>.value(value: _data),
       Provider<MobileMoney>.value(value: _data.mobileMoney),
       Provider<MoneyRepository>.value(value: _data),
+      Provider<WalletRepository>.value(value: _data),
       Provider<ChatRepository>.value(value: _data.messages),
       Provider<DataChanges>.value(value: _data),
       ChangeNotifierProvider.value(value: _session),

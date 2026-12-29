@@ -190,7 +190,7 @@ void brandEarn() {
       r.sees('12 of 20');
       await r.tap('More');
       await r.tap('Close campaign');
-      r.sees('money comes back');
+      r.sees('goes to your wallet');
       await r.tap('Close campaign');
       r.misses('Breakfast with friends');
     },

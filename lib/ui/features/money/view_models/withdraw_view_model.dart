@@ -1,20 +1,12 @@
 import 'package:flutter/foundation.dart';
 
-import '../../../../domain/models/models.dart';
-import '../../../../domain/repositories/repositories.dart';
-import '../../../../domain/use_cases/fees.dart';
-
 /// The amount being typed on the keypad.
 class WithdrawViewModel extends ChangeNotifier {
-  WithdrawViewModel(this._money, this.wallet)
-    : amount = wallet.available < 200000 ? wallet.available : 200000;
+  WithdrawViewModel(int available)
+    : amount = available < 200000 ? available : 200000;
 
-  final MoneyRepository _money;
-  final Wallet wallet;
   int amount;
   bool _typing = false;
-
-  String? get problem => Withdrawals.problem(amount, wallet.available);
 
   void set(int v) {
     amount = v;
@@ -35,7 +27,4 @@ class WithdrawViewModel extends ChangeNotifier {
     _typing = true;
     notifyListeners();
   }
-
-  Future<MoneyMove> send([String code = '']) =>
-      _money.withdraw(amount, twoStep: code);
 }

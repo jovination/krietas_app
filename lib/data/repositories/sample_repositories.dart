@@ -697,6 +697,73 @@ class SampleRepositories extends SampleStore
     ];
   });
 
+  final Map<Role, Wallet> _unused = {};
+
+  Wallet _unusedOf(Role role) => _unused[role] ?? Sample.brandUnused;
+
+  void _putUnused(Role role, int amount, List<MoneyMove> moves) {
+    final w = _unusedOf(role);
+    _unused[role] = Wallet(
+      available: w.available - amount,
+      held: w.held,
+      total: w.total,
+      month: 0,
+      paid: w.paid,
+      onTheWay: w.onTheWay + amount,
+      months: const [],
+      moves: moves,
+      bank: w.bank,
+      network: w.network,
+      phone: w.phone,
+    );
+  }
+
+  @override
+  Future<BrandWallet> brandWallet() async {
+    final w = await super.brandWallet();
+    return BrandWallet(
+      spent: w.spent,
+      paidOut: w.paidOut,
+      held: w.held,
+      payments: w.payments,
+      unused: _unusedOf(Role.brand).available,
+      network: w.network,
+      phone: w.phone,
+    );
+  }
+
+  @override
+  Future<Wallet> unusedMoney(Role role) => after(() => _unusedOf(role));
+
+  @override
+  Future<MoneyMove> withdrawUnused(
+    Role role,
+    int amount,
+    PayTo to, {
+    String twoStep = '',
+  }) => change(() {
+    final w = _unusedOf(role);
+    final problem = Withdrawals.problem(amount, w.available);
+    if (problem != null) throw StateError(problem);
+    final move = _demoWithdrawal(w.to(to), amount);
+    _putUnused(role, amount, [move, ...w.moves]);
+    return move;
+  });
+
+  @override
+  Future<void> cancelUnused(Role role, String id) => change(() {
+    final moves = _unusedOf(role).moves;
+    final m = moves
+        .where((m) => m.id == id && m.status == MoveStatus.pending)
+        .firstOrNull;
+    if (m != null) {
+      _putUnused(role, -m.amount, [
+        for (final x in moves)
+          if (x.id != id) x,
+      ]);
+    }
+  });
+
   Wallet _copy({
     int? available,
     int? onTheWay,
@@ -727,15 +794,25 @@ class SampleRepositories extends SampleStore
   Future<MoneyMove> withdraw(int amount, {String twoStep = ''}) => change(() {
     final problem = Withdrawals.problem(amount, _wallet.available);
     if (problem != null) throw StateError(problem);
+    final move = _demoWithdrawal(_wallet, amount);
+    _wallet = _copy(
+      available: _wallet.available - amount,
+      onTheWay: _wallet.onTheWay + amount,
+      moves: [move, ..._wallet.moves],
+    );
+    return move;
+  });
+
+  MoneyMove _demoWithdrawal(Wallet from, int amount) {
     final now = (paymentClock?.call() ?? DateTime.now()).toLocal();
     final time =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final sequence = ++_withdrawalSequence;
-    final move = MoneyMove(
+    return MoneyMove(
       id: 'demo-w-$sequence',
       kind: MoveKind.withdrawal,
-      title: _wallet.payoutProvider,
-      party: _wallet.payoutAccount,
+      title: from.payoutProvider,
+      party: from.payoutAccount,
       amount: amount,
       day: 'Today',
       date: '${longDay(now)}, $time',
@@ -744,13 +821,7 @@ class SampleRepositories extends SampleStore
       status: MoveStatus.pending,
       note: 'Demo request. No money moves.',
     );
-    _wallet = _copy(
-      available: _wallet.available - amount,
-      onTheWay: _wallet.onTheWay + amount,
-      moves: [move, ..._wallet.moves],
-    );
-    return move;
-  });
+  }
 
   @override
   Future<void> cancelWithdrawal(String id) => change(() {

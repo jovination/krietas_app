@@ -475,13 +475,14 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
   Future<BrandWallet> brandWallet() async {
     final bill = api.map('/brands/me/billing');
     final target = api.get('/me/payment-destination');
+    final left = api.map('/wallet');
     final parts = [
       api.list('/escrow/mine'),
       api.list('/payments/mine', {'limit': 200}),
       api.all('/earn/campaigns/mine', {'limit': 50}),
       _mine(),
     ];
-    await Future.wait([bill, target, ...parts, rates()]);
+    await Future.wait([bill, target, left, ...parts, rates()]);
     final saved = await target;
     final [funds, payments, earn, mine] = await Future.wait(parts);
     final held = <String, int>{};
@@ -507,6 +508,7 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
       (kyc.child('submission') ?? kyc).child('brand_kyc')?.str('phone') ?? '',
     );
     return BrandWallet(
+      unused: (await left).count('available'),
       spent: (await bill).count('total_spent'),
       paidOut:
           funds

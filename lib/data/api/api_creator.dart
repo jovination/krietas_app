@@ -848,7 +848,7 @@ mixin ApiCreator on ApiStore
   String referenceOf(String id) =>
       'KRT-${id.replaceAll('-', '').substring(0, 6).toUpperCase()}';
 
-  MoneyMove _withdrawal(Json w) {
+  MoneyMove withdrawalMove(Json w) {
     final at = w.time('created_at');
     final to = w['destination_details'];
     final bank = to is Map ? Json.from(to) : Json();
@@ -896,7 +896,7 @@ mixin ApiCreator on ApiStore
     );
     final moves = <(DateTime, MoneyMove)>[
       for (final w in out)
-        (w.time('created_at') ?? DateTime.now(), _withdrawal(w)),
+        (w.time('created_at') ?? DateTime.now(), withdrawalMove(w)),
       for (final f in funds)
         if (f.str('status') == 'released')
           (
@@ -1061,7 +1061,7 @@ mixin ApiCreator on ApiStore
         final id = answer.str('id', answer.str('withdrawal_id'));
         return (await wallet()).moves.firstWhere(
           (m) => m.id == id,
-          orElse: () => _withdrawal({
+          orElse: () => withdrawalMove({
             'id': id.isEmpty ? uuid() : id,
             'amount': amount,
             'phone': w.phone,
@@ -1135,6 +1135,7 @@ String appRoute(Role role, String href) {
     (Role.brand, 'earn') when id == 'videos' && parts.length > 3 =>
       '/b/earn/video/${parts[3]}',
     (Role.brand, 'earn') when id != null => '/b/earn/$id',
+    (Role.brand, 'billing') when id != null => '/b/billing/wallet',
     (Role.brand, 'deliverables' || 'billing' || 'payments' || 'profile') =>
       '/b/$page',
     (Role.brand, 'discover' || 'analytics' || 'invite') => '/b/$page',
@@ -1147,6 +1148,8 @@ String appRoute(Role role, String href) {
     (Role.admin, 'kyc') => '/a/reviews$rest',
     (Role.admin, 'escrow') => '/a/funds$rest',
     (Role.admin, 'emails') => '/a/email',
+    (Role.admin, 'withdrawals') when id == 'withdraw' =>
+      '/a/withdrawals/wallet',
     (Role.admin, 'withdrawals' || 'reports') => '/a/$page$rest',
     (Role.admin, 'transactions' || 'users' || 'insights') => '/a/$page',
     (_, 'verification') => '$home/verification',

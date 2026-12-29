@@ -169,11 +169,15 @@ class BrandWallet {
     required this.paidOut,
     required this.held,
     required this.payments,
+    this.unused = 0,
     this.network = 'M-Pesa',
     this.phone = '+255 612 345 678',
   });
 
   final int spent, paidOut;
+
+  /// Left over from campaigns that ended, ready to withdraw.
+  final int unused;
 
   /// Campaign title and the amount held for it.
   final List<(String, int)> held;

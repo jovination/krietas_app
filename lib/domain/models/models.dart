@@ -486,7 +486,31 @@ class Wallet {
   final ({String name, String holder, String account})? bank;
   String get payoutProvider => bank?.name ?? network;
   String get payoutAccount => bank?.account ?? phone;
+
+  /// The same money, paid out to somewhere else.
+  Wallet to(PayTo to) => Wallet(
+    available: available,
+    held: held,
+    total: total,
+    month: month,
+    paid: paid,
+    onTheWay: onTheWay,
+    months: months,
+    moves: moves,
+    bank: to.bank,
+    network: to.network,
+    phone: to.phone,
+  );
+
+  PayTo get payTo => (network: network, phone: phone, bank: bank);
 }
+
+/// Where money is sent: a mobile money number, or a bank account.
+typedef PayTo = ({
+  String network,
+  String phone,
+  ({String name, String holder, String account})? bank,
+});
 
 class ChatMessage {
   const ChatMessage(

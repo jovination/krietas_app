@@ -122,7 +122,12 @@ Future<List<String>> _brand(ApiRepositories d) async {
   return [
     for (final p in const [
       '', '/menu', '/campaigns', '/deliverables', '/hired', '/verification', //
-      '/verification/edit', '/analytics', '/billing', '/payments', '/profile',
+      '/verification/edit',
+      '/analytics',
+      '/billing',
+      '/billing/wallet',
+      '/payments',
+      '/profile',
       '/profile/edit', '/create', '/post', '/settings', '/settings/name',
       '/badge', '/invite', '/invite/links', '/chats', '/new-message',
       '/notifications', '/discover', '/search', '/earn/new',
@@ -152,7 +157,12 @@ Future<List<String>> _admin(ApiRepositories d) async {
     for (final p in const [
       '', '/menu', '/reviews', '/users', '/campaigns', '/earn', //
       '/applications', '/deliverables', '/funds', '/withdrawals',
-      '/transactions', '/earnings', '/reports', '/messages', '/referrals',
+      '/withdrawals/wallet',
+      '/transactions',
+      '/earnings',
+      '/reports',
+      '/messages',
+      '/referrals',
       '/referrals/sources', '/analytics', '/insights', '/activity', '/budgets',
       '/friday', '/agents', '/ai-reports', '/knowledge', '/ai-setup', '/leads',
       '/email', '/email/new', '/platform', '/platform/fees', '/platform/badge',

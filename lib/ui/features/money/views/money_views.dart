@@ -13,10 +13,13 @@ import '../view_models/withdraw_view_model.dart';
 
 /// One line of money. [withStatus] shows the badge instead of plus or minus.
 class MoveRow extends StatelessWidget {
-  const MoveRow(this.move, {super.key, this.withStatus = false});
+  const MoveRow(this.move, {super.key, this.withStatus = false, this.onOpen});
 
   final MoneyMove move;
   final bool withStatus;
+
+  /// Opens something else than the details of a creator's money.
+  final ValueChanged<MoneyMove>? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +41,7 @@ class MoveRow extends StatelessWidget {
           ].join(' · ');
     return Tap(
       label: '$title, $sub, ${tsh(m.amount)}',
-      onTap: () => showMove(context, m),
+      onTap: () => onOpen == null ? showMove(context, m) : onOpen!(m),
       child: Row(
         spacing: 12,
         children: [
@@ -57,7 +60,7 @@ class MoveRow extends StatelessWidget {
             children: [
               KText(
                 withStatus || failed
-                    ? tsh(m.amount)
+                    ? '${into ? '+ ' : ''}${tsh(m.amount)}'
                     : '${into ? '+' : '−'} ${MoneyText.group(m.amount)}',
                 b(15),
                 color: failed
@@ -68,7 +71,10 @@ class MoveRow extends StatelessWidget {
               ),
               if (withStatus)
                 switch (m.status) {
-                  MoveStatus.done => const StatusBadge('Paid', Tone.good),
+                  MoveStatus.done => StatusBadge(
+                    into ? 'Not used' : 'Paid',
+                    Tone.good,
+                  ),
                   MoveStatus.pending => const StatusBadge('Pending', Tone.wait),
                   MoveStatus.rejected => StatusBadge(
                     m.kind == MoveKind.payment ? 'Failed' : 'Rejected',
@@ -90,11 +96,13 @@ class MovesCard extends StatelessWidget {
     super.key,
     this.withStatus = false,
     this.header,
+    this.onOpen,
   });
 
   final List<MoneyMove> moves;
   final bool withStatus;
   final Widget? header;
+  final ValueChanged<MoneyMove>? onOpen;
 
   @override
   Widget build(BuildContext context) =>
@@ -105,7 +113,7 @@ class MovesCard extends StatelessWidget {
             VStack(16, [
               if (i == 0 || moves[i - 1].day != m.day)
                 KText(m.day, b(12), color: context.k.muted),
-              MoveRow(m, withStatus: withStatus),
+              MoveRow(m, withStatus: withStatus, onOpen: onOpen),
             ]),
         ]),
       ]);
@@ -143,7 +151,7 @@ List<(String, String)> _receiptRows(MoneyMove m) => [
   ('Reference', m.reference),
 ];
 
-Future<void> _statement(
+Future<void> moneyStatement(
   BuildContext context,
   String title,
   Wallet w,
@@ -186,7 +194,7 @@ class _EarningsViewState extends State<EarningsView> {
       onRefresh: loader.load,
       action: RoundBtn(
         KIcons.download,
-        () => _statement(context, 'Earnings statement', w, w.moves),
+        () => moneyStatement(context, 'Earnings statement', w, w.moves),
         label: 'Download statement',
         glass: true,
         bg: Brand.glassOnDark,
@@ -329,7 +337,7 @@ class _WithdrawalsViewState extends State<WithdrawalsView> {
         onRefresh: loader.load,
         action: RoundBtn(
           KIcons.download,
-          () => _statement(context, 'Withdrawals statement', w, [
+          () => moneyStatement(context, 'Withdrawals statement', w, [
             for (final m in w.moves)
               if (m.kind == MoveKind.withdrawal) m,
           ]),
@@ -435,9 +443,13 @@ class _PaymentsViewState extends State<PaymentsView> {
 }
 
 /// Details of one line: money received, a withdrawal or a receipt.
-void showMove(BuildContext context, MoneyMove m) => showSheet(context, null, (
-  sheet,
-) {
+/// [withdraw] and [cancel] are given for money that isn't a creator's.
+void showMove(
+  BuildContext context,
+  MoneyMove m, {
+  VoidCallback? withdraw,
+  Future<void> Function(String id)? cancel,
+}) => showSheet(context, null, (sheet) {
   void leave(VoidCallback f) {
     Navigator.pop(sheet);
     f();
@@ -557,7 +569,9 @@ void showMove(BuildContext context, MoneyMove m) => showSheet(context, null, (
             );
             if (!yes || !context.mounted) return;
             final done = await worked(
-              context.read<MoneyRepository>().cancelWithdrawal(m.id),
+              (cancel ?? context.read<MoneyRepository>().cancelWithdrawal)(
+                m.id,
+              ),
             );
             if (done && context.mounted) toast(context, 'Withdrawal cancelled');
           }),
@@ -565,7 +579,10 @@ void showMove(BuildContext context, MoneyMove m) => showSheet(context, null, (
         ),
       ],
       (_, MoveStatus.rejected) => [
-        Btn('Withdraw again', () => leave(() => startWithdraw(context))),
+        Btn(
+          'Withdraw again',
+          () => leave(withdraw ?? () => startWithdraw(context)),
+        ),
         help,
       ],
       _ => [help],
@@ -582,15 +599,35 @@ class WithdrawView extends StatelessWidget {
     placeholder: Sample.wallet,
     builder: (context, w, _) => ChangeNotifierProvider(
       key: ValueKey(Skeleton.of(context)),
-      create: (c) => WithdrawViewModel(c.read(), w),
-      child: _WithdrawForm(w),
+      create: (_) => WithdrawViewModel(w.available),
+      child: WithdrawForm(
+        w,
+        onChange: () => changeNumber(context, w),
+        send: (amount, code) =>
+            context.read<MoneyRepository>().withdraw(amount, twoStep: code),
+        sent: '/c/withdraw/sent',
+      ),
     ),
   );
 }
 
-class _WithdrawForm extends StatelessWidget {
-  const _WithdrawForm(this.wallet);
+class WithdrawForm extends StatelessWidget {
+  const WithdrawForm(
+    this.wallet, {
+    super.key,
+    this.from = 'Krietas balance',
+    required this.onChange,
+    required this.send,
+    required this.sent,
+  });
+
   final Wallet wallet;
+  final String from;
+
+  /// The page that follows.
+  final String sent;
+  final VoidCallback onChange;
+  final Future<MoneyMove> Function(int amount, String code) send;
 
   @override
   Widget build(BuildContext context) {
@@ -626,7 +663,7 @@ class _WithdrawForm extends StatelessWidget {
           from: Party(
             KIcons.wallet,
             'From',
-            'Krietas balance',
+            from,
             trailing: KText(
               tsh(w.available),
               m(14),
@@ -639,7 +676,7 @@ class _WithdrawForm extends StatelessWidget {
             w.payoutAccount.isEmpty ? 'No number yet' : w.payoutAccount,
             trailing: SmallBtn(
               w.payoutAccount.isEmpty ? 'Add' : 'Change',
-              () => changeNumber(context, w),
+              onChange,
               kind: BtnKind.onDark,
             ),
           ),
@@ -673,7 +710,7 @@ class _WithdrawForm extends StatelessWidget {
         Btn(
           'Withdraw ${tsh(vm.amount)}',
           () => _confirm(context, vm),
-          enabled: problem == null,
+          enabled: problem == null && w.payoutAccount.isNotEmpty,
         ),
       ],
     );
@@ -685,13 +722,13 @@ class _WithdrawForm extends StatelessWidget {
       'Withdraw ${tsh(vm.amount)}',
       (sheet) => Builder(
         builder: (sheet) {
-          Future<void> send() async {
+          Future<void> go() async {
             Navigator.pop(sheet);
             final code = await askTwoStep(context);
             if (code == null || !context.mounted) return;
             late MoneyMove receipt;
             try {
-              receipt = await vm.send(code);
+              receipt = await send(vm.amount, code);
             } on StateError catch (error) {
               if (context.mounted) toast(context, error.message);
               return;
@@ -702,10 +739,7 @@ class _WithdrawForm extends StatelessWidget {
             }
             if (context.mounted) {
               context.pushReplacement(
-                Uri(
-                  path: '/c/withdraw/sent',
-                  queryParameters: {'id': receipt.id},
-                ).toString(),
+                Uri(path: sent, queryParameters: {'id': receipt.id}).toString(),
               );
             }
           }
@@ -723,7 +757,7 @@ class _WithdrawForm extends StatelessWidget {
               const Fact('Payout fee', 'TSH 0'),
               Fact('You receive', tsh(vm.amount), big: true),
             ]),
-            Btn(isSample(context) ? 'Use passkey' : 'Withdraw', send),
+            Btn(isSample(context) ? 'Use passkey' : 'Withdraw', go),
           ]);
         },
       ),
@@ -771,13 +805,21 @@ class Keypad extends StatelessWidget {
 }
 
 class WithdrawSentView extends StatelessWidget {
-  const WithdrawSentView(this.id, {super.key});
+  const WithdrawSentView(
+    this.id, {
+    super.key,
+    this.load,
+    this.list = '/c/withdrawals',
+    this.home = '/c',
+  });
 
   final String? id;
+  final Future<Wallet> Function()? load;
+  final String list, home;
 
   @override
   Widget build(BuildContext context) => LoadPage<Wallet>(
-    load: context.read<MoneyRepository>().wallet,
+    load: load ?? context.read<MoneyRepository>().wallet,
     placeholder: Sample.wallet,
     builder: (context, wallet, _) {
       final move = wallet.moves
@@ -786,9 +828,7 @@ class WithdrawSentView extends StatelessWidget {
       if (move == null) {
         return KPage(
           title: 'Withdrawal unavailable',
-          children: [
-            Btn('See withdrawals', () => context.go('/c/withdrawals')),
-          ],
+          children: [Btn('See withdrawals', () => context.go(list))],
         );
       }
       return MoneyResult(
@@ -807,11 +847,8 @@ class WithdrawSentView extends StatelessWidget {
           ),
         ],
         buttons: [
-          Btn(
-            'See withdrawals',
-            () => context.pushReplacement('/c/withdrawals'),
-          ),
-          Btn('Go to home', () => context.go('/c'), kind: BtnKind.onDark),
+          Btn('See withdrawals', () => context.pushReplacement(list)),
+          Btn('Go to home', () => context.go(home), kind: BtnKind.onDark),
         ],
       );
     },
@@ -819,16 +856,26 @@ class WithdrawSentView extends StatelessWidget {
 }
 
 /// Mobile money network and number, or a bank account.
-void changeNumber(BuildContext context, Wallet w) =>
-    w.bank != null ? _bank(context, w) : _mobile(context, w);
+///
+/// With [once] it is only for one withdrawal and nothing is saved.
+void changeNumber(
+  BuildContext context,
+  Wallet w, {
+  ValueChanged<PayTo>? once,
+}) => w.bank != null ? _bank(context, w, once) : _mobile(context, w, once);
 
-void _mobile(BuildContext context, Wallet w) => pickNumber(
-  context,
-  w.network,
-  w.phone,
-  context.read<MoneyRepository>().setNumber,
-  onBank: () => _bank(context, w),
-);
+void _mobile(BuildContext context, Wallet w, ValueChanged<PayTo>? once) =>
+    pickNumber(
+      context,
+      w.network,
+      w.phone,
+      once == null
+          ? context.read<MoneyRepository>().setNumber
+          : (network, phone, {twoStep = ''}) async =>
+                once((network: network, phone: phone, bank: null)),
+      onBank: () => _bank(context, w, once),
+      once: once != null,
+    );
 
 void pickNumber(
   BuildContext context,
@@ -858,7 +905,7 @@ void pickNumber(
         final code = once ? '' : await askTwoStep(context);
         if (code == null) return;
         final done = await worked(onSave(network, phone.trim(), twoStep: code));
-        if (done && context.mounted) toast(context, 'Saved');
+        if (done && !once && context.mounted) toast(context, 'Saved');
       }, enabled: phone.replaceAll(RegExp(r'\D'), '').length >= 9),
       if (onBank != null)
         Btn('Use a bank account', () {
@@ -892,7 +939,7 @@ class MoneyNetworks extends StatelessWidget {
   ]);
 }
 
-void _bank(BuildContext context, Wallet w) {
+void _bank(BuildContext context, Wallet w, ValueChanged<PayTo>? once) {
   var name = w.bank?.name ?? '';
   var holder = w.bank?.holder ?? '';
   var number = w.bank?.account ?? '';
@@ -921,8 +968,21 @@ void _bank(BuildContext context, Wallet w) {
           onChanged: (v) => set(() => number = v),
         ),
         Btn(
-          'Save account',
+          once == null ? 'Save account' : 'Use this account',
           () async {
+            if (once != null) {
+              Navigator.pop(sheet);
+              once((
+                network: w.network,
+                phone: w.phone,
+                bank: (
+                  name: name.trim(),
+                  holder: holder.trim(),
+                  account: number.trim(),
+                ),
+              ));
+              return;
+            }
             final code = await askTwoStep(context);
             if (code == null || !context.mounted) return;
             final done = await worked(
@@ -942,7 +1002,7 @@ void _bank(BuildContext context, Wallet w) {
         ),
         Btn('Use mobile money', () {
           Navigator.pop(sheet);
-          _mobile(context, w);
+          _mobile(context, w, once);
         }, kind: BtnKind.light),
       ]),
     ),

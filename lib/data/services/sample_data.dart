@@ -555,6 +555,51 @@ abstract final class Sample {
     ),
   ];
 
+  /// What creators did not use of campaigns that are over.
+  static const brandUnused = Wallet(
+    available: 400000,
+    held: 700000,
+    total: 1050000,
+    month: 0,
+    paid: 450000,
+    onTheWay: 200000,
+    months: [],
+    moves: [
+      MoneyMove(
+        id: 'u1',
+        kind: MoveKind.withdrawal,
+        title: 'M-Pesa',
+        party: '+255 612 345 678',
+        amount: 200000,
+        day: 'Today',
+        date: '27 Dec 2026, 09:12',
+        time: '09:12',
+        reference: 'WD-000420',
+        status: MoveStatus.pending,
+        note: 'Krietas is checking it.',
+      ),
+      MoneyMove(
+        id: 'breakfast-friends',
+        kind: MoveKind.received,
+        title: 'Breakfast',
+        party: 'Not used by creators',
+        amount: 1050000,
+        day: '20 December',
+        date: '20 Dec 2026, 10:00',
+      ),
+      MoneyMove(
+        id: 'u2',
+        kind: MoveKind.withdrawal,
+        title: 'Airtel Money',
+        party: '+255 612 345 678',
+        amount: 450000,
+        day: '2 December',
+        date: '2 Dec 2026, 16:20',
+        reference: 'WD-000361',
+      ),
+    ],
+  );
+
   static const wallet = Wallet(
     available: 427500,
     held: 285000,

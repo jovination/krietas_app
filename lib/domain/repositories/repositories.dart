@@ -15,6 +15,7 @@ abstract interface class AppData
         CampaignRepository,
         WorkRepository,
         MoneyRepository,
+        WalletRepository,
         BrandRepository,
         AdminRepository,
         EarnRepository,
@@ -225,6 +226,19 @@ abstract interface class MoneyRepository {
     String twoStep = '',
   });
   Future<void> setNumber(String network, String phone, {String twoStep = ''});
+}
+
+/// What creators did not use of Create and earn campaigns that are over. A
+/// brand has its own wallet, and the Krietas team shares one.
+abstract interface class WalletRepository {
+  Future<Wallet> unusedMoney(Role role);
+  Future<MoneyMove> withdrawUnused(
+    Role role,
+    int amount,
+    PayTo to, {
+    String twoStep = '',
+  });
+  Future<void> cancelUnused(Role role, String id);
 }
 
 /// Conversations as they are known now. Listeners read again after [changes].

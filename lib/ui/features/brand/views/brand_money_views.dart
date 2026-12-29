@@ -8,6 +8,7 @@ import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
 import '../../../core/kit.dart';
 import '../../money/views/money_views.dart';
+import '../../money/views/unused_money_views.dart';
 
 /// One payment the brand made to Krietas.
 class PaymentRow extends StatelessWidget {
@@ -222,9 +223,10 @@ class BillingView extends StatelessWidget {
             spacing: 8,
             children: [
               WalletTile(
-                KIcons.arrowUpRight,
-                'TSH ${short(w.spent)}',
-                'Total spent',
+                KIcons.wallet,
+                'TSH ${short(w.unused)}',
+                'In your wallet',
+                onTap: () => context.push(unusedRoute(Role.brand)),
               ),
               WalletTile(
                 KIcons.check,
