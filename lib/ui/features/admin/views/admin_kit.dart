@@ -137,7 +137,11 @@ class AdminList<T> extends StatefulWidget {
     this.action,
     this.footer = const [],
     this.what = 'Items',
+    this.sorts = const {},
   });
+
+  /// Ways to order the list. The first one is used until another is chosen.
+  final Map<String, int Function(T, T)> sorts;
 
   final String title, filterAction, what;
   final Future<List<T>> Function() load;
@@ -165,6 +169,7 @@ class AdminList<T> extends StatefulWidget {
 class _AdminListState<T> extends State<AdminList<T>> {
   late String _chip = widget.chips.keys.firstOrNull ?? '';
   final _picked = <String, int>{};
+  late String _sort = widget.sorts.keys.firstOrNull ?? '';
   String _q = '';
   RangeValues _budget = CampaignBudgetFilter.any;
 
@@ -177,6 +182,7 @@ class _AdminListState<T> extends State<AdminList<T>> {
               widget.text!(x).toLowerCase().contains(_q.toLowerCase()),
         )
         .toList();
+    if (widget.sorts[_sort] case final order?) list.sort(order);
     for (final MapEntry(key: name, value: options) in widget.filters.entries) {
       final o = options[picked[name] ?? 0];
       if (o.test != null) list = list.where(o.test!).toList();
@@ -191,6 +197,48 @@ class _AdminListState<T> extends State<AdminList<T>> {
     }
     return list;
   }
+
+  Widget _order(BuildContext context, int n) => Row(
+    children: [
+      Expanded(
+        child: KText(
+          '$n ${n == 1 ? 'person' : 'people'}',
+          m(14),
+          color: context.k.muted,
+        ),
+      ),
+      Tap(
+        label: 'Sort by, $_sort',
+        onTap: () => showSheet(
+          context,
+          'Sort by',
+          (sheet) => RowsCard([
+            for (final name in widget.sorts.keys)
+              LinkRow(
+                name,
+                trailing: name == _sort
+                    ? const KIcon(KIcons.check, size: 20)
+                    : const SizedBox(),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  setState(() => _sort = name);
+                },
+              ),
+          ]),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            spacing: 4,
+            children: [
+              KText(_sort, b(14)),
+              const KIcon(KIcons.chevronRight, size: 18),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 
   void _filter(List<T> all) {
     var budget = _budget;
@@ -273,15 +321,17 @@ class _AdminListState<T> extends State<AdminList<T>> {
               label: (s) => s,
               onChanged: (s) => setState(() => _chip = s),
             ),
+          if (w.sorts.isNotEmpty && list.isNotEmpty)
+            _order(context, list.length),
           if (list.isEmpty)
             NothingCard(w.what)
           else if (w.cards)
-            MoreList(key: ValueKey('$_chip $_q'), [
+            MoreList(key: ValueKey('$_chip $_q $_sort'), [
               for (final x in list) w.row(context, x),
             ])
           else
             KCard([
-              MoreList(key: ValueKey('$_chip $_q'), [
+              MoreList(key: ValueKey('$_chip $_q $_sort'), [
                 for (final (i, x) in list.indexed)
                   VStack(16, [
                     if (w.group != null &&

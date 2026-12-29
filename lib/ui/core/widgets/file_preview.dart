@@ -32,7 +32,6 @@ class FilePreview extends StatefulWidget {
     this.width,
     this.radius = 32,
     this.poster,
-    this.named = true,
     this.onRemove,
   });
 
@@ -42,8 +41,6 @@ class FilePreview extends StatefulWidget {
   final double radius;
   final String? poster;
 
-  /// Shows the file name on the picture.
-  final bool named;
   final VoidCallback? onRemove;
 
   @override
@@ -52,7 +49,6 @@ class FilePreview extends StatefulWidget {
 
 class _FilePreviewState extends State<FilePreview> {
   Future<Uint8List?>? _picture;
-  String? _size;
 
   @override
   void initState() {
@@ -67,7 +63,6 @@ class _FilePreviewState extends State<FilePreview> {
   }
 
   void _load() {
-    _size = isLocalAttachment(widget.ref) ? attachmentSize(widget.ref) : null;
     _picture =
         isLocalAttachment(widget.ref) && fileLook(widget.ref) != FileLook.photo
         ? context.read<FilePreviewService>().picture(widget.ref)
@@ -140,33 +135,6 @@ class _FilePreviewState extends State<FilePreview> {
                     KIcons.playFill,
                     size: small ? 11 : 26,
                     color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          if (widget.named)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: IgnorePointer(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0x99000000),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: KText(
-                      [name, ?_size].join(' · '),
-                      m(13),
-                      color: Colors.white,
-                      max: 1,
-                    ),
                   ),
                 ),
               ),
@@ -333,7 +301,7 @@ class FileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = title ?? attachmentName(ref);
+    final name = title ?? shortFile(ref);
     return Tap(
       label: [name, ?sub].join(', '),
       onTap: () => openFile(context, ref, poster: poster),
@@ -348,11 +316,10 @@ class FileRow extends StatelessWidget {
                 height: 56,
                 radius: 16,
                 poster: poster,
-                named: false,
               ),
             ),
           ),
-          Expanded(child: TitleSub(name, sub)),
+          Expanded(child: TitleSub(name, sub, brief: true)),
           KText('View', b(14)),
         ],
       ),
@@ -367,14 +334,20 @@ Future<void> openFile(
   String? poster,
 }) async {
   final local = isLocalAttachment(ref);
+  if (ref.startsWith('http')) {
+    if (fileLook(ref) != FileLook.photo) {
+      return openPost(
+        context,
+        ref,
+        photo: poster ?? '',
+        title: attachmentName(ref),
+      );
+    }
+    return PhotoPreview.open(context, ref);
+  }
   switch (fileLook(ref)) {
     case FileLook.photo when local || ref.startsWith('assets/'):
-      await Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
-          builder: (_) => PhotoPreview(ref),
-        ),
-      );
+      await PhotoPreview.open(context, ref);
     case FileLook.video when !local && poster != null:
       await VideoPreview.open(context, poster);
     case _ when local:
@@ -391,6 +364,14 @@ class PhotoPreview extends StatelessWidget {
 
   final String ref;
 
+  static Future<void> open(BuildContext context, String ref) =>
+      Navigator.of(context, rootNavigator: true).push<void>(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => PhotoPreview(ref),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => LightStatusBar(
     child: Scaffold(
@@ -401,7 +382,9 @@ class PhotoPreview extends StatelessWidget {
           InteractiveViewer(
             maxScale: 4,
             child: Image(
-              image: isLocalAttachment(ref)
+              image: ref.startsWith('http')
+                  ? NetworkImage(ref)
+                  : isLocalAttachment(ref)
                   ? localImage(ref)
                   : AssetImage(ref) as ImageProvider,
               fit: BoxFit.contain,
@@ -419,19 +402,6 @@ class PhotoPreview extends StatelessWidget {
               () => Navigator.pop(context),
               label: 'Close',
               onPhoto: true,
-            ),
-          ),
-          Positioned(
-            left: 20,
-            right: 20,
-            bottom: bottomInset(context),
-            child: IgnorePointer(
-              child: KText(
-                attachmentName(ref).split('/').last,
-                b(16),
-                color: Colors.white,
-                max: 1,
-              ),
             ),
           ),
         ],

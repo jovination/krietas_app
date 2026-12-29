@@ -117,7 +117,7 @@ class _BrowseCampaignsViewState extends State<BrowseCampaignsView> {
                   Photos.funkyPhone,
                 ],
                 title: 'No matches',
-                sub: 'We looked everywhere. Try fewer filters or another word.',
+                sub: 'Try fewer filters or another word.',
                 action: 'Clear filters',
                 onAction: () => setState(() {
                   _filter = CampaignFilter();
@@ -350,7 +350,7 @@ class CampaignDetailView extends StatelessWidget {
           ]),
           KCard([
             KText('The brief', b(18)),
-            KText(c.brief, r(14)),
+            LongText(c.brief, r(14)),
             const HairLine(),
             KText('Requirements', b(18)),
             for (final n in c.needs) TickLine(n),
@@ -563,9 +563,7 @@ class _ApplyStepsState extends State<_ApplySteps> {
               ),
             ]),
             _Split(vm),
-            const Note(
-              'Krietas holds the payment and releases it when the brand approves your work.',
-            ),
+            const Note('You’re paid when the brand approves your work.'),
           ],
         ),
       },
@@ -634,8 +632,7 @@ class ProposalSentView extends StatelessWidget {
       chipTitle: 'TSH ${MoneyText.group(price)}',
       chipSub: c.title,
       title: 'Proposal sent',
-      sub:
-          '${c.brand.name} will review it. You’ll get a notification when they reply.',
+      sub: 'We’ll tell you when they reply.',
       extra: Glass.photo(
         radius: 32,
         color: Brand.glassBadge,

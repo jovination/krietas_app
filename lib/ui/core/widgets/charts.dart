@@ -390,6 +390,38 @@ class Donut extends StatelessWidget {
   );
 }
 
+/// A piece of the ring whose four corners are rounded by 10, or by less
+/// where the ring or the piece is too small for that.
+Path ringPiece(
+  Offset centre,
+  double outer,
+  double stroke,
+  double from,
+  double sweep,
+) {
+  final inner = outer - stroke, half = sin(min(sweep, pi) / 2);
+  final fits = half >= 1 ? stroke / 2 : inner * half / (1 - half);
+  final r = min(10.0, min(stroke / 2, fits));
+  final out = asin(r / (outer - r)), into = asin(r / (inner + r));
+  final to = from + sweep, round = Radius.circular(r);
+  Offset on(double distance, double angle) =>
+      centre + Offset.fromDirection(angle, distance);
+  final outEdge = (outer - r) * cos(out), inEdge = (inner + r) * cos(into);
+  final outerBox = Rect.fromCircle(center: centre, radius: outer);
+  final innerBox = Rect.fromCircle(center: centre, radius: inner);
+  final path = Path()..moveTo(on(outEdge, from).dx, on(outEdge, from).dy);
+  void corner(Offset end) => path.arcToPoint(end, radius: round);
+  void line(Offset end) => path.lineTo(end.dx, end.dy);
+  corner(on(outer, from + out));
+  path.arcTo(outerBox, from + out, sweep - out * 2, false);
+  corner(on(outEdge, to));
+  line(on(inEdge, to));
+  corner(on(inner, to - into));
+  path.arcTo(innerBox, to - into, into * 2 - sweep, false);
+  corner(on(inEdge, from));
+  return path..close();
+}
+
 class _Donut extends CustomPainter {
   _Donut(this.parts, this.stroke, this.t);
 
@@ -402,22 +434,32 @@ class _Donut extends CustomPainter {
   void paint(Canvas canvas, Size s) {
     final total = parts.fold(0.0, (a, p) => a + p.$1);
     if (total == 0) return;
-    final box = (Offset.zero & s).deflate(stroke / 2);
     final gap = parts.length > 1 ? .06 : 0.0;
     var at = -pi / 2;
     for (final (v, c) in parts) {
       final sweep = pi * 2 * v / total * t;
       if (sweep > gap) {
-        canvas.drawArc(
-          box,
-          at + gap / 2,
-          sweep - gap,
-          false,
-          Paint()
-            ..color = c
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = stroke,
-        );
+        final paint = Paint()..color = c;
+        if (sweep - gap > pi * 2 - .001) {
+          canvas.drawCircle(
+            s.center(Offset.zero),
+            (s.width - stroke) / 2,
+            paint
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = stroke,
+          );
+        } else {
+          canvas.drawPath(
+            ringPiece(
+              s.center(Offset.zero),
+              s.width / 2,
+              stroke,
+              at + gap / 2,
+              sweep - gap,
+            ),
+            paint,
+          );
+        }
       }
       at += sweep;
     }

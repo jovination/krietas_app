@@ -21,6 +21,8 @@ void brandFlows() {
       await r.tap('View', last: true);
       r.sees('TSH 300,000');
       await r.tap('Accept');
+      r.sees('Ben is hired');
+      await r.tap('Add funds', last: true);
       r.sees('Add project funds');
       // 300,000 + 10% funding fee + 1.5% checkout fee
       await r.tap('Pay TSH 334,950');
@@ -59,7 +61,7 @@ void brandFlows() {
     await r.tap('Request revision');
     await r.type('Please show the packet longer.');
     await r.tap('Send request');
-    r.sees('asked today');
+    r.sees('Asked today');
   });
 
   flow('a brand posts a campaign in six steps', Role.brand, '/b', (r) async {

@@ -9,6 +9,7 @@ Future<String?> chooseAttachment(
   BuildContext context,
   FileUse use, {
   int? maxBytes,
+  String done = 'Done',
 }) async {
   final service = context.read<UploadService>();
   PickedUpload? file;
@@ -50,7 +51,7 @@ Future<String?> chooseAttachment(
       sheetAnimationStyle: Motion.still(context)
           ? AnimationStyle.noAnimation
           : null,
-      builder: (_) => _UploadSheet(file!, service, maxBytes),
+      builder: (_) => _UploadSheet(file!, service, maxBytes, done),
     );
   } finally {
     try {
@@ -64,10 +65,13 @@ Future<String?> chooseAttachment(
 enum _Phase { copying, cancelling, failed, done }
 
 class _UploadSheet extends StatefulWidget {
-  const _UploadSheet(this.file, this.service, this.maxBytes);
+  const _UploadSheet(this.file, this.service, this.maxBytes, this.done);
   final PickedUpload file;
   final UploadService service;
   final int? maxBytes;
+
+  /// What the button does with the finished file.
+  final String done;
   @override
   State<_UploadSheet> createState() => _UploadSheetState();
 }
@@ -154,7 +158,7 @@ class _UploadSheetState extends State<_UploadSheet> {
     };
     final caption = switch (_phase) {
       _Phase.failed => _reason,
-      _Phase.done => 'Your file is ready on this device.',
+      _Phase.done => 'Your file is ready.',
       _Phase.cancelling => 'Discarding the incomplete copy…',
       _Phase.copying =>
         known && _written == total && total > 0
@@ -179,7 +183,7 @@ class _UploadSheetState extends State<_UploadSheet> {
             child: KText(caption, r(16), align: TextAlign.center),
           ),
           if (done)
-            FilePreview(_reference!, height: 240, radius: 28, named: false)
+            FilePreview(_reference!, height: 240, radius: 28)
           else
             Opacity(
               opacity: .55,
@@ -194,7 +198,8 @@ class _UploadSheetState extends State<_UploadSheet> {
                 ),
               ),
             ),
-          KCard(gap: 14, [
+          // The key keeps its ring and tick while the rest changes.
+          KCard(key: const ValueKey('file-status'), gap: 14, [
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 46),
               child: Row(
@@ -209,7 +214,9 @@ class _UploadSheetState extends State<_UploadSheet> {
                         : KIcons.document,
                     size: 26,
                   ),
-                  Expanded(child: KText(widget.file.name, b(16))),
+                  Expanded(
+                    child: KText(shortFile(widget.file.name), b(16), max: 1),
+                  ),
                   _FileStatus(
                     phase: _phase,
                     progress: progress,
@@ -254,10 +261,23 @@ class _UploadSheetState extends State<_UploadSheet> {
             ),
           ],
           if (done)
-            Btn(
-              'Done',
-              () => Navigator.pop(context, _reference),
-              kind: BtnKind.light,
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: Btn(
+                    'Remove',
+                    () => Navigator.pop(context),
+                    kind: BtnKind.outline,
+                  ),
+                ),
+                Expanded(
+                  child: Btn(
+                    widget.done,
+                    () => Navigator.pop(context, _reference),
+                  ),
+                ),
+              ],
             ),
         ]),
       ),
@@ -351,20 +371,18 @@ String _bytePair(int written, int total) {
   return '${amount(written)} of ${amount(total)} $unit';
 }
 
+/// A file that this phone can't open.
 Future<void> showFileDetails(BuildContext context, String ref) =>
     showSheet<void>(
       context,
-      attachmentName(ref),
+      null,
       (sheet) => VStack(16, [
-        if (isLocalAttachment(ref) && isImageAttachment(ref))
-          Photo(ref, height: 220, radius: 24)
-        else
-          const KIcon(KIcons.document, size: 40),
-        KText(
-          isLocalAttachment(ref)
-              ? 'File saved on this device.'
-              : 'Sample attachment.',
-          r(16),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(32),
+          child: SizedBox(
+            height: 260,
+            child: FileStandIn(fileLook(ref), attachmentName(ref)),
+          ),
         ),
         Btn('Close', () => Navigator.pop(sheet), kind: BtnKind.light),
       ]),

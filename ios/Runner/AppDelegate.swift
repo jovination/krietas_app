@@ -4,6 +4,7 @@ import QuickLookThumbnailing
 import Security
 import UIKit
 import UniformTypeIdentifiers
+import WebKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -20,6 +21,7 @@ import UniformTypeIdentifiers
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KrietasBrowser") else { return }
     files.register(registrar.messenger())
+    registrar.register(WebPlayerFactory(registrar.messenger()), withId: "krietas/player")
     FlutterMethodChannel(name: "krietas/browser", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in
         guard call.method == "open" else { result(FlutterMethodNotImplemented); return }
@@ -30,6 +32,73 @@ import UniformTypeIdentifiers
       }
     FlutterMethodChannel(name: "krietas/secrets", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in Secrets.handle(call, result) }
+  }
+}
+
+/// Plays a post inside the app. Links in the player never lead out of it.
+private final class WebPlayerFactory: NSObject, FlutterPlatformViewFactory {
+  private let messenger: FlutterBinaryMessenger
+
+  init(_ messenger: FlutterBinaryMessenger) { self.messenger = messenger }
+
+  func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol { FlutterStandardMessageCodec.sharedInstance() }
+
+  func create(withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?) -> FlutterPlatformView {
+    let page = args as? [String: String] ?? [:]
+    let app = FlutterMethodChannel(name: "krietas/player/\(viewId)", binaryMessenger: messenger)
+    return WebPlayer(frame, app, page["page"] ?? "", page["script"] ?? "")
+  }
+}
+
+private final class WebPlayer: NSObject, FlutterPlatformView, WKNavigationDelegate {
+  private static let home = URL(string: "https://krietas.com/")!
+  private let web: WKWebView
+  /// The page of a post, and not one made by the app.
+  private let post: URL?
+  private var title: NSKeyValueObservation?
+
+  init(_ frame: CGRect, _ app: FlutterMethodChannel, _ page: String, _ script: String) {
+    post = page.hasPrefix("https://") ? URL(string: page) : nil
+    let settings = WKWebViewConfiguration()
+    settings.allowsInlineMediaPlayback = true
+    settings.mediaTypesRequiringUserActionForPlayback = []
+    settings.websiteDataStore = .nonPersistent()
+    if post != nil {
+      settings.userContentController.addUserScript(
+        WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    }
+    web = WKWebView(frame: frame, configuration: settings)
+    super.init()
+    web.isOpaque = false
+    web.backgroundColor = .black
+    web.scrollView.backgroundColor = .black
+    web.scrollView.contentInsetAdjustmentBehavior = .never
+    web.navigationDelegate = self
+    // The page tells in its title how the video goes.
+    title = web.observe(\.title) { view, _ in app.invokeMethod("title", arguments: view.title) }
+    app.setMethodCallHandler { [weak web] call, result in
+      guard let web else { result(nil); return }
+      web.evaluateJavaScript(call.arguments as? String ?? "") { answer, _ in result(answer as? String) }
+    }
+    if let post { web.load(URLRequest(url: post)) } else { web.loadHTMLString(page, baseURL: Self.home) }
+  }
+
+  deinit { web.stopLoading() }
+
+  func view() -> UIView { web }
+
+  func webView(
+    _ webView: WKWebView,
+    decidePolicyFor action: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    let url = action.request.url
+    let inside = action.targetFrame.map { !$0.isMainFrame } ?? false
+    let web = ["https", "about", "blob", "data"].contains(url?.scheme ?? "")
+    // The post itself may load again. Everything else on that page leads away.
+    let same = action.targetFrame != nil && url?.host == post?.host && url?.lastPathComponent == post?.lastPathComponent
+    let start = post == nil ? url == Self.home : same
+    decisionHandler(start || inside && web ? .allow : .cancel)
   }
 }
 

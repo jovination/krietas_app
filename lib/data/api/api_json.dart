@@ -63,6 +63,12 @@ String shortCount(num n) {
       : '${n.round()}';
 }
 
+/// Captions are shown as plain words.
+String withoutHashtags(String caption) => caption
+    .replaceAll(RegExp(r'[#＃][\p{L}\p{M}\p{N}_]+', unicode: true), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
 String percent(num n) =>
     '${n.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '')}%';
 

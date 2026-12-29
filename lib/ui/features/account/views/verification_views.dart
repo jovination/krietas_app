@@ -55,13 +55,13 @@ class VerificationView extends StatelessWidget {
           switch (a.kyc) {
             Kyc.approved => const StatusHero(
               'You’re verified',
-              'Identity approved. Payouts and withdrawals are enabled for your account.',
+              'Payouts and withdrawals are on.',
               icon: KIcons.shieldTick,
               big: true,
             ),
             Kyc.review => const StatusHero(
               'Under review',
-              'Our team is checking your documents. You can update details if something changed.',
+              'We’re checking your documents.',
               icon: KIcons.clock,
             ),
             Kyc.declined => StatusHero(
@@ -72,7 +72,7 @@ class VerificationView extends StatelessWidget {
             ),
             Kyc.none => const StatusHero(
               'Verification not started',
-              'Submit your identity details so we can enable payouts and build trust with brands.',
+              'Add your ID to turn on payouts.',
             ),
           },
           if (a.kyc == Kyc.none)
@@ -95,7 +95,7 @@ class VerificationView extends StatelessWidget {
             [
               ('Legal name', a.legalName),
               ('NIDA number', a.nida),
-              ('NIDA document', fileNameOf(a.document)),
+              ('NIDA document', shortFile(a.document)),
             ],
             badge: a.kyc == Kyc.declined
                 ? const StatusBadge('Rejected', Tone.quiet)
@@ -123,10 +123,9 @@ class VerificationView extends StatelessWidget {
             RowsCard(title: 'Attached documents', [
               LinkRow(
                 'NIDA document',
-                sub: fileNameOf(a.document),
+                sub: shortFile(a.document),
                 icon: KIcons.document,
-                onTap: () =>
-                    showDocument(context, 'NIDA document', a.document!),
+                onTap: () => showDocument(context, a.document!),
               ),
             ]),
           if (a.kyc == Kyc.approved || a.kyc == Kyc.review)
@@ -223,43 +222,20 @@ class CheckCard extends StatelessWidget {
   ]);
 }
 
-/// Files that were sent have a long key, of which only the end is a name.
-String fileNameOf(String? ref) => attachmentName(ref ?? '').split('/').last;
-
-void showDocument(BuildContext context, String title, String file) => showSheet(
-  context,
-  title,
-  (sheet) => VStack(18, [
-    if (isLocalAttachment(file) && isImageAttachment(file))
-      Photo(file, height: 230, radius: 32)
-    else
-      ClipRRect(
-        borderRadius: BorderRadius.circular(32),
-        child: Container(
-          height: 230,
-          decoration: const BoxDecoration(gradient: Brand.money),
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 6,
-            children: [
-              const KIcon(KIcons.document, size: 28, color: Brand.green),
-              const Spacer(),
-              KText(fileNameOf(file), b(18), color: Colors.white),
-              KText(
-                'Only you and the Krietas review team can open this.',
-                r(13),
-                color: const Color(0xB3FFFFFF),
-              ),
-            ],
-          ),
-        ),
-      ),
-    if (!isLocalAttachment(file) && !isSample(context))
-      Btn('Open document', () => openStoredFile(context, file)),
-    Btn('Close', () => Navigator.pop(sheet), kind: BtnKind.light),
-  ]),
-);
+/// Opens a document as large as the screen, with nothing but the document.
+Future<void> showDocument(BuildContext context, String file) async {
+  if (isLocalAttachment(file) || isSample(context)) {
+    return openFile(context, file);
+  }
+  if (fileLook(file) != FileLook.photo) return openStoredFile(context, file);
+  String? address;
+  await worked(() async {
+    address = await context.read<AppData>().fileLink(file);
+  }());
+  if (address != null && context.mounted) {
+    await PhotoPreview.open(context, address!);
+  }
+}
 
 void updateLegalName(BuildContext context, String name) {
   var next = name;
@@ -274,7 +250,7 @@ void updateLegalName(BuildContext context, String name) {
         onChanged: (v) => next = v,
       ),
       KText(
-        'Our team checks the new name against your NIDA. You stay verified while they review it.',
+        'You stay verified while we check it.',
         r(14),
         color: sheet.k.muted,
       ),
@@ -335,7 +311,7 @@ class _VerifyStepsState extends State<_VerifySteps> {
         step: 1,
         of: 3,
         title: 'Contact information',
-        sub: 'Used for login codes, payout alerts and account recovery.',
+        sub: 'For login codes and payout alerts.',
         next: 'Continue',
         enabled: _a.email.contains('@') && _a.phone.length > 8,
         onNext: () => _to(2),
@@ -361,7 +337,7 @@ class _VerifyStepsState extends State<_VerifySteps> {
         step: 2,
         of: 3,
         title: 'Identity (NIDA)',
-        sub: 'Required by Tanzanian regulations before we can release project payments.',
+        sub: 'Required by Tanzanian rules before payouts.',
         next: 'Continue',
         enabled:
             _a.legalName.trim().contains(' ') &&
@@ -397,7 +373,7 @@ class _VerifyStepsState extends State<_VerifySteps> {
         step: 3,
         of: 3,
         title: 'Social media',
-        sub: 'Sync at least 2 accounts, so brands see verified numbers.',
+        sub: 'Connect at least 2 accounts.',
         next: 'Submit',
         enabled: _agreed,
         busy: _busy,

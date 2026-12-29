@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 
 import 'package:go_router/go_router.dart';
 import 'package:flutter/physics.dart';
@@ -656,6 +657,9 @@ class LinkRow extends StatelessWidget {
             verified: verified,
             size: small ? 15 : 16,
             subSize: small ? 12 : 14,
+            // A choice has no page that shows the rest.
+            brief:
+                onTap != null && trailing is! RadioDot && trailing is! KSwitch,
           ),
         ),
         trailing ??
@@ -687,17 +691,24 @@ class Fact extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.center,
     spacing: 12,
     children: [
-      KText(
-        label,
-        r(size),
-        color: onDark ? const Color(0x99FFFFFF) : context.k.muted,
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 210),
+        child: KText(
+          label,
+          r(size),
+          color: onDark ? const Color(0x99FFFFFF) : context.k.muted,
+          max: 1,
+        ),
       ),
       Expanded(
-        child: KText(
+        child: LongText(
           value,
           b(big ? 20 : size),
           align: TextAlign.end,
           color: onDark ? Colors.white : null,
+          max: 1,
+          fits: 22,
+          cue: false,
         ),
       ),
     ],
@@ -757,7 +768,10 @@ class StatRow extends StatelessWidget {
                           child: KText(s.$1, b(size)),
                         )
                       else
-                        KText(s.$1, b(size), max: 1),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: KText(s.$1, b(size), max: 1),
+                        ),
                       KText(
                         s.$2,
                         r(12),
@@ -891,8 +905,12 @@ class MomentPage extends StatelessWidget {
     this.chipSub,
     this.extra,
     this.back = false,
+    this.portrait,
   });
 
+  /// The person's own picture, shown round with the badge on it instead of
+  /// [photo].
+  final String? portrait;
   final String photo, title, sub, action;
   final VoidCallback onAction;
   final String? second, chipTitle, chipSub;
@@ -901,15 +919,37 @@ class MomentPage extends StatelessWidget {
   final Widget? extra, chipMark;
   final bool back;
 
+  Widget _backdrop(Widget child) {
+    final own = portrait;
+    if (own == null) return Photo(photo, shade: Shades.moment, child: child);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // The same picture, very soft, so small ones look good too.
+        ClipRect(
+          child: ImageFiltered(
+            imageFilter: ImageFilter.blur(
+              sigmaX: 36,
+              sigmaY: 36,
+              tileMode: TileMode.clamp,
+            ),
+            child: ExcludeSemantics(child: Photo(own)),
+          ),
+        ),
+        const DecoratedBox(decoration: BoxDecoration(color: Color(0x40000000))),
+        DecoratedBox(decoration: BoxDecoration(gradient: Shades.moment)),
+        child,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LightStatusBar(
     scrim: true,
     child: Scaffold(
       backgroundColor: Colors.black,
-      body: Photo(
-        photo,
-        shade: Shades.moment,
-        child: SizedBox.expand(
+      body: _backdrop(
+        SizedBox.expand(
           child: Stack(
             children: [
               if (back)
@@ -935,10 +975,24 @@ class MomentPage extends StatelessWidget {
                       bottomInset(context),
                     ),
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: portrait == null
+                          ? MainAxisSize.min
+                          : MainAxisSize.max,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       spacing: 16,
                       children: [
+                        if (portrait case final own?)
+                          Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                top: topInset(context) + 52,
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: _Portrait(own),
+                              ),
+                            ),
+                          ),
                         if (chipTitle != null)
                           Glass.photo(
                             radius: 60,
@@ -955,12 +1009,14 @@ class MomentPage extends StatelessWidget {
                                       bg: Brand.green,
                                       fg: Colors.black,
                                     ),
-                                TitleSub(
-                                  chipTitle!,
-                                  chipSub,
-                                  subSize: 12,
-                                  color: Colors.white,
-                                  subColor: const Color(0xCCFFFFFF),
+                                Flexible(
+                                  child: TitleSub(
+                                    chipTitle!,
+                                    chipSub,
+                                    subSize: 12,
+                                    color: Colors.white,
+                                    subColor: const Color(0xCCFFFFFF),
+                                  ),
                                 ),
                               ],
                             ),
@@ -1004,6 +1060,41 @@ class MomentPage extends StatelessWidget {
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// A profile picture as it looks with the verified badge.
+class _Portrait extends StatelessWidget {
+  const _Portrait(this.photo);
+
+  final String photo;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 230,
+    child: Stack(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(5),
+          decoration: const BoxDecoration(
+            color: Brand.green,
+            shape: BoxShape.circle,
+          ),
+          child: Photo.round(photo, 220),
+        ),
+        const Positioned(
+          right: 8,
+          bottom: 8,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              IconDot(KIcons.check, size: 40, bg: Colors.black),
+              KIcon(KIcons.verifiedFill, size: 64, color: Brand.green),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 }

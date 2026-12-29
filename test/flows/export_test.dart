@@ -145,9 +145,8 @@ void main() {
     final files = FixtureExports();
     final r = Robot(t);
     await r.open(Role.creator, '/c/settings', exports: files);
-    GoRouter.of(
-      t.element(find.byType(KPage)),
-    ).push('/c/settings/backup-codes', extra: ['4821-7730', '9914-0265']);
+    GoRouter.of(t.element(find.byType(KPage)))
+        .push('/c/settings/backup-codes', extra: ['4821-7730', '9914-0265']);
     await r.settle();
     await r.tap('Download codes');
     expect(files.saved.single.$1, 'krietas-backup-codes.pdf');

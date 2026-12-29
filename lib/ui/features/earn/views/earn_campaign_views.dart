@@ -30,102 +30,103 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
   String get _base => earnBase(widget.role);
 
   @override
-  Widget build(BuildContext context) =>
-      WithEarn(widget.id, widget.role, (context, c, videos, loader) {
-        final (label, tone) = earnStage(c.stage);
-        final live = c.stage == EarnStage.open || c.stage == EarnStage.closed;
-        final mine = widget.role == Role.brand || c.byKrietas;
-        final waiting = [
-          for (final v in videos)
-            if (canDecide(widget.role, v, c)) v,
-        ];
-        final cover = EarnCover(
-          photo: c.photo,
-          title: c.title,
-          person: c.brand,
-          status: label,
-          tone: tone,
-        );
-        final tabs = GlassTabs(
-          const ['Overview', 'Videos', 'Money'],
-          _tab,
-          (i) => setState(() => _tab = i),
-        );
-        return KPage(
-          title: live ? 'Campaign' : 'Campaign review',
-          onRefresh: loader.load,
-          onBack: () => goBack(
-            context,
-            widget.role == Role.admin ? '/a/earn' : '/b/campaigns?show=earn',
+  Widget build(BuildContext context) => WithEarn(widget.id, widget.role, (
+    context,
+    c,
+    videos,
+    loader,
+  ) {
+    final (label, tone) = earnStage(c.stage);
+    final live = c.stage == EarnStage.open || c.stage == EarnStage.closed;
+    final mine = widget.role == Role.brand || c.byKrietas;
+    final waiting = [
+      for (final v in videos)
+        if (canDecide(widget.role, v, c)) v,
+    ];
+    final cover = EarnCover(
+      photo: c.photo,
+      title: c.title,
+      person: c.brand,
+      status: label,
+      tone: tone,
+    );
+    final tabs = GlassTabs(
+      const ['Overview', 'Videos', 'Money'],
+      _tab,
+      (i) => setState(() => _tab = i),
+    );
+    return KPage(
+      title: live ? 'Campaign' : 'Campaign review',
+      onRefresh: loader.load,
+      onBack: () => goBack(
+        context,
+        widget.role == Role.admin ? '/a/earn' : '/b/campaigns?show=earn',
+      ),
+      action: mine && c.stage == EarnStage.open
+          ? RoundBtn(
+              KIcons.moreH,
+              () => earnActions(context, widget.role, c),
+              label: 'More',
+              glass: true,
+            )
+          : null,
+      footer: [
+        if (widget.role == Role.admin && c.stage == EarnStage.review)
+          ..._check(context, c)
+        else if (widget.role == Role.brand && c.stage == EarnStage.changes)
+          Btn(
+            'Edit and submit again',
+            () => context.push('/b/earn/new?from=${c.id}'),
+          )
+        else if (widget.role == Role.brand && c.stage == EarnStage.review)
+          Btn(
+            'Edit campaign',
+            () => context.push('/b/earn/new?from=${c.id}'),
+            kind: BtnKind.light,
+          )
+        else if (live && _tab == 0 && waiting.isNotEmpty)
+          Btn(
+            waiting.length == 1
+                ? 'Review 1 video'
+                : 'Review ${waiting.length} videos',
+            () => setState(() => _tab = 1),
           ),
-          action: mine && c.stage == EarnStage.open
-              ? RoundBtn(
-                  KIcons.moreH,
-                  () => earnActions(context, widget.role, c),
-                  label: 'More',
-                  glass: true,
-                )
-              : null,
-          footer: [
-            if (widget.role == Role.admin && c.stage == EarnStage.review)
-              ..._check(context, c)
-            else if (widget.role == Role.brand && c.stage == EarnStage.changes)
-              Btn(
-                'Edit and submit again',
-                () => context.push('/b/earn/new?from=${c.id}'),
-              )
-            else if (widget.role == Role.brand && c.stage == EarnStage.review)
-              Btn(
-                'Edit campaign',
-                () => context.push('/b/earn/new?from=${c.id}'),
-                kind: BtnKind.light,
-              )
-            else if (live && _tab == 0 && waiting.isNotEmpty)
-              Btn(
-                waiting.length == 1
-                    ? 'Review 1 video'
-                    : 'Review ${waiting.length} videos',
-                () => setState(() => _tab = 1),
-              ),
-          ],
-          children: [
-            if (c.stage == EarnStage.changes)
-              KCard(color: context.k.amber, gap: 8, [
-                KText('One thing to change', b(16), color: context.k.amberText),
-                KText(c.note, r(14), color: context.k.amberText),
-              ]),
-            if (!live) ...[
-              cover,
-              KCard([
-                ...earnFacts(c),
-                Fact('Creators paid', '${c.payAfter} days after approval'),
-                Fact('Money held', tsh(c.held ?? c.budget)),
-              ]),
-              KCard([KText('The brief', b(16)), KText(c.brief, r(14))]),
-              if (widget.role == Role.brand && c.stage == EarnStage.review)
-                const Note(
-                  'We check every campaign before creators see it. You’ll hear from us when it is live.',
-                  icon: KIcons.clock,
-                ),
-            ] else if (!mine) ...[
-              cover,
-              ..._overview(context, c, videos, waiting.length),
-              if (videos.isEmpty)
-                KCard([KText('The brief', b(16)), KText(c.brief, r(14))]),
-            ] else ...[
-              if (_tab == 0) ...[cover, tabs] else tabs,
-              Arrive(
-                _tab,
-                VStack(16, switch (_tab) {
-                  0 => _overview(context, c, videos, waiting.length),
-                  1 => _videos(context, c, videos),
-                  _ => _money(context, c, videos),
-                }),
-              ),
-            ],
-          ],
-        );
-      });
+      ],
+      children: [
+        if (c.stage == EarnStage.changes)
+          KCard(color: context.k.amber, gap: 8, [
+            KText('One thing to change', b(16), color: context.k.amberText),
+            KText(c.note, r(14), color: context.k.amberText),
+          ]),
+        if (!live) ...[
+          cover,
+          KCard([
+            ...earnFacts(c),
+            Fact('Creators paid', '${c.payAfter} days after approval'),
+            Fact('Money held', tsh(c.held ?? c.budget)),
+          ]),
+          KCard([KText('The brief', b(16)), LongText(c.brief, r(14))]),
+          if (widget.role == Role.brand && c.stage == EarnStage.review)
+            const Note('We’ll tell you when it is live.', icon: KIcons.clock),
+        ] else if (!mine) ...[
+          cover,
+          ..._overview(context, c, videos, waiting.length),
+          if (videos.isEmpty)
+            KCard([KText('The brief', b(16)), LongText(c.brief, r(14))]),
+        ] else ...[
+          if (_tab == 0) ...[cover, tabs] else tabs,
+          Arrive(
+            _tab,
+            VStack(16, switch (_tab) {
+              0 => _overview(context, c, videos, waiting.length),
+              1 => _videos(context, c, videos),
+              _ => _money(context, c, videos),
+            }),
+          ),
+        ],
+      ],
+    );
+  });
 
   List<Widget> _overview(
     BuildContext context,
@@ -213,13 +214,29 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
           _head(name, list.length),
           MoreList([
             for (final v in list)
-              StatusCard(
+              SideCard(
+                person: true,
                 photo: v.creator.photo,
-                round: true,
-                title: v.creator.name,
-                sub: '${v.platform.label} · ${groupDigits(v.views)} views',
-                status: v.late ? 'Krietas reviews it' : earnStatus(v).$1,
-                tone: earnStatus(v).$2,
+                badge: StatusBadge(
+                  v.late ? 'Krietas reviews it' : earnStatus(v).$1,
+                  earnStatus(v).$2,
+                ),
+                top: [
+                  KText(v.creator.name, b(16), max: 2),
+                  const Gap(2),
+                  KText(
+                    v.platform.label,
+                    r(14),
+                    color: context.k.muted,
+                    max: 1,
+                  ),
+                  KText(
+                    '${groupDigits(v.views)} views',
+                    r(14),
+                    color: context.k.muted,
+                    max: 1,
+                  ),
+                ],
                 onTap: () => context.push('$_base/earn/video/${v.id}'),
               ),
           ]),
@@ -305,7 +322,7 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
       await showDone(
         context,
         title: '${c.title} is live',
-        sub: 'Creators can join now. ${c.brand.name} reviews each video.',
+        sub: 'Creators can join now.',
         action: 'See all campaigns',
         onAction: () => context.go('/a/earn'),
       );
@@ -374,8 +391,8 @@ void earnActions(BuildContext context, Role role, EarnCampaign c) {
           context,
           title: 'Close campaign?',
           sub: role == Role.admin
-              ? 'No new creators can join. Approved videos still get paid.'
-              : 'No new creators can join. Approved videos still get paid, and money you did not use comes back to you.',
+              ? 'Approved videos still get paid.'
+              : 'Approved videos still get paid. Unused money comes back.',
           action: 'Close campaign',
           quiet: true,
         );
@@ -459,7 +476,16 @@ class AdminEarnView extends StatelessWidget {
                   onTap: () => context.push('/a/earn/video/${x.id}'),
                 ),
           ],
-          head('Campaigns', running.length),
+          if (running.isEmpty && check.isEmpty)
+            EmptyState(
+              photos: const [Photos.reach, Photos.friends, Photos.funkyPhone],
+              title: 'No campaigns yet',
+              sub: 'Creators post videos and earn from every view.',
+              action: 'New Create and earn',
+              onAction: () => context.push('/a/earn/new'),
+            )
+          else
+            head('Campaigns', running.length),
           MoreList([
             for (final c in running)
               _running(context, c, _toReview(c, v.videos)),

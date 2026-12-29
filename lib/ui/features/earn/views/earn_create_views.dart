@@ -76,7 +76,7 @@ class _EarnStepsState extends State<_EarnSteps> {
       : _from.id;
   late String _title = _from?.title ?? '';
   late String _brief = _from?.brief ?? '';
-  late String _photo = _from?.photo ?? (_admin ? Photos.hero : Photos.friends);
+  late String _photo = _from?.photo ?? '';
   late final Set<Platform> _platforms = {
     ...?_from?.platforms,
     if (_from == null) ...[Platform.instagram, Platform.tiktok],
@@ -361,10 +361,7 @@ class _EarnStepsState extends State<_EarnSteps> {
         'How many views?',
         '${_admin ? 'Krietas pays' : 'You pay'} TSH 1 for each view.',
         [
-          if (_paid)
-            const Note(
-              'These views are already paid for, so they stay as they are.',
-            ),
+          if (_paid) const Note('These views are already paid for.'),
           IgnorePointer(
             ignoring: _paid,
             child: VStack(20, [
@@ -731,7 +728,7 @@ class EarnSentView extends StatelessWidget {
     (context, c, _) => c.stage == EarnStage.draft
         ? NotDoneYet(
             title: 'Not paid yet',
-            sub: 'We review the campaign as soon as the views are paid for.',
+            sub: 'We review it once the views are paid.',
             action: 'Go to payment',
             route: '/b/earn/$id/pay',
           )
@@ -741,7 +738,7 @@ class EarnSentView extends StatelessWidget {
             chipTitle: c.title,
             chipSub: 'Sent for review',
             title: 'In review',
-            sub: 'We check every campaign before creators see it. You’ll hear from us when it is live.',
+            sub: 'We’ll tell you when it is live.',
             action: 'See my campaigns',
             onAction: () => context.go('/b/campaigns?show=earn'),
             second: 'Go to home',

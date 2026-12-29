@@ -138,7 +138,7 @@ class EarnDetailsView extends StatelessWidget {
                   : 'Only for ${_and(makes)} videos',
             ),
         ]),
-        KCard([KText('The brief', b(16)), KText(c.brief, r(14))]),
+        KCard([KText('The brief', b(16)), LongText(c.brief, r(14))]),
       ],
     );
   });
@@ -345,7 +345,7 @@ class _AddStepsState extends State<_AddSteps> {
       if (_looking || _found != null)
         _FoundCard(c, _found, _link.text.trim(), _clear)
       else ...[
-        KText(c.brief, r(14), color: context.k.muted),
+        LongText(c.brief, r(14), color: context.k.muted),
         if (c.byKrietas)
           Align(
             alignment: Alignment.centerLeft,
@@ -899,14 +899,19 @@ class MyVideoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, tone) = earnStatus(video, mine: true);
-    return StatusCard(
+    return SideCard(
       photo: campaign.photo,
-      title: campaign.title,
-      sub:
-          '${groupDigits(video.views)} views · ${video.reacted.toStringAsFixed(1)}% reacted',
-      status: label,
-      tone: tone,
+      badge: StatusBadge(label, tone),
       onTap: () => context.push('/c/earn/${campaign.id}/video'),
+      top: [
+        KText(campaign.title, b(16), max: 1),
+        const Gap(4),
+        for (final fact in [
+          '${groupDigits(video.views)} views',
+          '${video.reacted.toStringAsFixed(1)}% reacted',
+        ])
+          KText(fact, r(14), color: context.k.muted, max: 1),
+      ],
     );
   }
 }
@@ -958,11 +963,14 @@ class MyEarnWork extends StatelessWidget {
   Widget build(BuildContext context) => _MyEarnBuilder((context, mine) {
     final open = mine.videos.where((v) => v.status != EarnStatus.paid);
     if (open.isEmpty) return const SizedBox.shrink();
-    return VStack(16, [
-      SectionTitle('Create and earn', onAll: () => context.push('/c/earn')),
-      for (final v in open)
-        if (mine.of(v) case final c?) MyVideoCard(c, v),
-    ]);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: VStack(16, [
+        SectionTitle('Create and earn', onAll: () => context.push('/c/earn')),
+        for (final v in open)
+          if (mine.of(v) case final c?) MyVideoCard(c, v),
+      ]),
+    );
   });
 }
 

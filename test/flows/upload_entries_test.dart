@@ -45,7 +45,7 @@ void entryChecks() {
         (Role.creator, '/c/profile/edit', 'Change photo', FileUse.image),
         (Role.creator, '/c/portfolio/add', 'Add', FileUse.media),
         (Role.brand, '/b/profile/edit', 'Change logo', FileUse.image),
-        (Role.brand, '/b/post', 'Change cover', FileUse.image),
+        (Role.brand, '/b/post', 'Add a cover', FileUse.image),
         (
           Role.brand,
           '/b/campaigns/ramadan/edit',

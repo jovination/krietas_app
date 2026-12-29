@@ -47,10 +47,24 @@ class ApiClient {
     );
   }
 
-  /// Makes an address from the API usable in the app.
-  String link(String? address) {
+  /// Places where platforms keep pictures. Their addresses stop working after
+  /// a while, so the server fetches and keeps the pictures.
+  static final _platformPictures = RegExp(
+    r'(^|\.)(fbcdn\.net|cdninstagram\.com|fbsbx\.com|tiktokcdn(-us|-eu)?\.com|'
+    r'tiktokv\.com|muscdn\.com|byteoversea\.com|ibyteimg\.com)$',
+  );
+
+  String _picture(String address, String? post) {
+    final uri = Uri.tryParse(address);
+    if (uri == null || !_platformPictures.hasMatch(uri.host)) return address;
+    return '${_uri('/media/social-thumbnail', {'url': address, 'v': 3, if (post != null && post.isNotEmpty) 'post_url': post})}';
+  }
+
+  /// Makes an address from the API usable in the app. [post] is the post that
+  /// a picture belongs to, to find the picture again when it moved.
+  String link(String? address, {String? post}) {
     if (address == null || address.isEmpty) return '';
-    if (address.startsWith('http')) return address;
+    if (address.startsWith('http')) return _picture(address, post);
     final from = address.startsWith('/api/') ? base : site;
     return from.resolve(address).toString();
   }

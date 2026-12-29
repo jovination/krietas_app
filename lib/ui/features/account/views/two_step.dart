@@ -21,28 +21,27 @@ Future<String?> askTwoStep(BuildContext context) async {
 }
 
 /// Asks for a code from the authenticator app, or a backup code.
-Future<String?> askCode(
-  BuildContext context,
-) => showSheet<String>(context, 'Confirm it’s you', (sheet) {
-  var code = '';
-  return StatefulBuilder(
-    builder: (sheet, set) => VStack(18, [
-      KText(
-        'Enter the 6-digit code from your authenticator app, or a backup code.',
-        r(14),
-        color: sheet.k.muted,
-      ),
-      Field(
-        'Code',
-        hint: '000000',
-        keyboard: TextInputType.visiblePassword,
-        onChanged: (v) => set(() => code = v.trim()),
-      ),
-      Btn(
-        'Continue',
-        () => Navigator.pop(sheet, code),
-        enabled: code.length >= 6,
-      ),
-    ]),
-  );
-});
+Future<String?> askCode(BuildContext context) =>
+    showSheet<String>(context, 'Confirm it’s you', (sheet) {
+      var code = '';
+      return StatefulBuilder(
+        builder: (sheet, set) => VStack(18, [
+          KText(
+            'From your authenticator app, or a backup code.',
+            r(14),
+            color: sheet.k.muted,
+          ),
+          Field(
+            'Code',
+            hint: '000000',
+            keyboard: TextInputType.visiblePassword,
+            onChanged: (v) => set(() => code = v.trim()),
+          ),
+          Btn(
+            'Continue',
+            () => Navigator.pop(sheet, code),
+            enabled: code.length >= 6,
+          ),
+        ]),
+      );
+    });

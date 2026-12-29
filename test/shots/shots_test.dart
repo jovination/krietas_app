@@ -177,6 +177,7 @@ const screens = <String, (Role?, String)>{
   'i_invite': (Role.creator, '/c/invite'),
   'i_links': (Role.creator, '/c/links'),
   'x_chats': (Role.creator, '/c/chats'),
+  'x_loved': (Role.creator, '/c/work/golden-hour'),
   'x_chat': (Role.creator, '/c/chats/azania'),
   'x_new': (Role.creator, '/c/new-message'),
   'x_not': (Role.creator, '/c/notifications'),
@@ -243,6 +244,8 @@ void main() {
   final theme = Platform.environment['THEME'] ?? 'light';
   // SCROLL=150 moves each page up first, and skips pages that fit.
   final scroll = double.parse(Platform.environment['SCROLL'] ?? '0');
+  // TAP='More|Clear all' taps these words or labels before the picture.
+  final taps = Platform.environment['TAP']?.split('|') ?? const [];
   // LOADING=1 draws every page as it looks before its data arrives.
   final loading = Platform.environment['LOADING'] == '1';
   for (final MapEntry(key: name, value: (role, route)) in screens.entries) {
@@ -325,6 +328,14 @@ void main() {
         });
       }
       await tester.pump(const Duration(milliseconds: 300));
+      for (final tap in taps) {
+        final words = find.text(tap);
+        await tester.tap(
+          (words.evaluate().isEmpty ? find.bySemanticsLabel(tap) : words).last,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
       if (scroll > 0) {
         final pages = tester
             .stateList<ScrollableState>(find.byType(Scrollable))

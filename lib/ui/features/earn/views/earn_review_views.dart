@@ -405,7 +405,7 @@ void _approve(BuildContext context, Role role, EarnVideo v, EarnCampaign c) {
         Fact('Paid on', longDay(pays), big: true),
       ]),
       KText(
-        'Views keep counting until then. Krietas holds the money.',
+        'Views keep counting until then.',
         r(14),
         color: sheet.k.muted,
         align: TextAlign.center,
@@ -497,7 +497,7 @@ void _reply(
           lines: 4,
           hint: fix
               ? 'Please add the paid video label.'
-              : 'The video is not about this campaign. You can send a new one.',
+              : 'The video is not about this campaign.',
           onChanged: (t) => set(() => note = t),
         ),
         RowsCard([
@@ -505,7 +505,7 @@ void _reply(
             file == null
                 ? 'Add a photo or file'
                 : isLocalAttachment(file!)
-                ? attachmentName(file!)
+                ? shortFile(file!)
                 : 'Photo added',
             sub: 'Show the creator what you mean',
             icon: file == null ? KIcons.imagePlus : null,

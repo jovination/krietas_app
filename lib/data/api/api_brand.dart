@@ -4,6 +4,7 @@ import '../../domain/repositories/brand_repository.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
+import '../../domain/use_cases/your_creators.dart';
 import '../uploads/upload.dart';
 import 'api_auth.dart';
 import 'api_creator.dart';
@@ -65,8 +66,15 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
     final videos = earnNext();
     final people = creators();
     await Future.wait([campaigns, works, applied, videos, people]);
+    final running = {for (final c in await campaigns) c.id};
     return BrandHomeData(
-      creators: (await people).take(8).toList(),
+      creators: yourCreators(
+        hired: [
+          for (final p in await applied)
+            if (p.hired) p.creator,
+        ],
+        all: await people,
+      ),
       next: [
         for (final d in await works)
           if (d.status == JobStatus.review)
@@ -78,7 +86,9 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
               icon: NextIcon.eye,
             ),
         for (final p in await applied)
-          if (p.stage == ProposalStage.accepted)
+          // A closed campaign asks for no more money.
+          if (p.stage == ProposalStage.accepted &&
+              running.contains(p.campaignId))
             NextStep(
               'Fund ${p.creator.name}',
               '${tsh(FundingTotal(p.price).total)} to start',
@@ -138,12 +148,8 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
         stage: switch (a.str('status')) {
           'REJECTED' => ProposalStage.rejected,
           'PENDING' => ProposalStage.pending,
-          _
-              when fund == null ||
-                  const {
-                    'initiated',
-                    'cancelled',
-                  }.contains(fund.str('status')) =>
+          _ when fund?.str('status') == 'cancelled' => ProposalStage.rejected,
+          _ when fund == null || fund.str('status') == 'initiated' =>
             ProposalStage.accepted,
           _ => ProposalStage.funded,
         },
@@ -151,10 +157,16 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
     });
   }
 
-  Future<List<Proposal>> _allProposals() async => _proposalsFrom([
-    for (final a in await _applications())
-      if (a.str('status') != 'REJECTED') a,
-  ]);
+  Future<List<Proposal>> _allProposals() async => _open(await _applications());
+
+  /// Without the ones that were rejected or cancelled.
+  Future<List<Proposal>> _open(List<Json> rows) async => [
+    for (final p in await _proposalsFrom([
+      for (final a in rows)
+        if (a.str('status') != 'REJECTED') a,
+    ]))
+      if (p.stage != ProposalStage.rejected) p,
+  ];
 
   @override
   Future<List<int>?> proposalAges() async => [
@@ -163,10 +175,8 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
   ];
 
   @override
-  Future<List<Proposal>> proposals(String campaignId) async => _proposalsFrom([
-    for (final a in await api.list('/campaigns/$campaignId/applications'))
-      if (a.str('status') != 'REJECTED') a,
-  ]);
+  Future<List<Proposal>> proposals(String campaignId) async =>
+      _open(await api.list('/campaigns/$campaignId/applications'));
 
   @override
   Future<Proposal?> proposal(String campaignId, String creatorId) async =>
@@ -330,7 +340,9 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
           JobStatus.revision => 'asked ${daysAgoText(d.time('updated_at'))}',
           _ => 'submitted ${daysAgoText(d.time('submitted_at'))}',
         },
-        photo: files.where(isPicture).firstOrNull ?? c.photo,
+        photo:
+            files.where(isPicture).firstOrNull ??
+            (c.photo.isEmpty ? who.photo : c.photo),
         files: files,
         version: d.count('version', 1),
         note: d.str('description'),
@@ -415,6 +427,7 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
 
   @override
   Future<List<Person>> creators() async {
+    final hired = _hiredIds();
     final found = <Person>[];
     for (final c in await api.all('/creators', {'limit': 50})) {
       final p = creatorPerson(c, er: c.decimal('engagement_rate'));
@@ -424,7 +437,20 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
       };
       found.add(p);
     }
-    return found;
+    return trustedFirst(found, hired: await hired);
+  }
+
+  /// The order of the list is no reason to show no list.
+  Future<Set<String>> _hiredIds() async {
+    try {
+      return {
+        for (final a in await _applications())
+          if (!const {'PENDING', 'REJECTED'}.contains(a.str('status')))
+            a.str('creator_id'),
+      };
+    } on Exception {
+      return const {};
+    }
   }
 
   @override

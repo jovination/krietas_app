@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/session.dart';
 import '../../../../data/services/sample_data.dart';
+import '../../../../domain/use_cases/your_creators.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
+import '../../earn/widgets/earn_parts.dart';
 
 class DiscoverView extends StatefulWidget {
   const DiscoverView({super.key});
@@ -16,139 +18,122 @@ class DiscoverView extends StatefulWidget {
 }
 
 class _DiscoverViewState extends State<DiscoverView> {
-  static const _topics = <String, List<String>>{
-    'Trending': [
-      Photos.alice,
-      Photos.skincare,
-      Photos.neema,
-      Photos.hero,
-      Photos.limeCase,
-      Photos.handbags,
-    ],
-    'Food': [Photos.coffee, Photos.redPhone, Photos.friends, Photos.reach],
-    'Tech': [
-      Photos.laptop,
-      Photos.funkyPhone,
-      Photos.fourPhones,
-      Photos.limeCase,
-    ],
-    'Beauty': [Photos.skincare, Photos.joyce, Photos.alice, Photos.neema],
-    'Travel': [Photos.goldenHour, Photos.hero, Photos.tote, Photos.friends],
-  };
-  String _topic = 'Trending';
+  static const _all = 'Trending';
+  String _topic = _all;
 
-  Future<_Found> Function() _load(
-    FeedRepository feed,
-    CampaignRepository campaigns,
-  ) =>
-      () async =>
-          (people: await feed.people(), campaigns: await campaigns.open());
-
-  /// Real campaigns and creators. Each opens its own page.
-  List<(String, String, String)> _real(_Found found) {
-    final topic = _topic == 'Trending' ? '' : _topic.toLowerCase();
-    final briefs = [
-      for (final c in found.campaigns)
-        if (c.photo.isNotEmpty && c.category.toLowerCase().contains(topic))
-          (c.photo, c.title, '/c/campaigns/${c.id}'),
-    ];
-    final people = [
-      for (final p in found.people)
-        if ((p.cover ?? p.photo).isNotEmpty &&
-            !p.isBrand &&
-            '${p.about} ${p.makes.join(' ')}'.toLowerCase().contains(topic))
-          (p.cover ?? p.photo, p.name, '/people/${p.id}'),
-    ];
-    return [
-      for (var i = 0; i < briefs.length || i < people.length; i++) ...[
-        if (i < briefs.length) briefs[i],
-        if (i < people.length) people[i],
-      ],
-    ].take(40).toList();
-  }
-
+  /// Brands a creator can get to know. Creators don't see each other.
   @override
   Widget build(BuildContext context) {
-    if (!isSample(context)) {
-      return LoadPage<_Found>(
-        keep: true,
-        load: _load(context.read(), context.read()),
-        placeholder: (people: Sample.people, campaigns: Sample.campaigns),
-        builder: (context, found, loader) =>
-            _page(context, _real(found), loader.load),
-      );
-    }
     final home = context.read<Session>().home;
-    return _page(context, [
-      for (final (i, p) in _topics[_topic]!.indexed)
-        (p, 'work ${i + 1}', '$home/work-full'),
-    ], null);
-  }
-
-  Widget _page(
-    BuildContext context,
-    List<(String, String, String)> tiles,
-    Future<void> Function()? refresh,
-  ) {
-    final home = context.read<Session>().home;
-    Widget column(int from) => VStack(8, [
-      for (var i = from; i < tiles.length; i += 2)
-        Tap(
-          label: 'Open ${tiles[i].$2}',
-          onTap: () => context.push(
-            tiles[i].$3,
-            extra: refresh == null
-                ? WorkSelection(Work(tiles[i].$1, ''))
-                : null,
-          ),
-          child: Photo(
-            tiles[i].$1,
-            height: [240.0, 180.0, 200.0, 260.0, 220.0, 180.0][i % 6],
-            radius: 30,
-          ),
-        ),
-    ]);
-    return TabPage(
-      role: Role.creator,
-      index: 1,
-      child: KPage(
-        title: 'Discover',
-        glow: true,
-        onRefresh: refresh,
-        bottomSpace: Room.bar,
-        children: [
-          SearchField(
-            'Search creators, brands, campaigns',
-            onTap: () => context.push('$home/search'),
-            button: KIcons.filter,
-            buttonLabel: 'Filter campaigns',
-            onButton: () => context.push('$home/campaigns'),
-          ),
-          ChipRow(
-            items: _topics.keys.toList(),
-            value: _topic,
-            label: (s) => s,
-            onChanged: (s) => setState(() => _topic = s),
-          ),
-          if (tiles.isEmpty)
-            const EmptyState(
-              photos: [Photos.goldenHour, Photos.fourPhones, Photos.funkyPhone],
-              title: 'Nothing here yet',
-              sub: 'New campaigns and creators show here.',
-            ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
+    return LoadPage<_Found>(
+      keep: true,
+      load: _load(context.read(), context.read()),
+      placeholder: const (people: Sample.brands, campaigns: Sample.campaigns),
+      builder: (context, found, loader) {
+        final brands = found.people.where((p) => p.isBrand).toList();
+        final topics = {
+          for (final p in brands)
+            if (_topicOf(p).isNotEmpty) _topicOf(p),
+        }.toList()..sort();
+        final topic = topics.contains(_topic) ? _topic : _all;
+        final shown = [
+          for (final p in brands)
+            if (topic == _all || _topicOf(p) == topic) p,
+        ];
+        return TabPage(
+          role: Role.creator,
+          index: 1,
+          child: KPage(
+            title: 'Discover',
+            glow: true,
+            onRefresh: loader.load,
+            bottomSpace: Room.bar,
             children: [
-              Expanded(child: column(0)),
-              Expanded(child: column(1)),
+              SearchField(
+                'Search brands and campaigns',
+                onTap: () => context.push('$home/search'),
+                button: KIcons.filter,
+                buttonLabel: 'Filter campaigns',
+                onButton: () => context.push('$home/campaigns'),
+              ),
+              if (topics.length > 1)
+                ChipRow(
+                  items: [_all, ...topics],
+                  value: topic,
+                  label: (s) => s,
+                  onChanged: (s) => setState(() => _topic = s),
+                ),
+              if (shown.isEmpty)
+                const EmptyState(
+                  photos: [
+                    Photos.goldenHour,
+                    Photos.fourPhones,
+                    Photos.funkyPhone,
+                  ],
+                  title: 'Nothing here yet',
+                  sub: 'New brands show here.',
+                ),
+              CoverGrid(
+                key: ValueKey(topic),
+                shown.length,
+                (i, height) => _brand(
+                  context,
+                  shown[i],
+                  found.campaigns
+                      .where((c) => c.brand.id == shown[i].id)
+                      .length,
+                  height,
+                ),
+              ),
             ],
           ),
-        ],
+        );
+      },
+    );
+  }
+
+  static String _topicOf(Person p) =>
+      p.handle.startsWith('@') ? p.about.split(' · ').first : p.handle;
+
+  Widget _brand(BuildContext context, Person p, int open, double height) {
+    final sub = switch (open) {
+      0 => _topicOf(p),
+      1 => '1 open campaign',
+      _ => '$open open campaigns',
+    };
+    return Tap(
+      label: dots([p.name, if (p.verified) 'Verified', sub]),
+      onTap: () => context.push('/people/${p.id}'),
+      child: Photo(
+        p.cover ?? p.photo,
+        height: height,
+        radius: 30,
+        shade: Shades.tile,
+        padding: const EdgeInsets.all(14),
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: TitleSub(
+            p.name,
+            sub,
+            subSize: 12,
+            verified: p.verified,
+            color: Colors.white,
+            subColor: const Color(0xCCFFFFFF),
+          ),
+        ),
       ),
     );
   }
 }
+
+/// Brands and campaigns, asked for together.
+Future<_Found> Function() _load(
+  FeedRepository feed,
+  CampaignRepository campaigns,
+) => () async {
+  final (people, open) = await (feed.people(), campaigns.open()).wait;
+  return (people: people, campaigns: open);
+};
 
 typedef _Found = ({List<Person> people, List<Campaign> campaigns});
 
@@ -161,7 +146,8 @@ class SearchView extends StatefulWidget {
 
 class _SearchViewState extends State<SearchView> {
   final _text = TextEditingController();
-  String _show = 'Creators';
+  late final _creator = context.read<Session>().role == Role.creator;
+  late String _show = _creator ? 'Brands' : 'Creators';
 
   @override
   void dispose() {
@@ -169,26 +155,16 @@ class _SearchViewState extends State<SearchView> {
     super.dispose();
   }
 
-  Future<_Found> Function() _load(
-    FeedRepository feed,
-    CampaignRepository campaigns,
-  ) =>
-      () async =>
-          (people: await feed.people(), campaigns: await campaigns.open());
-
   @override
   Widget build(BuildContext context) {
     final role = context.read<Session>().role;
     final home = context.read<Session>().home;
-    final me = role == Role.creator
-        ? context.read<ProfileRepository>().ownerProfile(Role.creator).id
-        : null;
     return LoadPage<_Found>(
       load: _load(context.read(), context.read()),
       placeholder: (people: Sample.people, campaigns: Sample.campaigns),
       builder: (context, v, _) {
         final q = _text.text.toLowerCase();
-        final people = v.people
+        final people = trustedFirst(v.people)
             .where((p) => p.isBrand == (_show == 'Brands'))
             .where((p) => p.name.toLowerCase().contains(q))
             .toList();
@@ -203,7 +179,9 @@ class _SearchViewState extends State<SearchView> {
           title: 'Search',
           children: [
             SearchField(
-              'Search creators, brands, campaigns',
+              _creator
+                  ? 'Search brands and campaigns'
+                  : 'Search creators, brands, campaigns',
               controller: _text,
               onChanged: (_) => setState(() {}),
               button: KIcons.x,
@@ -212,7 +190,7 @@ class _SearchViewState extends State<SearchView> {
                   q.isEmpty ? goBack(context, home) : setState(_text.clear),
             ),
             ChipRow(
-              items: const ['Creators', 'Brands', 'Campaigns'],
+              items: [if (!_creator) 'Creators', 'Brands', 'Campaigns'],
               value: _show,
               label: (s) => s,
               onChanged: (s) => setState(() => _show = s),
@@ -225,7 +203,7 @@ class _SearchViewState extends State<SearchView> {
                   Photos.funkyPhone,
                 ],
                 title: 'No matches',
-                sub: 'We looked everywhere. Try another word.',
+                sub: 'Try another word.',
               )
             else ...[
               RowsCard(lines: false, [
@@ -255,9 +233,7 @@ class _SearchViewState extends State<SearchView> {
                       photo: p.photo,
                       size: 54,
                       verified: p.verified,
-                      onTap: () => role == Role.creator && p.id == me
-                          ? context.go('/c/profile')
-                          : context.push('/people/${p.id}'),
+                      onTap: () => context.push('/people/${p.id}'),
                     ),
               ]),
               KText('$n $what', r(14), color: context.k.muted),
@@ -282,16 +258,31 @@ class _WorkFullViewState extends State<WorkFullView> {
   bool _liked = true, _justLiked = false;
   int _fileIndex = 0;
 
-  /// Where the work can be seen outside the app, if anywhere.
-  String? _address(Work work) => work.link.isNotEmpty
-      ? work.link
-      : isWebFile(work.photo)
-      ? work.photo
-      : null;
+  /// The post or the file behind the work, if there is one.
+  String? _address(Work work) {
+    if (work.link.isNotEmpty) return work.link;
+    final file = work.files.isEmpty ? work.photo : work.files[_fileIndex];
+    return isWebFile(file) ? file : null;
+  }
+
+  /// What the play button plays. Null when there is only a photo.
+  String? _plays(Work? work) {
+    if (isSample(context)) {
+      return work == null || work.files.isEmpty ? '' : null;
+    }
+    final address = work == null ? null : _address(work);
+    return address != null && playsHere(address) ? address : null;
+  }
 
   void _original(Work? work) {
     final address = work == null ? null : _address(work);
-    if (address != null) openPublicWebsite(context, address);
+    if (address == null) return;
+    openPost(
+      context,
+      address,
+      photo: isWebFile(work!.photo) ? '' : work.photo,
+      title: work.title,
+    );
   }
 
   @override
@@ -334,7 +325,7 @@ class _WorkFullViewState extends State<WorkFullView> {
         body: Photo(
           work != null && work.files.isNotEmpty
               ? work.files[_fileIndex]
-              : work?.photo ?? Photos.alice,
+              : work?.photo ?? '',
           shade: Shades.post,
           padding: EdgeInsets.fromLTRB(
             20,
@@ -363,7 +354,23 @@ class _WorkFullViewState extends State<WorkFullView> {
                       ),
                   ],
                 ),
-                const Spacer(),
+                Expanded(
+                  child: _plays(work) == null
+                      ? const SizedBox.shrink()
+                      : Align(
+                          alignment: const Alignment(0, .8),
+                          child: PlayDot(
+                            size: 80,
+                            onTap: () => isSample(context)
+                                ? VideoPreview.open(
+                                    context,
+                                    work?.photo ?? '',
+                                    title: work?.title ?? '',
+                                  )
+                                : _original(work),
+                          ),
+                        ),
+                ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: Glass.photo(
@@ -459,15 +466,6 @@ class _WorkFullViewState extends State<WorkFullView> {
                             ],
                           ),
                         ),
-                      if (work != null &&
-                          work.files.isNotEmpty &&
-                          isLocalAttachment(work.files[_fileIndex]) &&
-                          !isImageAttachment(work.files[_fileIndex]))
-                        KText(
-                          attachmentName(work.files[_fileIndex]),
-                          b(16),
-                          color: Colors.white,
-                        ),
                       if (work != null && work.files.length > 1)
                         SmallBtn(
                           'File ${_fileIndex + 1} of ${work.files.length}',
@@ -478,7 +476,7 @@ class _WorkFullViewState extends State<WorkFullView> {
                               for (final (i, ref) in work.files.indexed)
                                 LinkRow(
                                   isLocalAttachment(ref)
-                                      ? attachmentName(ref)
+                                      ? shortFile(ref)
                                       : 'Item ${i + 1}',
                                   icon: KIcons.document,
                                   onTap: () {
@@ -496,7 +494,9 @@ class _WorkFullViewState extends State<WorkFullView> {
                           m(16),
                           color: Colors.white,
                         ),
-                      if (work != null && _address(work) != null)
+                      if (work != null &&
+                          _address(work) != null &&
+                          _plays(work) == null)
                         SmallBtn(
                           work.link.isEmpty ? 'Open file' : 'See the post',
                           () => _original(work),
@@ -573,7 +573,7 @@ class _CreatorCreateSheetState extends State<CreatorCreateSheet> {
           _title = 'Submit campaign work';
           _due = job.campaign.title;
           _work = '/c/work/${job.campaign.id}/submit';
-          if (job.campaign.photo.isNotEmpty) _photo = job.campaign.photo;
+          _photo = job.campaign.photo;
         }
         if (open > 0) _open = open == 1 ? '1 is open' : '$open are open';
       });

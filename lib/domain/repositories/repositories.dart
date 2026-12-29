@@ -93,6 +93,9 @@ abstract interface class ProfileRepository {
   Future<Counts> counts(Role role);
   Future<List<SocialAccount>> accounts();
   Future<CreatorInsights> insights();
+
+  /// Up to four posts with the most views from each connected account.
+  Future<List<AccountPosts>> topPosts();
   Future<SocialAccount> connect(Platform platform, String handle);
   Future<SocialAccount> refresh(Platform platform);
   Future<void> remove(Platform platform);
@@ -146,6 +149,12 @@ abstract interface class FeedRepository {
   Future<List<Notice>> notices(Role role);
   Future<void> readNotice(Role role, Notice notice);
   Future<void> readNotices(Role role);
+
+  /// Takes one notification, or all of them, out of the list for good.
+  Future<void> clearNotice(Role role, Notice notice);
+  Future<void> clearNotices(Role role);
+
+  /// People this account can meet. Creators only meet brands.
   Future<List<Person>> people();
   Future<List<Review>> reviews();
   Future<List<GrowthTip>> tips();

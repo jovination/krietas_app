@@ -33,7 +33,9 @@ class PaymentRow extends StatelessWidget {
             incoming: p.photo == null ? null : false,
             failed: failed,
           ),
-          Expanded(child: TitleSub(p.title, sub, size: 15, subSize: 12)),
+          Expanded(
+            child: TitleSub(p.title, sub, size: 15, subSize: 12, brief: true),
+          ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             spacing: 2,
@@ -93,7 +95,6 @@ void showReceipt(BuildContext context, BrandPayment p) {
     context,
     null,
     (sheet) => VStack(18, [
-      const Center(child: Wordmark(height: 26)),
       Row(
         children: [
           Expanded(child: KText(tsh(p.amount), h(40))),
@@ -295,8 +296,10 @@ class BillingView extends StatelessWidget {
   /// Opens the next accepted creator who still waits for project funds.
   Future<void> _toFund(BuildContext context) async {
     final repo = context.read<BrandRepository>();
+    var hired = false;
     for (final c in await repo.brandCampaigns()) {
       for (final p in await repo.proposals(c.id)) {
+        hired = hired || p.hired;
         if (p.stage != ProposalStage.accepted) continue;
         if (context.mounted) {
           context.push('/b/campaigns/${c.id}/fund/${p.creator.id}');
@@ -304,7 +307,13 @@ class BillingView extends StatelessWidget {
         return;
       }
     }
-    if (context.mounted) toast(context, 'Every hired creator is funded');
+    if (!context.mounted) return;
+    toast(
+      context,
+      hired
+          ? 'Every hired creator is funded'
+          : 'Accept a proposal first, then add the funds',
+    );
   }
 }
 

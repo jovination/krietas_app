@@ -8,8 +8,9 @@ Future<String?> choosePhoto(
   BuildContext context, {
   String title = 'Choose a photo',
   FileUse use = FileUse.image,
+  String done = 'Done',
 }) async {
-  if (!isSample(context)) return chooseAttachment(context, use);
+  if (!isSample(context)) return chooseAttachment(context, use, done: done);
   const device = 'pick-from-device';
   final choice = await showSheet<String>(
     context,
@@ -47,7 +48,7 @@ Future<String?> choosePhoto(
   );
   if (choice != device) return choice;
   if (!context.mounted) return null;
-  return chooseAttachment(context, use);
+  return chooseAttachment(context, use, done: done);
 }
 
 const cities = [
@@ -155,7 +156,7 @@ class DocumentField extends StatelessWidget {
     ] else
       KCard(padding: const EdgeInsets.all(16), radius: 28, [
         LinkRow(
-          attachmentName(file!),
+          shortFile(file!),
           sub: 'Ready to send',
           icon: KIcons.document,
           trailing: RoundBtn(

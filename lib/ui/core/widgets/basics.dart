@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:math' show min;
 import 'dart:ui';
 
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../saved_picture.dart';
 import '../motion.dart';
 import '../../../data/uploads/local_upload.dart';
 import '../../../data/uploads/upload.dart';
@@ -358,6 +360,7 @@ class Photo extends StatelessWidget {
     this.zoom = 1,
     this.drift = false,
     this.pull = false,
+    this.blank = KIcons.profile,
   });
 
   /// A round profile photo.
@@ -371,9 +374,13 @@ class Photo extends StatelessWidget {
       align = Alignment.center,
       drift = false,
       pull = false,
+      blank = KIcons.profile,
       zoom = 1;
 
   final String src;
+
+  /// Stands here while nobody has added a picture.
+  final KIcons blank;
   final double? width, height;
   final double radius;
   final Border? border;
@@ -444,21 +451,37 @@ class Photo extends StatelessWidget {
           borderRadius: br,
           border: border,
         ),
-        child:
-            child ??
-            LayoutBuilder(
-              builder: (context, box) => KIcon(
-                KIcons.profile,
-                size: (box.biggest.shortestSide * .42).clamp(12, 40),
-                color: context.k.muted,
+        child: child != null
+            ? Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  Positioned.fill(
+                    child: Center(
+                      child: KIcon(
+                        blank,
+                        size: 56,
+                        color: shade == null
+                            ? context.k.muted
+                            : const Color(0x40FFFFFF),
+                      ),
+                    ),
+                  ),
+                  child!,
+                ],
+              )
+            : LayoutBuilder(
+                builder: (context, box) => KIcon(
+                  blank,
+                  size: (box.biggest.shortestSide * .42).clamp(12, 40),
+                  color: context.k.muted,
+                ),
               ),
-            ),
       );
     }
     final image = isLocalAttachment(src)
         ? localImage(src)
         : src.startsWith('http')
-        ? NetworkImage(src)
+        ? webPicture(src, large: math.min(width ?? 999, height ?? 999) > 240)
         : AssetImage(src) as ImageProvider;
     final picture = DecoratedBox(
       decoration: BoxDecoration(
@@ -588,6 +611,65 @@ class VStack extends StatelessWidget {
   );
 }
 
+/// People's own words, cut after a few lines. A tap shows all of them.
+class LongText extends StatefulWidget {
+  const LongText(
+    this.text,
+    this.style, {
+    super.key,
+    this.color,
+    this.align,
+    this.max = 3,
+    this.fits = 110,
+    this.cue = true,
+  });
+
+  final String text;
+  final TextStyle style;
+  final Color? color;
+  final TextAlign? align;
+  final int max;
+
+  /// Texts up to this length are never cut, so they aren't tappable.
+  final int fits;
+
+  /// Writes "Read more" under the text.
+  final bool cue;
+
+  @override
+  State<LongText> createState() => _LongTextState();
+}
+
+class _LongTextState extends State<LongText> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final long =
+        w.text.length > w.fits || '\n'.allMatches(w.text).length >= w.max;
+    final text = KText(
+      w.text,
+      w.style,
+      color: w.color,
+      align: w.align,
+      max: long && !_open ? w.max : null,
+    );
+    if (!long) return text;
+    return Tap(
+      label: '${w.text}. ${_open ? 'Show less' : 'Read more'}',
+      onTap: () => setState(() => _open = !_open),
+      child: w.cue
+          ? VStack(6, [
+              text,
+              KText(_open ? 'Show less' : 'Read more', b(14), color: w.color),
+            ])
+          : text,
+    );
+  }
+}
+
+/// Title above a muted line, used in nearly every row.
 /// Title above a muted line, used in nearly every row.
 class TitleSub extends StatelessWidget {
   const TitleSub(
@@ -599,8 +681,11 @@ class TitleSub extends StatelessWidget {
     this.color,
     this.subColor,
     this.verified = false,
+    this.brief = false,
   });
 
+  /// One line for each, in lists where a tap shows all of it.
+  final bool brief;
   final String title;
   final String? sub;
   final double size, subSize;
@@ -617,13 +702,20 @@ class TitleSub extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
         children: [
-          Flexible(child: KText(title, b(size), color: color, max: 2)),
+          Flexible(
+            child: KText(title, b(size), color: color, max: brief ? 1 : 2),
+          ),
           if (verified)
             KIcon(KIcons.verifiedFill, size: size + 1, color: Brand.green),
         ],
       ),
       if (sub?.isNotEmpty ?? false)
-        KText(sub!, r(subSize), color: subColor ?? context.k.muted),
+        KText(
+          sub!,
+          r(subSize),
+          color: subColor ?? context.k.muted,
+          max: brief ? 1 : null,
+        ),
     ],
   );
 }

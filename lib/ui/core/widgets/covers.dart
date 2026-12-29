@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/models.dart';
@@ -22,6 +24,7 @@ class CampaignCover extends StatelessWidget implements KeepsStill {
     radius: 40,
     child: Photo(
       campaign.photo,
+      blank: KIcons.briefcase,
       pull: true,
       height: 330,
       radius: 40,
@@ -59,7 +62,7 @@ class CampaignCover extends StatelessWidget implements KeepsStill {
             ],
           ),
           const Spacer(),
-          KText(campaign.title, h(32), color: Colors.white),
+          KText(campaign.title, h(28), color: Colors.white, max: 2),
         ],
       ),
     ),
@@ -79,11 +82,18 @@ class CampaignMini extends StatelessWidget {
         Row(
           spacing: 12,
           children: [
-            Photo(campaign.photo, width: 56, height: 56, radius: 18),
+            Photo(
+              campaign.photo,
+              width: 56,
+              height: 56,
+              radius: 18,
+              blank: KIcons.briefcase,
+            ),
             Expanded(
               child: TitleSub(
                 campaign.title,
                 sub ?? '${campaign.brand.name} · ${campaign.dueText}',
+                brief: true,
               ),
             ),
           ],
@@ -366,77 +376,413 @@ class _VideoPreviewState extends State<VideoPreview>
     body: Photo(
       widget.photo,
       shade: Shades.post,
-      padding: EdgeInsets.fromLTRB(
-        20,
-        topInset(context),
-        20,
-        bottomInset(context) + 10,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) => PlayerControls(
+          title: widget.title,
+          playing: _c.isAnimating,
+          now: 38 * _c.value,
+          length: 38,
+          onToggle: _toggle,
+          onSeek: (part) => setState(() {
+            final going = _c.isAnimating;
+            _c.value = part;
+            if (going) _c.repeat();
+          }),
+        ),
       ),
-      child: SizedBox.expand(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: RoundBtn(
-                KIcons.x,
-                () => Navigator.pop(context),
-                label: 'Close',
-                onPhoto: true,
+    ),
+  );
+}
+
+/// What stands on a video: the way back at the top right, always, and play or
+/// pause with the progress below. Those hide while it plays. A tap brings them
+/// back for a moment.
+class PlayerControls extends StatefulWidget {
+  const PlayerControls({
+    super.key,
+    required this.playing,
+    required this.now,
+    required this.length,
+    required this.onToggle,
+    required this.onSeek,
+    this.title,
+    this.shown = true,
+  });
+
+  final String? title;
+  final bool playing;
+
+  /// Off while there is no video yet. Then only the way back is there.
+  final bool shown;
+
+  /// In seconds.
+  final double now, length;
+  final VoidCallback onToggle;
+
+  /// Gets the part of the video to go to, from 0 to 1.
+  final ValueChanged<double> onSeek;
+
+  /// How long the controls stay after the last touch.
+  static const stay = Duration(milliseconds: 2500);
+
+  @override
+  State<PlayerControls> createState() => _PlayerControlsState();
+}
+
+class _PlayerControlsState extends State<PlayerControls> {
+  Timer? _leave;
+  bool _called = false;
+
+  @override
+  void dispose() {
+    _leave?.cancel();
+    super.dispose();
+  }
+
+  void _call() {
+    _leave?.cancel();
+    _leave = Timer(PlayerControls.stay, _hide);
+    if (!_called) setState(() => _called = true);
+  }
+
+  void _hide() {
+    _leave?.cancel();
+    if (mounted && _called) setState(() => _called = false);
+  }
+
+  void _toggle() {
+    _call();
+    widget.onToggle();
+  }
+
+  void _go(double part) {
+    _call();
+    widget.onSeek(part.clamp(0, 1).toDouble());
+  }
+
+  static String _time(double seconds) {
+    final s = seconds.floor();
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A screen reader needs something to find.
+    final seen =
+        !widget.playing ||
+        _called ||
+        MediaQuery.accessibleNavigationOf(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (widget.shown)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: !widget.playing
+                ? _toggle
+                : _called
+                ? _hide
+                : _call,
+          ),
+        // Taken away when unseen, so that nothing is drawn over the video.
+        AnimatedSwitcher(
+          duration: Motion.of(context, Motion.quick),
+          layoutBuilder: (now, before) =>
+              Stack(fit: StackFit.expand, children: [...before, ?now]),
+          child: seen && widget.shown
+              ? _controls(context)
+              : const SizedBox.shrink(key: ValueKey('none')),
+        ),
+        // Always there. Without the blur of our glass, which would have to be
+        // worked out again for every frame of the video.
+        Positioned(
+          top: topInset(context),
+          right: 20,
+          child: Tap(
+            label: 'Close',
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0x66000000),
+                border: Border.all(color: const Color(0x33FFFFFF)),
               ),
+              child: const KIcon(KIcons.x, size: 20, color: Colors.white),
             ),
-            Expanded(
-              child: Tap(
-                onTap: _toggle,
-                label: _c.isAnimating ? 'Pause' : 'Play',
-                child: Center(
-                  child: AnimatedOpacity(
-                    duration: Motion.quick,
-                    curve: Motion.smooth,
-                    opacity: _c.isAnimating ? 0 : 1,
-                    child: const Glass.photo(
-                      radius: 40,
-                      width: 80,
-                      height: 80,
-                      child: Center(
-                        child: KIcon(
-                          KIcons.playFill,
-                          size: 32,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _controls(BuildContext context) => Stack(
+    key: const ValueKey('controls'),
+    fit: StackFit.expand,
+    children: [
+      const Align(
+        alignment: Alignment.bottomCenter,
+        child: IgnorePointer(
+          child: SizedBox(
+            height: 200,
+            width: double.infinity,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00000000), Color(0x99000000)],
                 ),
               ),
             ),
-            AnimatedBuilder(
-              animation: _c,
-              builder: (context, _) => VStack(8, [
-                if (widget.title != null)
-                  KText(widget.title!, b(16), color: Colors.white),
-                Track(
-                  _c.value,
+          ),
+        ),
+      ),
+      Center(
+        child: Tap(
+          onTap: _toggle,
+          label: widget.playing ? 'Pause' : 'Play',
+          child: Glass.photo(
+            radius: 40,
+            width: 80,
+            height: 80,
+            child: Center(
+              child: widget.playing
+                  ? const _PauseBars()
+                  : const KIcon(KIcons.playFill, size: 32, color: Colors.white),
+            ),
+          ),
+        ),
+      ),
+      Positioned(
+        left: 20,
+        right: 20,
+        bottom: bottomInset(context),
+        child: VStack(0, [
+          if (widget.title case final t? when t.isNotEmpty)
+            IgnorePointer(child: KText(t, b(16), color: Colors.white)),
+          LayoutBuilder(
+            builder: (context, box) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _go(d.localPosition.dx / box.maxWidth),
+              onHorizontalDragUpdate: (d) =>
+                  _go(d.localPosition.dx / box.maxWidth),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Track(
+                  widget.length > 0
+                      ? (widget.now / widget.length).clamp(0, 1).toDouble()
+                      : 0,
                   height: 4,
                   bg: const Color(0x59FFFFFF),
                   slow: false,
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              ),
+            ),
+          ),
+          IgnorePointer(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                KText(_time(widget.now), b(12), color: Colors.white),
+                KText(_time(widget.length), b(12), color: Colors.white),
+              ],
+            ),
+          ),
+        ]),
+      ),
+    ],
+  );
+}
+
+class _PauseBars extends StatelessWidget {
+  const _PauseBars();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 7,
+    children: [
+      for (var i = 0; i < 2; i++)
+        Container(
+          width: 7,
+          height: 26,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(2.5),
+          ),
+        ),
+    ],
+  );
+}
+
+/// A card with a square photo that reaches from its top to its bottom, and
+/// the status on the photo.
+class SideCard extends StatelessWidget {
+  const SideCard({
+    super.key,
+    required this.photo,
+    this.badge,
+    this.mark,
+    required this.top,
+    this.bottom = const [],
+    required this.onTap,
+    this.person = false,
+  });
+
+  /// The photo is of someone, not of a campaign.
+  final bool person;
+
+  final String photo;
+  final Widget? badge;
+
+  /// A small icon in the top right corner, instead of a badge.
+  final Widget? mark;
+  final List<Widget> top, bottom;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    // Larger letters need a larger card. The photo stays square.
+    final side = MediaQuery.textScalerOf(context)
+        .scale(152)
+        .clamp(152.0, 230.0);
+    return Tap(
+      onTap: onTap,
+      child: Container(
+        height: side,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: context.k.card,
+          borderRadius: BorderRadius.circular(30),
+        ),
+        child: Row(
+          children: [
+            Photo(
+              photo,
+              blank: person ? KIcons.profile : KIcons.briefcase,
+              width: side,
+              height: side,
+              padding: const EdgeInsets.all(10),
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: badge == null
+                    ? null
+                    : FittedBox(fit: BoxFit.scaleDown, child: badge),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: bottom.isEmpty
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.spaceBetween,
                   children: [
-                    KText(
-                      '0:${(38 * _c.value).round().toString().padLeft(2, '0')}',
-                      b(12),
-                      color: Colors.white,
-                    ),
-                    KText('0:38', b(12), color: Colors.white),
+                    if (mark case final mark?)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 6,
+                        children: [
+                          Expanded(child: VStack(2, top)),
+                          mark,
+                        ],
+                      )
+                    else
+                      VStack(2, top),
+                    if (bottom.isNotEmpty) VStack(2, bottom),
                   ],
                 ),
-              ]),
+              ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// How many of the steps of a project are done.
+class StepBars extends StatelessWidget {
+  const StepBars(this.done, {super.key, this.waiting = false});
+
+  final int done;
+
+  /// The next step needs a change first.
+  final bool waiting;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Step $done of 4',
+    child: Row(
+      spacing: 4,
+      children: [
+        for (var i = 0; i < 4; i++)
+          Expanded(
+            child: Container(
+              height: 6,
+              decoration: BoxDecoration(
+                color: i < done
+                    ? Brand.green
+                    : i == done && waiting
+                    ? const Color(0xFFFFD666)
+                    : context.k.page,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// How many of the places are taken.
+class PlacesBar extends StatelessWidget {
+  const PlacesBar(this.taken, this.places, {super.key});
+
+  final int taken, places;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 6,
+    alignment: Alignment.centerLeft,
+    decoration: BoxDecoration(
+      color: context.k.page,
+      borderRadius: BorderRadius.circular(3),
+    ),
+    child: FractionallySizedBox(
+      widthFactor: places == 0 ? 0 : (taken / places).clamp(0, 1).toDouble(),
+      child: Container(
+        height: 6,
+        decoration: BoxDecoration(
+          color: Brand.green,
+          borderRadius: BorderRadius.circular(3),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The green tick of something that is approved.
+class DoneMark extends StatelessWidget {
+  const DoneMark(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    child: const IconDot(
+      KIcons.check,
+      size: 26,
+      iconSize: 14,
+      bg: Brand.green,
+      fg: Colors.black,
     ),
   );
 }
@@ -479,12 +825,18 @@ class StatusCard extends StatelessWidget {
           children: [
             round
                 ? Photo.round(photo, 72)
-                : Photo(photo, width: 72, height: 72, radius: 24),
+                : Photo(
+                    photo,
+                    width: 72,
+                    height: 72,
+                    radius: 24,
+                    blank: KIcons.briefcase,
+                  ),
             Expanded(
               child: VStack(4, align: CrossAxisAlignment.start, [
-                KText(title, b(16), color: fg),
+                KText(title, b(16), color: fg, max: 1),
                 if (sub != null)
-                  KText(sub!, r(14), color: fg ?? context.k.muted),
+                  KText(sub!, r(14), color: fg ?? context.k.muted, max: 1),
                 green
                     ? Container(
                         padding: const EdgeInsets.symmetric(

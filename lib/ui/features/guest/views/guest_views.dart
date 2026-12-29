@@ -127,15 +127,8 @@ class GuestFeedView extends StatelessWidget {
         children: [
           Stories(data.stories, guest: true),
           const GuestTabs(0),
-          if (isSample(context)) const PostCardGuest(),
           for (final item in data.feed)
-            if (item is PostItem)
-              PostCard(
-                item,
-                onTap: () => joinSheet(context),
-                onMore: () => joinSheet(context),
-              )
-            else if (item is CampaignItem && !isSample(context))
+            if (item is CampaignItem)
               CampaignCard(
                 item.campaign,
                 onTap: () =>
@@ -148,24 +141,6 @@ class GuestFeedView extends StatelessWidget {
   );
 }
 
-class PostCardGuest extends StatelessWidget {
-  const PostCardGuest({super.key});
-
-  @override
-  Widget build(BuildContext context) => PostCard(
-    const PostItem(
-      author: Sample.alice,
-      forBrand: 'Kariakoo Mobile',
-      photo: Photos.alice,
-      caption: 'One week with this phone.',
-      likes: '2.4K',
-      comments: '132',
-    ),
-    onTap: () => joinSheet(context),
-    onMore: () => joinSheet(context),
-  );
-}
-
 void joinSheet(BuildContext context, {String? campaignId}) => showSheet(
   context,
   null,
@@ -175,7 +150,7 @@ void joinSheet(BuildContext context, {String? campaignId}) => showSheet(
     ),
     KText('Join to apply', h(32), align: TextAlign.center),
     KText(
-      'Apply, chat with the brand and get paid through Krietas.',
+      'Apply, chat and get paid.',
       r(16),
       color: sheet.k.tintText,
       align: TextAlign.center,

@@ -187,7 +187,7 @@ void brandEarn() {
       r.sees('12 of 20');
       await r.tap('More');
       await r.tap('Close campaign');
-      r.sees('comes back to you');
+      r.sees('money comes back');
       await r.tap('Close campaign');
       r.misses('Breakfast with friends');
     },
@@ -357,12 +357,23 @@ void creatorEarn() {
       await r.t.pump(const Duration(seconds: 7));
       r.sees('Prompt 2 of 4');
       await r.tap('Finish');
-      r.sees('Your video is ready');
+      r.sees('You’re ready to film');
       r.sees('Nothing was filmed');
       await r.tap('I posted it, add my link');
       r.sees('Where did you post it?');
     },
   );
+
+  for (final (role, path) in const [
+    (Role.brand, '/b/post'),
+    (Role.brand, '/b/earn/new'),
+    (Role.admin, '/a/earn/new'),
+  ]) {
+    flow('a new campaign has no picture of ours: $path', role, path, (r) async {
+      r.sees('Add a cover');
+      r.misses('Change cover');
+    });
+  }
 
   flow('stories go through every campaign of a brand', Role.creator, '/c', (
     r,

@@ -19,6 +19,7 @@ export 'widgets/pages.dart';
 export 'widgets/sheet.dart';
 export 'widgets/save_file.dart';
 export 'widgets/file_preview.dart';
+export 'widgets/post_player.dart';
 export '../../domain/use_cases/format.dart';
 export 'answers.dart';
 export 'loader.dart';

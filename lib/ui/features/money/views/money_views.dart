@@ -25,8 +25,12 @@ class MoveRow extends StatelessWidget {
     final title = m.kind == MoveKind.withdrawal && !withStatus
         ? 'Withdrawal to ${m.title}'
         : m.title;
-    final sub = m.status == MoveStatus.rejected
-        ? 'Back in your balance'
+    final failed = m.status == MoveStatus.rejected;
+    // Only a withdrawal was taken from the balance before it failed.
+    final sub = failed
+        ? (m.kind == MoveKind.withdrawal
+              ? 'Back in your balance'
+              : 'Payment failed, nothing was taken')
         : [
             if (withStatus && m.time.isNotEmpty) m.time,
             m.party,
@@ -42,26 +46,32 @@ class MoveRow extends StatelessWidget {
             photo: m.photo,
             icon: m.kind == MoveKind.payment ? KIcons.verified : KIcons.mobile,
             incoming: m.kind == MoveKind.payment ? null : into,
-            failed: m.status == MoveStatus.rejected,
+            failed: failed,
           ),
-          Expanded(child: TitleSub(title, sub, size: 15, subSize: 12)),
+          Expanded(
+            child: TitleSub(title, sub, size: 15, subSize: 12, brief: true),
+          ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             spacing: 2,
             children: [
               KText(
-                withStatus
+                withStatus || failed
                     ? tsh(m.amount)
                     : '${into ? '+' : '−'} ${MoneyText.group(m.amount)}',
                 b(15),
-                color: into && !withStatus ? context.k.tintText : null,
+                color: failed
+                    ? context.k.muted
+                    : into && !withStatus
+                    ? context.k.tintText
+                    : null,
               ),
               if (withStatus)
                 switch (m.status) {
                   MoveStatus.done => const StatusBadge('Paid', Tone.good),
                   MoveStatus.pending => const StatusBadge('Pending', Tone.wait),
-                  MoveStatus.rejected => const StatusBadge(
-                    'Rejected',
+                  MoveStatus.rejected => StatusBadge(
+                    m.kind == MoveKind.payment ? 'Failed' : 'Rejected',
                     Tone.quiet,
                   ),
                 },
@@ -414,7 +424,7 @@ class _PaymentsViewState extends State<PaymentsView> {
               : MovesCard(list, withStatus: true),
           if (list.isNotEmpty)
             KText(
-              'Each completed payment has a PDF receipt, also sent to your email.',
+              'Receipts are also sent to your email.',
               r(14),
               color: context.k.muted,
             ),
@@ -439,7 +449,6 @@ void showMove(BuildContext context, MoneyMove m) => showSheet(context, null, (
     kind: BtnKind.light,
   );
   return VStack(18, [
-    if (m.kind == MoveKind.payment) const Center(child: Wordmark(height: 26)),
     Row(
       children: [
         Expanded(
@@ -451,6 +460,10 @@ void showMove(BuildContext context, MoneyMove m) => showSheet(context, null, (
         switch ((m.kind, m.status)) {
           (MoveKind.received, _) => const StatusBadge('In balance', Tone.good),
           (_, MoveStatus.pending) => const StatusBadge('Pending', Tone.wait),
+          (MoveKind.payment, MoveStatus.rejected) => const StatusBadge(
+            'Failed',
+            Tone.quiet,
+          ),
           (_, MoveStatus.rejected) => const StatusBadge('Rejected', Tone.quiet),
           _ => const StatusBadge('Paid', Tone.good),
         },
@@ -701,7 +714,7 @@ class _WithdrawForm extends StatelessWidget {
             KText(
               isSample(context)
                   ? 'Confirm with your passkey (demo). No money will move.'
-                  : 'Our team approves it and sends the money to this account.',
+                  : 'We approve it, then send the money.',
               r(15),
               color: sheet.k.muted,
             ),
@@ -973,8 +986,8 @@ Future<void> startWithdraw(BuildContext context) async {
       ),
       KText(
         waiting
-            ? 'Your ${tsh(w.available)} is safe in your balance. We tell you when you can withdraw.'
-            : 'Your ${tsh(w.available)} is safe in your balance. It takes your NIDA number and one photo.',
+            ? 'Your ${tsh(w.available)} is safe in your balance.'
+            : 'You need your NIDA number and one photo.',
         r(15),
         color: sheet.k.muted,
         align: TextAlign.center,

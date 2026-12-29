@@ -4,6 +4,7 @@ import '../../domain/models/models.dart';
 import '../../domain/repositories/brand_repository.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
+import '../../domain/use_cases/your_creators.dart';
 import '../services/sample_brand.dart';
 import '../services/sample_data.dart';
 import 'sample_store.dart';
@@ -86,7 +87,13 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
   @override
   Future<BrandHomeData> brandHome() => after(
     () => BrandHomeData(
-      creators: SampleBrand.home.creators,
+      creators: yourCreators(
+        hired: [
+          for (final p in _proposals)
+            if (p.hired) p.creator,
+        ],
+        all: SampleBrand.home.creators,
+      ),
       next: [
         for (final d in _deliveries)
           if (d.status == JobStatus.review)
@@ -98,7 +105,10 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
               icon: NextIcon.eye,
             ),
         for (final p in _proposals)
-          if (p.stage == ProposalStage.accepted)
+          if (p.stage == ProposalStage.accepted &&
+              _campaigns.any(
+                (c) => c.id == p.campaignId && c.stage != CampaignStage.closed,
+              ))
             NextStep(
               'Fund ${p.creator.name}',
               '${tsh(FundingTotal(p.price).total)} to start',
@@ -397,7 +407,15 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
   Future<List<Hired>> hired() => after(() => _hired);
 
   @override
-  Future<List<Person>> creators() => after(() => SampleBrand.creators);
+  Future<List<Person>> creators() => after(
+    () => trustedFirst(
+      SampleBrand.creators,
+      hired: {
+        for (final p in _proposals)
+          if (p.hired) p.creator.id,
+      },
+    ),
+  );
 
   @override
   Future<BrandWallet> brandWallet() => after(() => _brandWallet);

@@ -221,7 +221,8 @@ void figmaFlows() {
       previews: FixturePreviews(shows: false),
     );
     await r.tap('caption.pdf');
-    r.sees('File saved on this device.');
+    expect(find.byType(FileStandIn), findsWidgets);
+    await r.tap('Close');
     await r.close();
   });
 

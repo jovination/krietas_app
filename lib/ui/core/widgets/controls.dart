@@ -341,9 +341,16 @@ class GlassBadge extends StatelessWidget {
 }
 
 class ChipBtn extends StatelessWidget {
-  const ChipBtn(this.label, {super.key, required this.on, this.onTap});
+  const ChipBtn(
+    this.label, {
+    super.key,
+    required this.on,
+    this.onTap,
+    this.icon,
+  });
 
   final String label;
+  final KIcons? icon;
   final bool on;
   final VoidCallback? onTap;
 
@@ -370,9 +377,17 @@ class ChipBtn extends StatelessWidget {
           child: ExcludeSemantics(
             child: Opacity(
               opacity: sk ? 0 : 1,
-              child: Text(
-                label,
-                style: m(15).copyWith(color: on ? k.onInk : k.ink),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  if (icon != null)
+                    KIcon(icon!, size: 18, color: on ? k.onInk : k.ink),
+                  Text(
+                    label,
+                    style: m(15).copyWith(color: on ? k.onInk : k.ink),
+                  ),
+                ],
               ),
             ),
           ),
@@ -390,12 +405,14 @@ class ChipRow<T> extends StatelessWidget {
     required this.value,
     required this.label,
     required this.onChanged,
+    this.icon,
     this.bleed = 20,
   });
 
   final List<T> items;
   final T value;
   final String Function(T) label;
+  final KIcons? Function(T)? icon;
   final ValueChanged<T> onChanged;
   final double bleed;
 
@@ -409,6 +426,7 @@ class ChipRow<T> extends StatelessWidget {
       separatorBuilder: (_, _) => const Gap(8),
       itemBuilder: (_, i) => ChipBtn(
         label(items[i]),
+        icon: icon?.call(items[i]),
         on: items[i] == value,
         onTap: () => onChanged(items[i]),
       ),

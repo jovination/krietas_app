@@ -65,13 +65,38 @@ class _BrandDeliverablesViewState extends State<BrandDeliverablesView> {
               ]),
             MoreList([
               for (final d in list)
-                StatusCard(
+                SideCard(
                   photo: d.photo,
-                  title: d.campaign.title,
-                  sub: '${d.creator.name} · ${d.when}',
-                  status: _badge(d.status).$1,
-                  tone: _badge(d.status).$2,
-                  hot: d.status == JobStatus.review,
+                  badge: d.status == JobStatus.approved
+                      ? null
+                      : StatusBadge(_badge(d.status).$1, _badge(d.status).$2),
+                  mark: d.status == JobStatus.approved
+                      ? DoneMark(_badge(d.status).$1)
+                      : null,
+                  top: [
+                    KText(d.campaign.title, b(16), max: 1),
+                    KText(
+                      d.creator.name,
+                      r(14),
+                      color: context.k.muted,
+                      max: 1,
+                    ),
+                  ],
+                  bottom: [
+                    StepBars(switch (d.status) {
+                      JobStatus.approved => 4,
+                      JobStatus.revision => 2,
+                      _ => 3,
+                    }, waiting: d.status == JobStatus.revision),
+                    const Gap(6),
+                    if (d.when.isNotEmpty)
+                      KText(
+                        d.when[0].toUpperCase() + d.when.substring(1),
+                        r(13),
+                        color: context.k.muted,
+                        max: 1,
+                      ),
+                  ],
                   onTap: () => context.push(
                     d.status == JobStatus.approved && !d.rated
                         ? '/b/deliverables/${d.id}/rate'
@@ -226,7 +251,8 @@ class ReviewWorkView extends StatelessWidget {
                 d.link,
                 sub: 'Content link',
                 icon: KIcons.link,
-                onTap: () => openPublicWebsite(context, d.link),
+                onTap: () =>
+                    openPost(context, d.link, photo: d.cover ?? d.photo),
               ),
           ]),
         KCard([
@@ -265,7 +291,7 @@ class ReviewWorkView extends StatelessWidget {
               photo == null
                   ? 'Add a photo or file'
                   : isLocalAttachment(photo!)
-                  ? attachmentName(photo!)
+                  ? shortFile(photo!)
                   : 'Photo added',
               sub: 'Show the creator what you mean',
               icon: photo == null ? KIcons.imagePlus : null,

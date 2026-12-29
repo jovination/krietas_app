@@ -40,7 +40,7 @@ Future<bool> readyToPost(BuildContext context) async {
       ),
       KText('Verify once to post', h(24), align: TextAlign.center),
       KText(
-        'It takes your TIN and NIDA numbers, with a photo of each document. We check it, then you can post.',
+        'You need your TIN, NIDA and a photo of each.',
         r(15),
         color: sheet.k.muted,
         align: TextAlign.center,
@@ -423,15 +423,42 @@ class _PostStepsState extends State<_PostSteps> {
   );
 }
 
-/// Cover photo with a glass "Change cover" button.
+/// Room for a cover. With one there is a glass "Change cover" button on it.
 class CoverPicker extends StatelessWidget {
   const CoverPicker(this.photo, this.onChanged, {super.key});
 
   final String photo;
   final ValueChanged<String> onChanged;
 
+  Future<void> _choose(BuildContext context) async {
+    final p = await choosePhoto(context, title: 'Choose a cover');
+    if (context.mounted && p != null) onChanged(p);
+  }
+
   @override
-  Widget build(BuildContext context) => Photo(
+  Widget build(BuildContext context) => photo.isEmpty
+      ? Tap(
+          label: 'Add a cover',
+          onTap: () => _choose(context),
+          child: Container(
+            height: 260,
+            decoration: BoxDecoration(
+              color: context.k.card,
+              borderRadius: BorderRadius.circular(32),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 12,
+              children: [
+                IconDot(KIcons.imagePlus, size: 64, bg: context.k.page),
+                KText('Add a cover', b(15)),
+              ],
+            ),
+          ),
+        )
+      : _cover(context);
+
+  Widget _cover(BuildContext context) => Photo(
     photo,
     height: 260,
     radius: 32,
@@ -440,10 +467,7 @@ class CoverPicker extends StatelessWidget {
       alignment: Alignment.bottomRight,
       child: Tap(
         label: 'Change cover',
-        onTap: () async {
-          final p = await choosePhoto(context, title: 'Choose a cover');
-          if (context.mounted && p != null) onChanged(p);
-        },
+        onTap: () => _choose(context),
         child: Glass.photo(
           lens: true,
           radius: 22,
@@ -513,7 +537,7 @@ class PostSentView extends StatelessWidget {
     chipTitle: title,
     chipSub: 'Sent for review',
     title: 'In review',
-    sub: 'We check every campaign before creators see it. You’ll hear from us when it is live.',
+    sub: 'We’ll tell you when it is live.',
     action: 'See my campaigns',
     onAction: () => context.go('/b/campaigns'),
     second: 'Go to home',

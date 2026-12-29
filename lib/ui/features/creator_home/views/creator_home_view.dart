@@ -94,24 +94,6 @@ class CreatorHomeView extends StatelessWidget {
           if (home.data.next.isNotEmpty) NextForYou(home.data.next),
           for (final item in home.data.feed.where(_filled(home)))
             switch (item) {
-              PostItem() => PostCard(
-                item,
-                onTap: () => context.push(
-                  '/c/work-full',
-                  extra: WorkSelection(
-                    Work(
-                      item.photo,
-                      item.likes,
-                      title: item.caption,
-                      comments: item.comments,
-                    ),
-                    author: item.author,
-                    platform: item.platform,
-                  ),
-                ),
-                onAuthor: () => context.push('/people/${item.author.id}'),
-                onMore: () => postOptions(context, item.author),
-              ),
               CampaignItem(:final campaign) => CampaignCard(
                 campaign,
                 onTap: () => context.push('/c/campaigns/${campaign.id}'),
@@ -123,17 +105,6 @@ class CreatorHomeView extends StatelessWidget {
                 HomeSection.newBrands => NewBrandsCard(home.data.newBrands),
                 HomeSection.share => ShareEarnCard(home.invites!),
               },
-              PhotoSetItem() => PhotoSetCard(
-                item,
-                onAuthor: () => context.push('/people/${item.author.id}'),
-                onPhoto: (photo) => context.push(
-                  '/c/work-full',
-                  extra: WorkSelection(
-                    Work(photo, '', title: item.caption),
-                    author: item.author,
-                  ),
-                ),
-              ),
             },
         ],
       ),

@@ -1,13 +1,13 @@
 import 'package:krietas/app/public_website.dart';
 import 'package:krietas/data/exports/export_service.dart';
 import 'package:krietas/data/previews/file_preview_service.dart';
-import 'package:krietas/data/uploads/upload.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krietas/app/app.dart';
 import 'package:krietas/data/repositories/sample_repositories.dart';
 import 'package:krietas/domain/models/models.dart';
 import 'package:krietas/domain/repositories/repositories.dart';
+import 'package:krietas/ui/core/kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 class MemorySettings implements SettingsRepository {
@@ -138,6 +138,13 @@ class Robot {
     find.textContaining(text),
     findsWidgets,
     reason: 'expected "$text"',
+  );
+
+  /// The file itself is on the page. Its name isn't written on it.
+  void seesFile(String name) => expect(
+    find.byWidgetPredicate((w) => w is FilePreview && w.ref.endsWith(name)),
+    findsWidgets,
+    reason: 'expected the file "$name"',
   );
 
   void misses(String text) => expect(find.text(text), findsNothing);

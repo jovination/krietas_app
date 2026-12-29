@@ -184,7 +184,17 @@ abstract class ApiStore implements DataChanges {
     about: b.str('industry', b.str('tagline')),
     bio: b.str('description', b.str('tagline')),
     website: b.text('website'),
-    stats: [if (campaigns != null) ('$campaigns', 'Campaigns')],
+    // Only a brand's own page brings these figures, not lists of brands.
+    stats: [
+      if (b['total_spent'] != null)
+        ('TSH ${short(b.count('total_spent'))}', 'Budget spent'),
+      if (b['campaigns_count'] != null)
+        ('${b.count('campaigns_count')}', 'Campaigns')
+      else if (campaigns != null)
+        ('$campaigns', 'Campaigns'),
+      if (b['hired_creators'] != null)
+        ('${b.count('hired_creators')}', 'Hired creators'),
+    ],
   );
 
   // Campaigns -----------------------------------------------------------------

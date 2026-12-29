@@ -162,7 +162,7 @@ void uploadChecks() {
       s.commit!.complete();
       await r.settle();
       r.sees('Upload complete');
-      r.sees('Your file is ready on this device.');
+      r.sees('Your file is ready.');
       expect(find.text('breakfast-final.mp4').hitTestable(), findsOneWidget);
       expect(find.text('100% · 48 of 48 MB').hitTestable(), findsOneWidget);
       final tick = find.descendant(of: slot, matching: find.byType(CheckDot));
@@ -177,7 +177,7 @@ void uploadChecks() {
       await r.tap('Done');
       expect(s.attempts, 2);
       expect(s.releases, 1);
-      r.sees('breakfast-final.mp4');
+      r.seesFile('breakfast-final.mp4');
       r.sees('Case Bar');
       await r.close();
     },
@@ -255,7 +255,7 @@ void uploadChecks() {
         );
         await r.tap('Add to message');
         await r.tap('File');
-        await r.tap('Done');
+        await r.tap('Send');
         expect(uploads.requests, [FileUse.any]);
         expect(
           data.chat(role, original.id)!.messages.last.file,
@@ -294,7 +294,7 @@ void uploadDetailChecks() {
         await r.tap('Add to message');
         await r.tap('File');
         void details(String counts) {
-          expect(find.text(name).hitTestable(), findsOneWidget);
+          expect(find.text(shortFile(name)).hitTestable(), findsOneWidget);
           expect(find.text(counts).hitTestable(), findsOneWidget);
         }
 
@@ -311,7 +311,7 @@ void uploadDetailChecks() {
         await r.settle();
         r.sees('Upload complete');
         details('100% · 48 of 48 MB');
-        await r.tap('Done');
+        await r.tap('Send');
         expect(
           attachmentName(data.chat(role, thread.id)!.messages.last.file!),
           name,
@@ -329,7 +329,7 @@ void uploadDetailChecks() {
       await r.open(Role.creator, '/c/work/lime-case/submit', uploads: upload);
       await r.tap('Add a file');
       void unknown(String copied) {
-        expect(find.text(name).hitTestable(), findsOneWidget);
+        expect(find.text(shortFile(name)).hitTestable(), findsOneWidget);
         expect(find.text(copied).hitTestable(), findsOneWidget);
         expect(find.textContaining('%'), findsNothing);
         expect(

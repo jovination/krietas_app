@@ -26,6 +26,7 @@ abstract final class SampleAdmin {
       followers: 34200,
       er: 6.8,
       bio: 'I film food, street style and everyday Dar',
+      topics: ['Food'],
       socials: _both,
     ),
     AdminUser(
@@ -35,6 +36,7 @@ abstract final class SampleAdmin {
       brand: true,
       badge: true,
       earned: 'TSH 4.8M',
+      spent: 4800000,
       balance: 'TSH 450,000',
       count: '12',
       rate: '96%',
@@ -52,6 +54,7 @@ abstract final class SampleAdmin {
       followers: 8100,
       er: 6.2,
       bio: 'Street food at sunrise',
+      topics: ['Food'],
       socials: _both,
     ),
     AdminUser(
@@ -67,6 +70,7 @@ abstract final class SampleAdmin {
       followers: 12800,
       er: 5.1,
       bio: 'Fashion and tech in Arusha',
+      topics: ['Tech'],
       socials: _both,
     ),
     AdminUser(
@@ -83,6 +87,7 @@ abstract final class SampleAdmin {
       followers: 56000,
       er: 7.4,
       bio: 'Beauty and travel',
+      topics: ['Beauty', 'Travel'],
       socials: _both,
     ),
     AdminUser(
@@ -93,6 +98,7 @@ abstract final class SampleAdmin {
       suspended: true,
       kyc: Kyc.declined,
       earned: 'TSH 1.1M',
+      spent: 1100000,
       balance: 'TSH 285,000',
       count: '3',
       rate: '60%',
@@ -105,6 +111,7 @@ abstract final class SampleAdmin {
       city: 'Zanzibar',
       kyc: Kyc.review,
       earned: 'TSH 900K',
+      spent: 900000,
       balance: 'TSH 0',
       count: '2',
       rate: '100%',
@@ -116,6 +123,7 @@ abstract final class SampleAdmin {
       brand: true,
       kyc: Kyc.review,
       earned: 'TSH 1.4M',
+      spent: 1400000,
       balance: 'TSH 520,000',
       count: '4',
       rate: '92%',

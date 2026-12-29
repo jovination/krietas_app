@@ -4,7 +4,6 @@ import '../../../../domain/models/brand.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
 import '../../../../domain/use_cases/format.dart';
-import '../../../core/theme/photos.dart';
 
 /// A campaign while the brand writes it.
 class PostViewModel extends ChangeNotifier {
@@ -51,7 +50,7 @@ class PostViewModel extends ChangeNotifier {
   /// Posting an old campaign once more makes a new one.
   final bool again;
 
-  String title = '', photo = Photos.redPhone, category = 'Food', brief = '';
+  String title = '', photo = '', category = 'Food', brief = '';
   int min = 200000, max = 600000, places = 3, followers = 2;
   DateTime day = DateTime.now().add(const Duration(days: 16));
   Set<Platform> platforms = {Platform.instagram, Platform.tiktok};

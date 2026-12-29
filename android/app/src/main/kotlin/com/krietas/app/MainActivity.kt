@@ -25,6 +25,8 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         files = AttachmentPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        flutterEngine.platformViewsController.registry
+            .registerViewFactory("krietas/player", WebPlayerFactory(flutterEngine.dartExecutor.binaryMessenger))
         Secrets(this).register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "krietas/browser")
             .setMethodCallHandler { call, result ->

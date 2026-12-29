@@ -41,7 +41,7 @@ abstract final class EarnAverage {
   static const reacted = 6.1, shares = 80, watched = 31;
 }
 
-/// Plays a video. Real ones open where they were posted.
+/// Plays a video. Real ones play in their platform's own player.
 Future<void> playEarn(
   BuildContext context,
   String photo, {
@@ -49,7 +49,7 @@ Future<void> playEarn(
   required String link,
 }) => isSample(context) || link.isEmpty
     ? VideoPreview.open(context, photo, title: title)
-    : openPublicWebsite(context, link);
+    : openPost(context, link, photo: photo, title: title);
 
 typedef EarnDays = List<(DateTime, int)>;
 
@@ -135,6 +135,7 @@ class EarnCover extends StatelessWidget implements KeepsStill {
   @override
   Widget build(BuildContext context) => Photo(
     photo,
+    blank: KIcons.briefcase,
     height: 330,
     radius: 40,
     shade: Shades.cover,
@@ -173,7 +174,7 @@ class EarnCover extends StatelessWidget implements KeepsStill {
               ],
             ),
             const Spacer(),
-            KText(title, h(32), color: Colors.white),
+            KText(title, h(28), color: Colors.white, max: 2),
           ],
         ),
         if (playTitle != null)

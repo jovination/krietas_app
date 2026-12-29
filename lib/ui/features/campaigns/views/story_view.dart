@@ -82,8 +82,7 @@ class _CampaignStoryViewState extends State<CampaignStoryView> {
           chipTitle: tsh(_sent!),
           chipSub: c.title,
           title: 'Proposal sent',
-          sub:
-              '${c.brand.name} will review it. You’ll get a notification when they reply.',
+          sub: 'We’ll tell you when they reply.',
           action: at + 1 < list.length || reel.next != null
               ? 'Next campaign'
               : 'Browse more campaigns',
@@ -210,7 +209,7 @@ class _CampaignStoryViewState extends State<CampaignStoryView> {
             ),
         ],
       ),
-      KText(c.brief, r(15)),
+      LongText(c.brief, r(15)),
       KCard([for (final n in c.needs) TickLine(n)]),
       Btn(
         switch (applied) {
@@ -320,7 +319,7 @@ class _Slide extends StatelessWidget {
         const Spacer(),
         IgnorePointer(
           child: VStack(14, align: CrossAxisAlignment.start, [
-            KText(c.title, h(40), color: Colors.white, max: 3),
+            KText(c.title, h(32), color: Colors.white, max: 2),
             Wrap(
               spacing: 8,
               runSpacing: 8,

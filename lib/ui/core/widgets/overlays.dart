@@ -259,7 +259,7 @@ Future<void> showActions(
   List<(KIcons, String, String?, VoidCallback)> actions,
 ) => showSheet(
   context,
-  title,
+  title.isEmpty ? null : title,
   (context) => RowsCard(gap: 14, [
     for (final (icon, name, sub, run) in actions)
       LinkRow(

@@ -483,7 +483,7 @@ class _AuthenticatorViewState extends State<AuthenticatorView> {
   @override
   Widget build(BuildContext context) => AuthPage(
     title: 'One more step',
-    sub: 'Enter the code from your authenticator app, or a backup code.',
+    sub: 'From your authenticator app, or a backup code.',
     children: [
       CodeBoxes(6, _code, wrong: _wrong, (v) {
         setState(() {
@@ -510,7 +510,7 @@ class _AuthenticatorViewState extends State<AuthenticatorView> {
     return StatefulBuilder(
       builder: (sheet, set) => VStack(18, [
         KText(
-          'Lost your phone? Enter one of the codes you saved. Each works once.',
+          'Enter a code you saved. Each works once.',
           r(14),
           color: sheet.k.muted,
         ),

@@ -19,152 +19,6 @@ extension PlatformIcon on Platform {
 /// "TSH 150K – TSH 400K"
 String budget(Campaign c) => 'TSH ${short(c.min)} – TSH ${short(c.max)}';
 
-String short(int v) => v >= 1000000
-    ? '${((v / 10000).round() / 100).toString().replaceFirst(RegExp(r'\.0$'), '')}M'
-    : v >= 1000
-    ? '${v ~/ 1000}K'
-    : '$v';
-
-class PostCard extends StatelessWidget {
-  const PostCard(
-    this.post, {
-    super.key,
-    this.onTap,
-    this.onMore,
-    this.onAuthor,
-  });
-
-  final PostItem post;
-  final VoidCallback? onTap, onMore, onAuthor;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(6),
-    decoration: BoxDecoration(
-      color: Skeleton.of(context) ? null : context.k.card,
-      borderRadius: BorderRadius.circular(42),
-    ),
-    child: Tap(
-      onTap: onTap,
-      label: post.caption,
-      child: Photo(
-        post.photo,
-        height: 430,
-        radius: 36,
-        shade: Shades.post,
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Tap(
-                    onTap: onAuthor,
-                    label: post.author.name,
-                    child: Glass.photo(
-                      lens: true,
-                      line: Colors.transparent,
-                      radius: 50,
-                      padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 8,
-                        children: [
-                          Photo.round(post.author.photo, 35),
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  spacing: 4,
-                                  children: [
-                                    Flexible(
-                                      child: KText(
-                                        post.author.name,
-                                        b(14),
-                                        color: Colors.white,
-                                        max: 1,
-                                      ),
-                                    ),
-                                    if (post.author.verified)
-                                      const KIcon(
-                                        KIcons.verifiedFill,
-                                        size: 14,
-                                        color: Brand.green,
-                                      ),
-                                  ],
-                                ),
-                                KText(
-                                  'for ${post.forBrand}',
-                                  r(12),
-                                  color: Colors.white,
-                                  max: 1,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                RoundBtn(KIcons.moreH, onMore, label: 'More', onPhoto: true),
-              ],
-            ),
-            const Spacer(),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: KText(post.caption, m(16), color: Colors.white),
-            ),
-            const Gap(12),
-            Glass.photo(
-              radius: 52,
-              height: 52,
-              padding: EdgeInsets.symmetric(
-                horizontal: MediaQuery.sizeOf(context).width < 360 ? 8 : 18,
-              ),
-              child: Row(
-                spacing: 6,
-                children: [
-                  const KIcon(KIcons.heartFill, color: Brand.green),
-                  KText(post.likes, b(14), color: Colors.white),
-                  const Gap(6),
-                  const KIcon(KIcons.chatRoundDots, color: Colors.white),
-                  KText(post.comments, b(14), color: Colors.white),
-                  Expanded(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      spacing: 6,
-                      children: [
-                        KIcon(
-                          post.platform.icon,
-                          size: 18,
-                          color: Colors.white,
-                        ),
-                        Flexible(
-                          child: KText(
-                            post.platform.label,
-                            b(12),
-                            color: Colors.white,
-                            max: 1,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 class CampaignCard extends StatelessWidget {
   const CampaignCard(
     this.campaign, {
@@ -197,6 +51,7 @@ class CampaignCard extends StatelessWidget {
             ZoomPhoto(
               child: Photo(
                 c.photo,
+                blank: KIcons.briefcase,
                 drift: true,
                 height: 240,
                 radius: 36,
@@ -243,7 +98,12 @@ class CampaignCard extends StatelessWidget {
                       spacing: 8,
                       children: [
                         Expanded(
-                          child: KText(c.title, b(18), color: Colors.white),
+                          child: KText(
+                            c.title,
+                            b(18),
+                            color: Colors.white,
+                            max: 1,
+                          ),
                         ),
                         for (final p in c.platforms)
                           KIcon(p.icon, size: 18, color: Colors.white),
@@ -288,54 +148,6 @@ class CampaignCard extends StatelessWidget {
       KText(v, b(12)),
     ],
   );
-}
-
-class PhotoSetCard extends StatelessWidget {
-  const PhotoSetCard(this.set, {super.key, this.onAuthor, this.onPhoto});
-
-  final PhotoSetItem set;
-  final VoidCallback? onAuthor;
-  final ValueChanged<String>? onPhoto;
-
-  @override
-  Widget build(BuildContext context) =>
-      KCard(gap: 12, padding: const EdgeInsets.all(12), [
-        Tap(
-          onTap: onAuthor,
-          label: set.author.name,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Row(
-              spacing: 10,
-              children: [
-                Photo.round(set.author.photo, 40),
-                Expanded(
-                  child: TitleSub(
-                    set.author.name,
-                    '${set.photos.length} photos · for ${set.forBrand}',
-                    size: 14,
-                    subSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 310,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: set.photos.length,
-            separatorBuilder: (_, _) => const Gap(8),
-            itemBuilder: (_, i) => Tap(
-              onTap: onPhoto == null ? null : () => onPhoto!(set.photos[i]),
-              label: 'Photo ${i + 1}',
-              child: Photo(set.photos[i], width: 256, height: 310, radius: 26),
-            ),
-          ),
-        ),
-        KText(set.caption, m(14)),
-      ]);
 }
 
 /// "Post options" and "Campaign options".
@@ -545,3 +357,116 @@ void reportSheet(BuildContext context, String id, {bool campaign = false}) =>
         ]),
       );
     });
+
+/// Photo tiles of different heights in two columns, as on every Discover
+/// page. More come when they are asked for.
+class CoverGrid extends StatefulWidget {
+  const CoverGrid(this.count, this.tile, {super.key});
+
+  static const step = 20;
+
+  final int count;
+
+  /// Builds one tile for its place and height.
+  final Widget Function(int, double) tile;
+
+  @override
+  State<CoverGrid> createState() => _CoverGridState();
+}
+
+class _CoverGridState extends State<CoverGrid> {
+  static const _heights = [240.0, 180.0, 200.0, 260.0, 220.0, 180.0];
+  int _shown = CoverGrid.step;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.count < _shown ? widget.count : _shown;
+    Widget column(int from) => VStack(8, [
+      for (var i = from; i < n; i += 2)
+        widget.tile(i, _heights[i % _heights.length]),
+    ]);
+    return VStack(16, [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Expanded(child: column(0)),
+          Expanded(child: column(1)),
+        ],
+      ),
+      if (widget.count > n)
+        Center(
+          child: SmallBtn(
+            'Show more',
+            () => setState(() => _shown += CoverGrid.step),
+            kind: BtnKind.light,
+          ),
+        ),
+    ]);
+  }
+}
+
+/// A creator on a Discover page: engagement and one button above, name,
+/// followers and town below.
+class CreatorTile extends StatelessWidget {
+  const CreatorTile({
+    super.key,
+    required this.photo,
+    required this.name,
+    required this.sub,
+    required this.height,
+    required this.button,
+    required this.onTap,
+    this.er,
+    this.verified = false,
+  });
+
+  final String photo, name, sub;
+  final String? er;
+  final double height;
+  final bool verified;
+  final Widget button;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tap(
+    label: 'Open $name',
+    onTap: onTap,
+    child: Photo(
+      photo,
+      height: height,
+      radius: 30,
+      shade: Shades.tile,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: er == null
+                      ? const SizedBox.shrink()
+                      : GlassBadge('$er ER', dot: false),
+                ),
+              ),
+              button,
+            ],
+          ),
+          const Spacer(),
+          Row(
+            spacing: 4,
+            children: [
+              Flexible(child: KText(name, b(16), color: Colors.white, max: 1)),
+              if (verified)
+                const KIcon(KIcons.verifiedFill, size: 18, color: Brand.green),
+            ],
+          ),
+          KText(sub, r(12), color: Colors.white, max: 1),
+        ],
+      ),
+    ),
+  );
+}

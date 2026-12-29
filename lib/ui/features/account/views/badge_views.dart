@@ -11,6 +11,7 @@ import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../money/views/money_views.dart';
 import '../../money/views/payment_wait_view.dart';
+import 'own_picture.dart';
 
 /// The verified badge as it is offered to creators and to brands.
 class BadgeOffer {
@@ -35,7 +36,7 @@ class BadgeOffer {
     fee: BadgePrice.checkoutFee,
     photo: Photos.alice,
     title: 'Be seen first',
-    sub: 'One payment, made once. Your proposals move to the top of a brand’s list.',
+    sub: 'Pay once. Your proposals come first.',
     activeSub: 'Your next proposal goes to the top of the brand’s list.',
     next: 'Browse campaigns',
     nextRoute: '/c/campaigns',
@@ -48,8 +49,8 @@ class BadgeOffer {
     fee: BrandBadgePrice.checkoutFee,
     photo: Photos.funkyPhone,
     title: 'Get better applicants',
-    sub: 'Creators look for this badge before they apply. One payment, made once.',
-    activeSub: 'Creators now see the badge on your profile and campaigns.',
+    sub: 'Pay once. Creators look for this badge.',
+    activeSub: 'Creators now see your badge.',
     next: 'Find creators',
     nextRoute: '/b/discover',
     role: Role.brand,
@@ -67,12 +68,16 @@ class BadgeView extends StatelessWidget {
   final BadgeOffer offer;
 
   @override
-  Widget build(BuildContext context) => MomentPage(
+  Widget build(BuildContext context) =>
+      OwnPicture(offer.role, (own) => _page(context, own));
+
+  Widget _page(BuildContext context, String? own) => MomentPage(
     back: true,
     photo: offer.photo,
+    portrait: own,
     chipIcon: KIcons.verified,
     chipTitle: 'Krietas verified',
-    chipSub: '${tsh(offer.price)}, one time',
+    chipSub: '${tsh(offer.total)} with checkout fee',
     title: offer.title,
     sub: offer.sub,
     action: 'Pay with mobile money',
@@ -225,8 +230,12 @@ class _ActiveBadge extends StatelessWidget {
   final bool celebrate;
 
   @override
-  Widget build(BuildContext context) => MomentPage(
+  Widget build(BuildContext context) =>
+      OwnPicture(offer.role, (own) => _page(context, own));
+
+  Widget _page(BuildContext context, String? own) => MomentPage(
     photo: Photos.goldenHour,
+    portrait: own,
     chipIcon: KIcons.verified,
     chipMark: celebrate
         ? const Burst(

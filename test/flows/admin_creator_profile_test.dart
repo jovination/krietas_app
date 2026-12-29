@@ -80,7 +80,7 @@ void main() {
     expect(find.byType(WorkGrid), findsOneWidget);
     await r.tap('Stats');
     r.sees('Audience');
-    r.sees('Engagement rate');
+    expect(find.byType(FollowersCard), findsOneWidget);
     expect(find.byType(WorkGrid), findsNothing);
     await r.tap('Reviews');
     r.sees('No public reviews available');
@@ -194,7 +194,9 @@ void main() {
     await r.open(Role.creator, '/people/ben');
     r.misses(_heading);
     r.misses('Message');
-    expect(find.widgetWithText(Btn, 'Share'), findsOneWidget);
+    // Creators don't see each other until collabs.
+    r.misses('Ben');
+    r.sees('Only brands can open this');
     await r.close();
   });
 }

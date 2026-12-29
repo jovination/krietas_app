@@ -38,6 +38,12 @@ class Person {
   final String? cover, website;
   final bool verified, isBrand;
   final List<(String value, String label)> stats;
+
+  /// What a brand has done so far, as everyone sees it.
+  List<(String, String)> get record => [
+    for (final s in stats)
+      if (s.$2 != 'Rating') s,
+  ];
   final List<Work> portfolio;
   final (int, int)? priceRange;
 
@@ -90,7 +96,25 @@ class PublicProfile {
     this.completedGigs,
     this.reviews = const [],
     this.openCampaigns = const [],
+    this.accounts = const [],
+    this.posts = const [],
+    this.top = const [],
+    this.averageViews,
+    this.history = const [],
   });
+
+  /// Connected accounts of a creator, and the best posts on each.
+  final List<SocialAccount> accounts;
+  final List<AccountPosts> posts;
+
+  /// The most liked posts of all accounts.
+  final List<Work> top;
+
+  /// Views a post gets on average.
+  final String? averageViews;
+
+  /// All followers together on the days they were counted, oldest first.
+  final List<(DateTime, int)> history;
 
   final Person person;
   final double? rating;
@@ -102,7 +126,7 @@ class PublicProfile {
       person.stats.where((s) => s.$2 == label).firstOrNull?.$1;
 
   List<(String, String)> get metrics => person.isBrand
-      ? person.stats
+      ? person.record
       : [
           (metric('Followers') ?? '—', 'Followers'),
           (metric('ER') ?? '—', 'ER'),
@@ -214,39 +238,15 @@ sealed class FeedItem {
   const FeedItem();
 }
 
-class PostItem extends FeedItem {
-  const PostItem({
-    required this.author,
-    required this.forBrand,
-    required this.photo,
-    required this.caption,
-    required this.likes,
-    required this.comments,
-    this.platform = Platform.instagram,
-  });
-
-  final Person author;
-  final String forBrand, photo, caption, likes, comments;
-  final Platform platform;
-}
-
 class CampaignItem extends FeedItem {
   const CampaignItem(this.campaign);
 
   final Campaign campaign;
 }
 
-class PhotoSetItem extends FeedItem {
-  const PhotoSetItem(this.author, this.forBrand, this.photos, this.caption);
-
-  final Person author;
-  final String forBrand, caption;
-  final List<String> photos;
-}
-
 enum HomeSection { earn, tips, newBrands, share }
 
-/// A part of creator home that is not one post or campaign.
+/// A part of creator home that is not a campaign.
 class SectionItem extends FeedItem {
   const SectionItem(this.section);
 
@@ -298,7 +298,16 @@ class CreatorHomeData {
 }
 
 class SocialAccount {
-  const SocialAccount(this.platform, {this.handle, this.followers, this.er});
+  const SocialAccount(
+    this.platform, {
+    this.handle,
+    this.followers,
+    this.er,
+    this.link,
+  });
+
+  /// Where the account can be seen.
+  final String? link;
 
   final Platform platform;
   final String? handle, followers, er;
@@ -325,6 +334,9 @@ class CreatorInsights {
   /// Posts with the most views, linked to where they are.
   final List<Work> top;
 }
+
+/// The best posts of one connected account.
+typedef AccountPosts = ({Platform platform, List<Work> posts});
 
 /// Numbers shown on menus and the tab bar.
 class Counts {
@@ -531,19 +543,44 @@ class Chat {
     this.unread = 0,
     this.online = false,
     this.about = '',
+    this.campaign,
+    this.campaignTitle = '',
   });
 
-  Chat seen() => Chat(
+  Chat seen() => copyWith(unread: 0);
+
+  Chat copyWith({
+    String? last,
+    String? when,
+    int? unread,
+    List<ChatMessage>? messages,
+    Campaign? campaign,
+  }) => Chat(
     id: id,
     person: person,
-    last: last,
-    when: when,
-    messages: messages,
+    last: last ?? this.last,
+    when: when ?? this.when,
+    messages: messages ?? this.messages,
+    unread: unread ?? this.unread,
     online: online,
     about: about,
+    campaign: campaign ?? this.campaign,
+    campaignTitle: campaignTitle,
   );
 
-  final String id, last, when, about;
+  final String id, last, when, about, campaignTitle;
+
+  /// The campaign this conversation belongs to.
+  final Campaign? campaign;
+
+  /// The campaign people talk about: the one of the conversation, or else the
+  /// last one that was shared.
+  Campaign? get topic =>
+      campaign ?? messages.reversed.map((m) => m.campaign).nonNulls.firstOrNull;
+
+  String get topicTitle =>
+      campaignTitle.isEmpty ? topic?.title ?? '' : campaignTitle;
+
   final Person person;
   final int unread;
   final bool online;

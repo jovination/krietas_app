@@ -383,6 +383,7 @@ abstract final class SampleBrand {
       last: 'Thank you for the review.',
       when: 'Yesterday',
       about: 'They applied',
+      campaign: Sample.ramadan,
       messages: [
         ChatMessage('Your last video was lovely.', mine: true),
         ChatMessage('Thank you for the review.'),
@@ -394,6 +395,7 @@ abstract final class SampleBrand {
       last: 'Sent you my price.',
       when: 'Tue',
       about: 'You worked together',
+      campaign: Sample.ramadan,
       messages: [
         ChatMessage('Would you join Snack swap?', mine: true),
         ChatMessage('Sent you my price.'),

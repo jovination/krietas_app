@@ -157,7 +157,7 @@ void fundFlows() {
     r.sees('TSH 285,000');
     r.sees('Needs a decision');
     await r.tap('Release payout', last: true);
-    r.sees('This project is disputed');
+    r.sees('This is disputed');
     await r.tap('Release payout');
     expect((await _fund(d, 'lime-case')).stage, FundStage.disputed);
     await r.tap('Cancel');

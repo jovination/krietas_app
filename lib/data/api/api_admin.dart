@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import '../../domain/use_cases/log_text.dart';
 import '../../domain/models/admin.dart';
 import '../../domain/models/admin_numbers.dart';
 import '../../domain/models/brand.dart';
@@ -91,7 +94,13 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
           ? '–'
           : percent(u.decimal('success_rate') ?? 0),
       followers: u.count('followers'),
-      er: er.isEmpty ? 0 : er.reduce((a, b) => a + b) / er.length,
+      er: er.isEmpty
+          ? u.decimal('engagement_rate') ?? 0
+          : er.reduce((a, b) => a + b) / er.length,
+      trust: u.count('trust_score'),
+      topics: brand ? [?u.text('industry')] : u.strings('categories'),
+      spent: u.count('total_spent'),
+      joined: u.time('created_at'),
       bio: u.str('bio', u.str('description')),
       reports: reports,
       lastLogin: fullTime(u.time('last_login_at')),
@@ -443,6 +452,9 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
               f.count('amount_total') > f.count('creator_payout')
           ? f.count('amount_total') - f.count('creator_payout')
           : null,
+      fundingFee: f.count('brand_service_fee'),
+      checkoutFee: f.count('checkout_fee') + f.count('provider_fee'),
+      paid: f.count('brand_total_payment'),
       stage: switch (status) {
         'released' || 'refunded' => FundStage.released,
         'disputed' => FundStage.disputed,
@@ -1078,6 +1090,17 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
           if (u.text('avatar_url') ?? u.text('logo_url') case final p?)
             api.link(p),
       ].take(2).toList(),
+      joined: _byMonth([
+        for (final u in [...creators, ...brands])
+          if (u.time('created_at') case final at?) (at, 1),
+      ], 6),
+      payments: (
+        done: t.count('payments_completed_count'),
+        pending: t.count('payments_pending_count'),
+        failed: t.count('payments_failed_count'),
+      ),
+      toCheck: t.count('pending_deliverables'),
+      accepted: t.count('application_success_rate'),
       openCampaigns:
           t.count('active_campaigns') +
           earn.where((c) => c.str('stage') == 'open').length,
@@ -1328,7 +1351,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
     };
     final id = a.text('subject_id');
     return LogEntry(
-      a.str('summary', _sentence(a.str('action'))),
+      plainLog(a.str('summary', _sentence(a.str('action')))),
       [
         if (who) a.str('actor_name'),
         chatTime(a.time('created_at')),
@@ -1380,7 +1403,8 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       if (all.child('firecrawl') case final f?)
         ServiceUse(
           'Web research',
-          '${f.count('plan') - f.count('remaining')} of ${f.count('plan')}',
+          // Extra credits can leave more than the plan has.
+          '${max(0, f.count('plan') - f.count('remaining'))} of ${f.count('plan')}',
           'this month',
           part(f.count('plan') - f.count('remaining'), f.count('plan')),
         ),

@@ -57,7 +57,18 @@ class PlatformNumbers {
     this.rejected = 0,
     this.categories = const [],
     this.industries = const [],
+    this.joined = const [],
+    this.payments = (done: 0, pending: 0, failed: 0),
+    this.toCheck = 0,
+    this.accepted = 0,
   });
+
+  /// New people by month, the newest last.
+  final List<Bar> joined;
+  final ({int done, int pending, int failed}) payments;
+
+  /// Work that waits for a brand, and accepted proposals in percent.
+  final int toCheck, accepted;
 
   final int creators, verifiedCreators, brands, payingBrands, openCampaigns;
 

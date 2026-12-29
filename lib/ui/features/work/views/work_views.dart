@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../account/views/own_picture.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
@@ -20,30 +21,59 @@ import '../view_models/submit_view_model.dart';
   JobStatus.notChosen => ('Not chosen', Tone.quiet),
 };
 
-/// Photo, title and status. The first one that needs attention is green.
+/// Where a project of the creator opens.
+String jobRoute(String campaign, JobStatus? status) => switch (status) {
+  null || JobStatus.pending || JobStatus.notChosen => '/c/campaigns/$campaign',
+  _ => '/c/work/$campaign',
+};
+
+/// One project: how far it is, what comes next and what it pays.
 class JobCard extends StatelessWidget {
-  const JobCard(this.job, {super.key, this.hot = false, this.showPrice = true});
+  const JobCard(this.job, {super.key});
 
   final Job job;
-  final bool hot, showPrice;
+
+  /// Sent, accepted, work sent, approved.
+  int get _done => switch (job.status) {
+    JobStatus.notChosen => 0,
+    JobStatus.pending => 1,
+    JobStatus.accepted || JobStatus.revision => 2,
+    JobStatus.review => 3,
+    JobStatus.approved => 4,
+  };
+
+  String get _next => switch (job.status) {
+    JobStatus.accepted when !job.funded => 'Waiting for payment',
+    JobStatus.accepted when job.campaign.deadline.isEmpty => 'Send your work',
+    JobStatus.accepted => 'Send work by ${job.campaign.closes}',
+    JobStatus.review => 'The brand is reviewing',
+    JobStatus.revision => 'A change is needed',
+    _ when job.when.isEmpty => '',
+    _ => job.when[0].toUpperCase() + job.when.substring(1),
+  };
 
   @override
   Widget build(BuildContext context) {
+    final k = context.k;
     final (label, tone) = jobBadge(job.status);
-    return StatusCard(
-      photo: job.campaign.photo,
-      title: job.campaign.title,
-      sub: '${job.campaign.brand.name} · ${job.when}',
-      status: label,
-      tone: tone,
-      hot: hot,
-      left: showPrice ? 'Your price' : null,
-      right: tsh(job.price),
-      onTap: () => context.push(
-        job.status == JobStatus.pending || job.status == JobStatus.notChosen
-            ? '/c/campaigns/${job.campaign.id}'
-            : '/c/work/${job.campaign.id}',
-      ),
+    final c = job.campaign;
+    final approved = job.status == JobStatus.approved;
+    return SideCard(
+      photo: c.photo.isEmpty ? c.brand.photo : c.photo,
+      badge: approved ? null : StatusBadge(label, tone),
+      mark: approved ? DoneMark(label) : null,
+      onTap: () => context.push(jobRoute(c.id, job.status)),
+      top: [
+        KText(c.title, b(16), max: 1),
+        KText(c.brand.name, r(14), color: k.muted, max: 1),
+      ],
+      bottom: [
+        if (_done > 0)
+          StepBars(_done, waiting: job.status == JobStatus.revision),
+        const Gap(6),
+        KText(tsh(job.price), b(14), max: 1),
+        if (_next.isNotEmpty) KText(_next, r(13), color: k.muted, max: 1),
+      ],
     );
   }
 }
@@ -115,14 +145,11 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                   Photos.funkyPhone,
                 ],
                 title: 'Nothing sent yet',
-                sub: 'Pick a campaign you’d make anyway. Your proposal lands here.',
+                sub: 'Your proposals show here.',
                 action: 'Browse campaigns',
                 onAction: () => context.push('/c/campaigns'),
               ),
-            MoreList([
-              for (final j in list)
-                JobCard(j, hot: j.status == JobStatus.accepted),
-            ]),
+            MoreList([for (final j in list) JobCard(j)]),
           ],
         );
       },
@@ -192,17 +219,21 @@ class _DeliverablesViewState extends State<DeliverablesView> {
                   ),
                 ],
               ),
-            for (final (i, part) in [open, done].indexed) ...[
-              if (i == 1 && _show == 'All') const MyEarnWork(),
-              MoreList(key: ValueKey('$_show $i'), [
-                for (final (n, j) in part.indexed)
-                  JobCard(
-                    j,
-                    hot: n == 0 && j.status == JobStatus.review,
-                    showPrice: false,
-                  ),
+            if (open.isNotEmpty)
+              MoreList(key: ValueKey('$_show open'), [
+                for (final j in open) JobCard(j),
               ]),
-            ],
+            // Together, so nothing is left where there are no videos.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_show == 'All') const MyEarnWork(),
+                if (done.isNotEmpty)
+                  MoreList(key: ValueKey('$_show done'), [
+                    for (final j in done) JobCard(j),
+                  ]),
+              ],
+            ),
           ],
         );
       },
@@ -227,9 +258,12 @@ class JobView extends StatelessWidget {
         : _open(context, job),
   );
 
-  Widget _approved(BuildContext context, Job job) => MomentPage(
+  Widget _approved(BuildContext context, Job job) =>
+      OwnPicture(Role.creator, (own) => _loved(context, job, own));
+
+  Widget _loved(BuildContext context, Job job, String? own) => MomentPage(
     back: true,
-    photo: Photos.hero,
+    photo: own ?? Photos.hero,
     chipIcon: KIcons.moneyReceive,
     chipTitle: '+ TSH ${MoneyText.group(CreatorSplit(job.price).receives)}',
     chipSub: 'From ${job.campaign.brand.name}',
@@ -307,7 +341,7 @@ class JobView extends StatelessWidget {
                   job.link,
                   sub: 'Content link',
                   icon: KIcons.link,
-                  onTap: () => openPublicWebsite(context, job.link),
+                  onTap: () => openPost(context, job.link, photo: c.photo),
                 ),
             ]),
           ],
@@ -322,7 +356,7 @@ class JobView extends StatelessWidget {
                       ? isSample(context)
                             ? 'Sent 26 Dec, 14:20'
                             : _sentence(job.when)
-                      : attachmentName(f),
+                      : shortFile(f),
                   poster: c.photo,
                 ),
               ..._earlier(job),
@@ -366,7 +400,7 @@ List<Widget> _earlier(Job job) => [
       FileRow(
         f,
         title: 'Version ${i + 1}',
-        sub: f == 'Version ${i + 1}' ? 'Sent before' : attachmentName(f),
+        sub: f == 'Version ${i + 1}' ? 'Sent before' : shortFile(f),
         poster: job.campaign.photo,
       ),
 ];

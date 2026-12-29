@@ -56,6 +56,22 @@ String attachmentName(String ref) {
   return uri.pathSegments.where((x) => x.isNotEmpty).lastOrNull ?? ref;
 }
 
+/// The name of a file in a list: without the key it is stored under, and short
+/// enough for one line. The ending stays.
+String shortFile(String? ref) {
+  final all = attachmentName(ref ?? '')
+      .split('/')
+      .last
+      .replaceFirst(
+        RegExp(r'^[0-9a-f]{8}-[0-9a-f-]{27}[_-]?', caseSensitive: false),
+        '',
+      );
+  final dot = all.lastIndexOf('.');
+  final stem = dot > 0 ? all.substring(0, dot) : all;
+  if (stem.length <= 16) return all;
+  return '${stem.substring(0, 14).trimRight()}…${dot > 0 ? all.substring(dot) : ''}';
+}
+
 /// A file on the web that is not a picture, such as a video or a PDF.
 bool isWebFile(String ref) =>
     ref.startsWith('http') &&
@@ -71,3 +87,18 @@ bool isImageAttachment(String ref) =>
       r'\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$',
       caseSensitive: false,
     ).hasMatch(attachmentName(ref));
+
+/// "Attachment: PXL_2026 (1).jpg" is how the server tells of a file. People
+/// read "Photo", "Video" or "File".
+String fileWords(String words) {
+  final many = RegExp(r'^(\d+) attachments$').firstMatch(words);
+  if (many != null) return '${many[1]} files';
+  if (!words.startsWith('Attachment: ')) return words;
+  final name = words.toLowerCase();
+  if (RegExp(r'\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$').hasMatch(name)) {
+    return 'Photo';
+  }
+  return RegExp(r'\.(mp4|mov|m4v|webm|3gp|mkv)$').hasMatch(name)
+      ? 'Video'
+      : 'File';
+}

@@ -95,12 +95,7 @@ class _BrandCampaignsViewState extends State<BrandCampaignsView> {
       () async => (
         hire: [
           for (final c in await repo.brandCampaigns())
-            (
-              c,
-              (await repo.proposals(c.id))
-                  .where((p) => p.stage == ProposalStage.funded)
-                  .length,
-            ),
+            (c, (await repo.proposals(c.id)).where((p) => p.hired).length),
         ],
         earn: [
           for (final c in await earn.earnCampaigns())
@@ -188,16 +183,21 @@ class _BrandCampaignsViewState extends State<BrandCampaignsView> {
             MoreList([
               for (final (i, (c, hired)) in list.indexed) ...[
                 if (i == 1) ..._earnCards(earn),
-                StatusCard(
+                SideCard(
                   photo: c.campaign.photo,
-                  title: c.campaign.title,
-                  status: stageBadge(c.stage).$1,
-                  tone: stageBadge(c.stage).$2,
-                  hot: c.stage == CampaignStage.open,
-                  left: c.stage == CampaignStage.open
-                      ? '${c.applications} applications'
-                      : c.note,
-                  right: '$hired of ${c.places} hired',
+                  badge: StatusBadge(
+                    stageBadge(c.stage).$1,
+                    stageBadge(c.stage).$2,
+                  ),
+                  top: [KText(c.campaign.title, b(16), max: 1)],
+                  bottom: _places(
+                    hired,
+                    c.places,
+                    'hired',
+                    c.stage == CampaignStage.open
+                        ? '${c.applications} applications'
+                        : c.note,
+                  ),
                   onTap: () => context.push(
                     c.stage == CampaignStage.draft
                         ? '/b/post?from=${c.id}'
@@ -214,23 +214,29 @@ class _BrandCampaignsViewState extends State<BrandCampaignsView> {
     ),
   );
 
+  List<Widget> _places(int taken, int places, String word, String note) => [
+    PlacesBar(taken, places),
+    const Gap(6),
+    KText('$taken of $places $word', b(14), max: 1),
+    if (note.isNotEmpty) KText(note, r(13), color: context.k.muted, max: 1),
+  ];
+
   List<Widget> _earnCards(List<(EarnCampaign, int)> earn) => [
     for (final (c, n) in earn)
-      StatusCard(
+      SideCard(
         photo: c.photo,
-        title: c.title,
-        status: c.stage == EarnStage.open
-            ? 'Create and earn'
-            : earnStage(c.stage).$1,
-        tone: earnStage(c.stage).$2,
-        left: switch (c.stage) {
+        badge: StatusBadge(
+          c.stage == EarnStage.open ? 'Create and earn' : earnStage(c.stage).$1,
+          earnStage(c.stage).$2,
+        ),
+        top: [KText(c.title, b(16), max: 1)],
+        bottom: _places(c.joined, c.creators, 'joined', switch (c.stage) {
           EarnStage.open when n > 0 =>
             n == 1 ? '1 video to review' : '$n videos to review',
           EarnStage.open => '${groupDigits(c.counted)} views',
           EarnStage.draft => 'Not paid yet',
           _ => 'Create and earn',
-        },
-        right: '${c.joined} of ${c.creators} joined',
+        }),
         onTap: () => context.push(
           c.stage == EarnStage.draft
               ? '/b/earn/new?from=${c.id}'
@@ -340,10 +346,7 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
       Fact('Creators needed', '${c.places}'),
     ]),
     if (c.stage == CampaignStage.review)
-      const Note(
-        'We check every campaign before creators see it. You’ll hear from us when it is live.',
-        icon: KIcons.clock,
-      ),
+      const Note('We’ll tell you when it is live.', icon: KIcons.clock),
   ];
 
   List<Widget> _overview(
@@ -354,11 +357,13 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
     final funded = people
         .where((p) => p.stage == ProposalStage.funded)
         .toList();
-    final all = funded.length >= c.places;
+    final hired = people.where((p) => p.hired).length;
+    final all = hired >= c.places;
+    final paid = hired > 0 && funded.length == hired;
     return [
       StatRow([
         ('${c.applications}', 'Applications'),
-        ('${funded.length} of ${c.places}', 'Hired'),
+        ('$hired of ${c.places}', 'Hired'),
         (c.campaign.deadline.isEmpty ? '–' : '${c.daysLeft}', 'Days left'),
       ]),
       KCard([
@@ -374,10 +379,21 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
         (
           all ? Stage.done : Stage.now,
           'Choose creators',
-          '${funded.length} of ${c.places} hired',
+          '$hired of ${c.places} hired',
         ),
         (
-          all ? Stage.now : Stage.later,
+          hired == 0
+              ? Stage.later
+              : paid
+              ? Stage.done
+              : Stage.now,
+          'Add project funds',
+          hired == 0
+              ? 'After you accept a proposal'
+              : '${funded.length} of $hired creators funded',
+        ),
+        (
+          funded.isNotEmpty ? Stage.now : Stage.later,
           'Review the work',
           'Approve or ask for a revision',
         ),
@@ -391,9 +407,9 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
     BrandCampaign c,
     List<Proposal> people,
   ) {
-    final hired = people.where((p) => p.stage == ProposalStage.funded).toList();
+    final hired = people.where((p) => p.hired).toList();
     final waiting = people
-        .where((p) => p.stage != ProposalStage.funded)
+        .where((p) => p.stage == ProposalStage.pending)
         .toList();
     Widget head(String t, String n) => Row(
       children: [
@@ -404,30 +420,41 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
     return [
       head('Hired', '${hired.length} of ${c.places}'),
       for (final p in hired)
-        StatusCard(
+        SideCard(
+          person: true,
           photo: p.creator.photo,
-          round: true,
-          title: p.creator.name,
-          sub: '${tsh(p.price)} · due ${c.campaign.closes}',
-          status: 'In progress',
-          tone: Tone.quiet,
-          onTap: () => context.push('/people/${p.creator.id}'),
+          badge: p.stage == ProposalStage.accepted
+              ? const StatusBadge('Add funds', Tone.wait)
+              : const StatusBadge('In progress', Tone.quiet),
+          top: [
+            KText(p.creator.name, b(16), max: 2),
+            const Gap(2),
+            KText(tsh(p.price), r(14), color: context.k.muted, max: 1),
+            KText(
+              'Due ${c.campaign.closes}',
+              r(14),
+              color: context.k.muted,
+              max: 1,
+            ),
+          ],
+          onTap: () => p.stage == ProposalStage.accepted
+              ? context.push('/b/campaigns/${c.id}/fund/${p.creator.id}')
+              : context.push('/people/${p.creator.id}'),
         ),
       head('Waiting for you', '${waiting.length}'),
       for (final p in waiting)
-        StatusCard(
+        SideCard(
+          person: true,
           photo: p.creator.photo,
-          round: true,
-          title: p.creator.name,
-          sub: dots([
-            tsh(p.price),
-            if (p.creator.stats.firstOrNull case final s?) '${s.$1} followers',
-          ]),
-          status: p.stage == ProposalStage.accepted ? 'Add funds' : 'Pending',
-          tone: Tone.wait,
-          onTap: () => p.stage == ProposalStage.accepted
-              ? context.push('/b/campaigns/${c.id}/fund/${p.creator.id}')
-              : proposalSheet(context, p),
+          badge: const StatusBadge('Pending', Tone.wait),
+          top: [
+            KText(p.creator.name, b(16), max: 2),
+            const Gap(2),
+            KText(tsh(p.price), r(14), color: context.k.muted, max: 1),
+            if (p.creator.stats.firstOrNull case final s?)
+              KText('${s.$1} followers', r(14), color: context.k.muted, max: 1),
+          ],
+          onTap: () => proposalSheet(context, p),
         ),
       if (waiting.isEmpty)
         KText(
@@ -443,9 +470,18 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
     BrandCampaign c,
     List<Proposal> people,
   ) {
-    final chosen = people
-        .where((p) => p.stage != ProposalStage.pending)
-        .toList();
+    final chosen = people.where((p) => p.hired).toList();
+    if (chosen.isEmpty) {
+      return [
+        EmptyState(
+          photos: const [Photos.joyce, Photos.ben, Photos.jack],
+          title: 'No funds needed yet',
+          sub: 'Accept a proposal first.',
+          action: 'See proposals',
+          onAction: () => context.push('/b/campaigns/${c.id}/applications'),
+        ),
+      ];
+    }
     final funded = chosen
         .where((p) => p.stage == ProposalStage.funded)
         .toList();
@@ -475,7 +511,7 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
           ],
         ),
         Track(
-          chosen.isEmpty ? 0 : funded.length / chosen.length,
+          funded.length / chosen.length,
           height: 6,
           bg: const Color(0x33FFFFFF),
         ),
@@ -491,32 +527,25 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
           ],
         ),
       ]),
-      if (chosen.isNotEmpty)
-        RowsCard(title: 'By creator', [
-          for (final p in chosen)
-            LinkRow(
-              p.creator.name,
-              sub: p.stage == ProposalStage.funded
-                  ? 'Held until you approve'
-                  : 'Not funded yet',
-              photo: p.creator.photo,
-              trailing: p.stage == ProposalStage.funded
-                  ? KText(groupDigits(p.price), b(14))
-                  : SmallBtn(
-                      'Add funds',
-                      () => context.push(
-                        '/b/campaigns/${c.id}/fund/${p.creator.id}',
-                      ),
-                      kind: BtnKind.primary,
+      RowsCard(title: 'By creator', [
+        for (final p in chosen)
+          LinkRow(
+            p.creator.name,
+            sub: p.stage == ProposalStage.funded
+                ? 'Held until you approve'
+                : 'Not funded yet',
+            photo: p.creator.photo,
+            trailing: p.stage == ProposalStage.funded
+                ? KText(groupDigits(p.price), b(14))
+                : SmallBtn(
+                    'Add funds',
+                    () => context.push(
+                      '/b/campaigns/${c.id}/fund/${p.creator.id}',
                     ),
-            ),
-        ])
-      else
-        KText(
-          'Accept a proposal first, then add the project funds here.',
-          r(14),
-          color: context.k.muted,
-        ),
+                    kind: BtnKind.primary,
+                  ),
+          ),
+      ]),
     ];
   }
 }
@@ -547,7 +576,7 @@ void campaignActions(
       final yes = await confirm(
         context,
         title: 'Close campaign?',
-        sub: 'No new creators can apply. Projects you funded continue and their funds stay held.',
+        sub: 'No new creators can apply. Funded projects continue.',
         action: 'Close campaign',
         quiet: true,
       );
@@ -593,7 +622,7 @@ Future<void> _invitations(BuildContext context, BrandCampaign c) async {
     (sheet) => StatefulBuilder(
       builder: (sheet, set) => VStack(18, [
         KText(
-          'We pick people who match your brief and invite them for you.',
+          'We invite people who match your brief.',
           r(14),
           color: sheet.k.muted,
         ),
@@ -809,8 +838,7 @@ void proposalSheet(
                 final yes = await confirm(
                   context,
                   title: 'Reject this proposal?',
-                  sub:
-                      'Decline ${p.creator.name}’s proposal for this campaign? You can still message them.',
+                  sub: 'You can still message ${p.creator.name}.',
                   action: 'Reject',
                   quiet: true,
                 );
@@ -832,7 +860,16 @@ void proposalSheet(
                 final done = await worked(
                   repo.setProposal(p, ProposalStage.accepted),
                 );
-                if (done && context.mounted) {
+                if (!done || !context.mounted) return;
+                final now = await confirm(
+                  context,
+                  title: '${p.creator.name} is hired',
+                  sub:
+                      'Work starts once you add ${tsh(FundingTotal(p.price).total)}.',
+                  action: 'Add funds',
+                  cancel: 'Later',
+                );
+                if (now && context.mounted) {
                   context.push(
                     '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
                   );
@@ -892,6 +929,23 @@ class _FundProjectViewState extends State<FundProjectView> {
   Widget build(
     BuildContext context,
   ) => _WithProposal(widget.campaignId, widget.creatorId, (context, p, w) {
+    if (!p.hired) {
+      return KPage(
+        title: 'Add project funds',
+        children: [
+          EmptyState(
+            photos: const [Photos.joyce, Photos.ben, Photos.jack],
+            title: 'No funds needed yet',
+            sub: p.stage == ProposalStage.rejected
+                ? 'You rejected this proposal, so there is nothing to pay.'
+                : 'Accept ${p.creator.name}’s proposal first.',
+            action: 'See proposals',
+            onAction: () =>
+                context.push('/b/campaigns/${p.campaignId}/applications'),
+          ),
+        ],
+      );
+    }
     final t = FundingTotal(p.price);
     final network = _network ?? w.network, phone = _phone ?? w.phone;
     return MoneyPage(

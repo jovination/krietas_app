@@ -175,7 +175,7 @@ class _PaymentWaitViewState extends State<PaymentWaitView>
           : payment.problem ??
                 (payment.status == PaymentStatus.failed
                     ? 'No money was taken. Check your balance and try again.'
-                    : 'If you approve it on your phone later, it still counts and shows here after a few minutes.'),
+                    : 'If you approve it later, it still counts.'),
       rows: payment == null
           ? const []
           : [

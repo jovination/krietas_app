@@ -71,6 +71,10 @@ class Proposal {
   final double rating;
   final ProposalStage stage;
 
+  /// The brand said yes. The project funds come after that.
+  bool get hired =>
+      stage == ProposalStage.accepted || stage == ProposalStage.funded;
+
   Proposal at(ProposalStage stage) => Proposal(
     campaignId: campaignId,
     creator: creator,

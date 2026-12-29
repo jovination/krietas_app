@@ -5,6 +5,7 @@ import '../../domain/models/models.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
+import '../../domain/use_cases/post_link.dart';
 import '../../ui/core/theme/photos.dart';
 import '../uploads/upload.dart';
 import 'api_json.dart';
@@ -52,10 +53,12 @@ mixin ApiCreator on ApiStore
       return _owners[role] = brandPerson(b);
     }
     final own = api.map('/creators/me');
-    final work = api.map('/creators/me/insights');
-    await Future.wait([own, work]);
-    final c = await own, content = await work;
-    final items = await api.list('/creators/${c.str('user_id')}/portfolio');
+    final numbers = api.map('/creators/me/insights');
+    final work = own.then(
+      (c) => api.list('/creators/${c.str('user_id')}/portfolio'),
+    );
+    await Future.wait([own, numbers, work]);
+    final c = await own, content = await numbers, items = await work;
     return _owners[role] = creatorPerson(
       c,
       er: _engagement(content.rows('accounts')),
@@ -68,19 +71,43 @@ mixin ApiCreator on ApiStore
     return all.isEmpty ? null : all.reduce((a, b) => a + b) / all.length;
   }
 
-  List<Work> _portfolio(List<Json> items) => [
+  static final _file = RegExp(
+    r'\.(jpe?g|png|webp|gif|heic|mp4|mov|m4v|webm)$',
+    caseSensitive: false,
+  );
+
+  static bool _isFile(String? address) =>
+      address != null && _file.hasMatch(Uri.tryParse(address)?.path ?? '');
+
+  /// Work can be a picture, or only a link to a post. A link has the picture
+  /// of the post when that post is known.
+  List<Work> _portfolio(List<Json> items, [List<Json> posts = const []]) => [
     for (final x in items)
-      if (x.text('image_url') ?? x.text('url') case final address?)
+      if ((x.text('image_url'), x.text('url')) case (final image, final url)
+          when image != null || url != null)
         _named(
           Work(
-            api.link(address),
-            '',
-            title: x.str('description'),
-            link: x.text('image_url') == null ? '' : x.str('url'),
+            image != null && (image != url || _isFile(image))
+                ? api.link(image, post: url)
+                : _isFile(url)
+                ? api.link(url)
+                : _known(posts, url)?.text('thumbnail_url') != null
+                ? api.link(_known(posts, url)!.text('thumbnail_url'), post: url)
+                : PostLink.of(url!)?.cover ?? '',
+            switch (_known(posts, url)) {
+              final p? => shortCount(p.count('likes')),
+              null => '',
+            },
+            title: withoutHashtags(x.str('description')),
+            link: _isFile(url) ? '' : url ?? '',
           ),
           x.str('id'),
         ),
   ];
+
+  static Json? _known(List<Json> posts, String? url) => url == null
+      ? null
+      : posts.where((p) => PostLink.same(p.str('url'), url)).firstOrNull;
 
   Work _named(Work w, String id) {
     _workIds[w] = id;
@@ -154,6 +181,21 @@ mixin ApiCreator on ApiStore
 
   @override
   Future<PublicProfile> publicProfile(String id) async {
+    // All at once, so the page waits for the slowest and not for the sum.
+    final work = api.list('/creators/$id/portfolio');
+    final numbers = _numbers(id);
+    final written = api
+        .list('/creators/$id/reviews')
+        .then(
+          (all) => Future.wait([
+            for (final r in all)
+              brand(r.str('reviewer_id'))
+                  .then((b) => _review(r, b.name, '', b.photo)),
+          ]),
+        );
+    for (final part in [work, numbers, written]) {
+      part.ignore();
+    }
     final Json c;
     try {
       c = await api.map('/creators/$id');
@@ -161,20 +203,74 @@ mixin ApiCreator on ApiStore
       if (e.status != 404) rethrow;
       return _publicBrand(id);
     }
-    final work = api.list('/creators/$id/portfolio');
-    final content = api.map('/creators/$id/content');
-    final written = api.list('/creators/$id/reviews');
-    await Future.wait([work, content, written]);
+    await Future.wait([work, numbers, written]);
+    final content = await numbers;
+    final accounts = [
+      for (final a in content.rows('accounts'))
+        if (a.str('status') == 'connected') a,
+    ];
+    final posts = content.rows('top_content');
+    final best = [...posts]
+      ..sort((a, z) => z.count('likes').compareTo(a.count('likes')));
+    final views = [
+      for (final a in accounts)
+        if (a.decimal('avg_views') case final v? when v > 0) v,
+    ];
     final person = creatorPerson(
       c,
-      er: _engagement((await content).rows('accounts')),
-      portfolio: _portfolio(await work),
-    );
+      er: _engagement(accounts),
+      portfolio: _portfolio(await work, posts),
+    ).edited(makes: c.strings('categories'));
     return PublicProfile(
       person,
       rating: c.decimal('rating_avg'),
       completedGigs: '${c.count('completed_gigs')}',
-      reviews: [for (final r in await written) _review(r, '', '', '')],
+      reviews: await written,
+      accounts: [
+        for (final p in Platform.values)
+          for (final a in accounts)
+            if (a.str('platform') == p.name) _shown(p, a),
+      ],
+      posts: [
+        for (final p in Platform.values)
+          if (posts.where((x) => x.str('platform') == p.name) case final own
+              when own.isNotEmpty)
+            (platform: p, posts: own.take(4).map(_post).toList()),
+      ],
+      top: best.take(2).map(_post).toList(),
+      averageViews: views.isEmpty
+          ? null
+          : shortCount((views.reduce((a, b) => a + b) / views.length).round()),
+      history: _history(content),
+    );
+  }
+
+  /// Followers over time are only for brands and admins. Others get the
+  /// accounts and posts, and without those the profile still opens.
+  Future<Json> _numbers(String id) async {
+    for (final part in const ['insights', 'content']) {
+      try {
+        return await api.map('/creators/$id/$part');
+      } on ApiException {
+        continue;
+      }
+    }
+    return Json();
+  }
+
+  List<(DateTime, int)> _history(Json i) => [
+    for (final d in i.rows('daily_analytics'))
+      (DateTime.parse(d.str('date')), d.count('followers')),
+  ];
+
+  SocialAccount _shown(Platform p, Json a) {
+    final er = a.decimal('engagement_rate');
+    return SocialAccount(
+      p,
+      handle: '@${a.str('username')}',
+      followers: shortCount(a.count('followers')),
+      er: er == null ? '–' : percent(er),
+      link: a.text('profile_url'),
     );
   }
 
@@ -240,13 +336,7 @@ mixin ApiCreator on ApiStore
     if (a == null) return SocialAccount(p);
     _accountIds[p] = a.str('id');
     _followers[p] = a.count('followers');
-    final er = a.decimal('engagement_rate');
-    return SocialAccount(
-      p,
-      handle: '@${a.str('username')}',
-      followers: shortCount(a.count('followers')),
-      er: er == null ? '–' : percent(er),
-    );
+    return _shown(p, a);
   }
 
   @override
@@ -259,21 +349,38 @@ mixin ApiCreator on ApiStore
       accounts: list,
       followers: shortCount(total),
       er: er == null ? '–' : percent(er),
-      history: [
-        for (final d in i.rows('daily_analytics'))
-          (DateTime.parse(d.str('date')), d.count('followers')),
-      ],
-      top: [
-        for (final c in i.rows('top_content').take(4))
-          Work(
-            api.link(c.text('thumbnail_url')),
-            shortCount(c.count('likes')),
-            title: c.str('caption', 'Your post'),
-            comments: shortCount(c.count('comments')),
-            link: c.str('url'),
-          ),
-      ],
+      history: _history(i),
+      top: [for (final c in i.rows('top_content').take(4)) _post(c)],
     );
+  }
+
+  Work _post(Json c) => Work(
+    api.link(c.text('thumbnail_url'), post: c.text('url')),
+    shortCount(c.count('likes')),
+    title: switch (withoutHashtags(c.str('caption'))) {
+      '' =>
+        '${Platform.values.where((p) => p.name == c.str('platform')).firstOrNull?.label ?? 'Social'} post',
+      final words => words,
+    },
+    comments: shortCount(c.count('comments')),
+    link: c.str('url'),
+  );
+
+  @override
+  Future<List<AccountPosts>> topPosts() async {
+    final parts = (accounts(), api.map('/creators/me/insights'));
+    final (list, i) = await parts.wait;
+    return [
+      for (final a in list)
+        if (a.connected)
+          (
+            platform: a.platform,
+            posts: [
+              for (final c in i.rows('top_content'))
+                if (c.str('platform') == a.platform.name) _post(c),
+            ].take(4).toList(),
+          ),
+    ];
   }
 
   /// Looking up an account can take a while on the platform's side.
@@ -346,17 +453,6 @@ mixin ApiCreator on ApiStore
     }
     final home = await api.map('/creators/me/home');
     final campaigns = [for (final c in home.rows('campaigns')) campaignFrom(c)];
-    final work = [
-      for (final w in home.rows('work'))
-        PostItem(
-          author: creatorPerson(w.child('creator') ?? Json()),
-          forBrand: '',
-          photo: api.link(w.text('image_url')),
-          caption: w.str('description'),
-          likes: '',
-          comments: '',
-        ),
-    ];
     final brands = [for (final b in home.rows('new_brands')) brandPerson(b)];
     // A campaign, then something else, so the page never feels like a list.
     final sections = [
@@ -366,14 +462,9 @@ mixin ApiCreator on ApiStore
       HomeSection.share,
     ];
     final feed = <FeedItem>[];
-    for (
-      var i = 0;
-      i < campaigns.length || i < work.length || i < sections.length;
-      i++
-    ) {
+    for (var i = 0; i < campaigns.length || i < sections.length; i++) {
       if (i < sections.length) feed.add(SectionItem(sections[i]));
       if (i < campaigns.length) feed.add(CampaignItem(campaigns[i]));
-      if (i < work.length) feed.add(work[i]);
     }
     return CreatorHomeData(
       stories: [
@@ -482,7 +573,7 @@ mixin ApiCreator on ApiStore
       _ => (NoticeKind.alert, 'Open'),
     };
     final at = n.time('created_at');
-    final when = ago(at), text = n.str('description');
+    final when = ago(at), text = fileWords(n.str('description'));
     final notice = Notice(
       kind,
       n.str('title'),
@@ -509,36 +600,40 @@ mixin ApiCreator on ApiStore
   Future<void> readNotices(Role role) =>
       change(() => api.post('/notifications/read-all'));
 
-  /// A creator sees creators with work on the home page and brands that have
-  /// campaigns. The full list of creators is for brands.
+  @override
+  Future<void> clearNotice(Role role, Notice notice) async {
+    final id = _noticeIds[notice];
+    if (id != null) await change(() => api.delete('/notifications/$id'));
+  }
+
+  @override
+  Future<void> clearNotices(Role role) =>
+      change(() => api.delete('/notifications'));
+
+  /// Creators meet brands and nobody else. Brands and admins also see creators.
   @override
   Future<List<Person>> people() async {
     final me = await whoAmI();
     final found = <String, Person>{};
+    if (me.str('role') == 'creator') {
+      for (final b in (await api.map('/brands', {
+        'limit': 100,
+      })).rows('items')) {
+        final p = brandPerson(b);
+        found[p.id] = p;
+      }
+      return found.values.toList();
+    }
     for (final c in await _public()) {
       found[c.brand.id] = c.brand;
     }
-    if (me.str('role') == 'creator') {
-      final home = await api.map('/creators/me/home');
-      for (final w in home.rows('work')) {
-        final p = creatorPerson(w.child('creator') ?? Json());
-        found[p.id] = Person(
-          id: p.id,
-          name: p.name,
-          handle: p.handle,
-          photo: p.photo,
-          verified: p.verified,
-        );
-      }
-    } else {
-      final all = await api.all(
-        me.str('role') == 'admin' ? '/creators/admin/list' : '/creators',
-        {'limit': 50},
-      );
-      for (final c in all) {
-        final p = creatorPerson(c);
-        found[p.id] = p;
-      }
+    final all = await api.all(
+      me.str('role') == 'admin' ? '/creators/admin/list' : '/creators',
+      {'limit': 50},
+    );
+    for (final c in all) {
+      final p = creatorPerson(c);
+      found[p.id] = p;
     }
     return found.values.toList();
   }

@@ -196,8 +196,8 @@ class CreatorSettingsView extends StatelessWidget {
       builder: (_, w, _) => VStack(18, [
         KText(
           w.available == 0
-              ? 'Your profile, campaigns and messages will be deleted.'
-              : 'Your profile, campaigns and messages will be deleted. Withdraw your balance of TSH ${MoneyText.group(w.available)} first.',
+              ? 'Your account and messages will be deleted.'
+              : 'Withdraw your TSH ${MoneyText.group(w.available)} first.',
           r(16),
         ),
         if (w.available > 0)
@@ -276,7 +276,7 @@ class _NameViewState extends State<NameView> {
             ),
             KText(a.legalName, m(16)),
             KText(
-              'It must match your NIDA. You stay verified while we check a new name.',
+              'Must match your NIDA. We check new names.',
               r(14),
               color: context.k.muted,
             ),
@@ -415,7 +415,7 @@ class TwoStepView extends StatelessWidget {
         const MarkHero(
           KIcons.shieldTick,
           'Lock it twice',
-          'After your email code, we also ask for a code from your phone.',
+          'We also ask for a code from your phone.',
         ),
         KCard([
           for (final (i, (t, s)) in const [
@@ -492,7 +492,7 @@ class TwoStepView extends StatelessWidget {
       (sheet) => StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
           KText(
-            'Add this key in your authenticator app, then enter the code it shows.',
+            'Add this key to your authenticator app.',
             r(14),
             color: sheet.k.muted,
           ),
@@ -528,7 +528,7 @@ class TwoStepView extends StatelessWidget {
       (sheet) => StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
           KText(
-            'Your account is less safe without it. Enter a code to continue.',
+            'Your account is less safe without it.',
             r(14),
             color: sheet.k.muted,
           ),
@@ -598,7 +598,7 @@ class BackupCodesView extends StatelessWidget {
           Center(
             child: KText(
               codes.isEmpty
-                  ? 'Codes are shown only once. Make new ones in 2-step verification.'
+                  ? 'Codes are shown only once.'
                   : 'Each code works once if you lose your phone.',
               r(15),
               color: const Color(0xB3FFFFFF),
@@ -646,14 +646,10 @@ class PasskeysView extends StatelessWidget {
         const MarkHero(
           KIcons.lock,
           'Sign in with your face',
-          'No email code to wait for. Works with your face, fingerprint or phone PIN.',
+          'Use your face, fingerprint or phone PIN.',
         ),
         if (!isSample(context))
-          KText(
-            'Add passkeys on krietas.com. They show here, so you can remove one you no longer use.',
-            r(14),
-            color: context.k.muted,
-          ),
+          KText('Add passkeys on krietas.com.', r(14), color: context.k.muted),
         if (a.passkeys.isNotEmpty)
           RowsCard([
             for (final (i, (device, day)) in a.passkeys.indexed)
@@ -710,7 +706,7 @@ class AppsView extends StatelessWidget {
       title: 'Connected apps',
       children: [
         KText(
-          'Use Krietas inside your assistant. You choose what each app can do.',
+          'You choose what each app can do.',
           r(14),
           color: context.k.muted,
         ),
@@ -896,10 +892,7 @@ class _DeleteAccountViewState extends State<DeleteAccountView> {
       children: [
         VStack(8, [
           KText('This can’t be undone', h(32)),
-          KText(
-            'Your profile, campaigns, messages and all your data are deleted.',
-            r(16),
-          ),
+          KText('All your data is deleted.', r(16)),
         ]),
         Field(
           'Type your email to confirm',
@@ -1019,7 +1012,7 @@ class _HelpViewState extends State<HelpView> {
           ])
         else if (found.isEmpty)
           KText(
-            'No answer with those words. Message support and we’ll reply by email.',
+            'No answer found. Message support.',
             r(15),
             color: context.k.muted,
           )

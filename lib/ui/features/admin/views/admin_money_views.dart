@@ -109,6 +109,7 @@ class FundView extends StatelessWidget {
     find: (f) => f.id == id,
     builder: (context, f, _) {
       final split = _split(f);
+      final total = FundingTotal(f.amount);
       final released = f.stage == FundStage.released;
       final ready = f.canRelease;
       return MoneyPage(
@@ -160,6 +161,16 @@ class FundView extends StatelessWidget {
             Fact('${f.creator} receives', tsh(split.receives)),
             Fact('Platform fee (${split.percent})', tsh(split.fee)),
           ]),
+          if (f.paid != 0)
+            KCard(title: 'Paid by the brand', [
+              Fact('Project price', tsh(f.amount)),
+              Fact(
+                'Project funding fee',
+                tsh(f.fundingFee ?? total.fundingFee),
+              ),
+              Fact('Checkout fee', tsh(f.checkoutFee ?? total.checkoutFee)),
+              Fact('Total', tsh(f.paid ?? total.total)),
+            ]),
           Timeline([
             (Stage.done, 'Funded', f.funded),
             if (f.submitted.isEmpty)
@@ -212,7 +223,7 @@ class FundView extends StatelessWidget {
         builder: (sheet, set) => VStack(18, [
           KText(
             disputed
-                ? 'This project is disputed. Releasing settles it for ${f.creator} and ${f.brand} can’t get the money back.'
+                ? 'This is disputed. ${f.brand} can’t get the money back.'
                 : 'It goes to ${f.creator}’s balance. This can’t be undone.',
             r(14),
             color: sheet.k.muted,
@@ -368,6 +379,7 @@ class PayoutsView extends StatelessWidget {
               p.time.isEmpty ? p.network : '${p.network} · ${p.time}',
               size: 15,
               subSize: 12,
+              brief: true,
             ),
           ),
           RowEnd(tsh(p.amount), switch (p.status) {
@@ -519,7 +531,7 @@ class PayoutView extends StatelessWidget {
         })
       else ...[
         KText(
-          'Approving does not send money. Another admin sends it and marks it as paid, so two people check every payout.',
+          'No money moves yet. Another admin sends it.',
           r(14),
           color: sheet.k.muted,
         ),
@@ -549,11 +561,7 @@ class PayoutView extends StatelessWidget {
       'Mark as paid',
       (sheet) => StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
-          KText(
-            'Add the reference from the mobile money message or the bank.',
-            r(14),
-            color: sheet.k.muted,
-          ),
+          KText('Add the payment reference.', r(14), color: sheet.k.muted),
           Field(
             'Payment reference',
             hint: 'RKL8M2Q7XT',
@@ -755,6 +763,7 @@ class PlatformMovesView extends StatelessWidget {
                 '${m.what} · ${m.network}',
                 size: 15,
                 subSize: 12,
+                brief: true,
               ),
             ),
             if (failed)
@@ -842,7 +851,7 @@ void showPlatformMove(BuildContext context, PlatformMove m) {
           final yes = await confirm(
             context,
             title: 'Delete this record?',
-            sub: 'Only the record goes. No money moves. This can’t be undone.',
+            sub: 'No money moves. This can’t be undone.',
             action: 'Delete',
             quiet: true,
           );
@@ -866,7 +875,6 @@ void _receipt(BuildContext context, PlatformMove m) => showSheet(
   context,
   null,
   (sheet) => VStack(18, [
-    const Center(child: Wordmark(height: 26)),
     KText(tsh(m.amount), h(40)),
     KCard([
       Fact(m.type == MoneyType.payout ? 'Paid to' : 'Paid by', m.name),
@@ -1080,7 +1088,7 @@ class _PlatformEarningsViewState extends State<PlatformEarningsView> {
                 if (n.heldEarn > 0)
                   Fact('Held for Create and earn', tsh(n.heldEarn)),
                 KText(
-                  'Platform fees count when a payout is released. Held money belongs to creators.',
+                  'Fees count when a payout is released.',
                   r(13),
                   color: context.k.muted,
                 ),

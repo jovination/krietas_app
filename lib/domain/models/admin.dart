@@ -19,6 +19,10 @@ class AdminUser {
     this.rate = '–',
     this.followers = 0,
     this.er = 0,
+    this.trust = 0,
+    this.topics = const [],
+    this.spent = 0,
+    this.joined,
     this.bio = '',
     this.socials = const [],
     this.username = '',
@@ -34,7 +38,17 @@ class AdminUser {
   final Kyc kyc;
   final int followers, reports;
   final double er;
+
+  /// How sure Krietas is of the numbers, from 0 to 100.
+  final int trust;
   final List<(Platform, String)> socials;
+
+  /// What a creator makes, or the industry of a brand.
+  final List<String> topics;
+
+  /// What a brand has paid for its projects.
+  final int spent;
+  final DateTime? joined;
 
   AdminUser copyWith({
     String? name,
@@ -62,6 +76,10 @@ class AdminUser {
     rate: rate,
     followers: followers ?? this.followers,
     er: er,
+    trust: trust,
+    topics: topics,
+    spent: spent,
+    joined: joined,
     bio: bio ?? this.bio,
     socials: socials ?? this.socials,
     username: username ?? this.username,
@@ -170,7 +188,14 @@ class ProjectFund {
     this.creatorId = '',
     this.fee,
     this.closed = '',
+    this.fundingFee,
+    this.checkoutFee,
+    this.paid,
   });
+
+  /// What the brand paid on top of the price, and in all. Null counts
+  /// today’s fees.
+  final int? fundingFee, checkoutFee, paid;
 
   final String id, title, photo, brand, brandPhoto, creator, creatorPhoto;
   final String funded, submitted, creatorId;
@@ -208,6 +233,9 @@ class ProjectFund {
     creatorId: creatorId,
     fee: fee,
     closed: closed,
+    fundingFee: fundingFee,
+    checkoutFee: checkoutFee,
+    paid: paid,
   );
 }
 

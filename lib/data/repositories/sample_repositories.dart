@@ -1,3 +1,4 @@
+import '../uploads/upload.dart';
 import '../../domain/models/models.dart';
 import '../../domain/models/brand.dart';
 import '../../domain/models/earn.dart';
@@ -275,6 +276,12 @@ class SampleRepositories extends SampleStore
       openCampaigns: person.isBrand
           ? publicCampaigns.where((c) => c.brand.id == id).toList()
           : const [],
+      accounts: Sample.accountsOf(person),
+      posts: Sample.postsOf(person),
+      top: Sample.accountsOf(person).isEmpty
+          ? const []
+          : Sample.otherPosts.take(2).toList(),
+      averageViews: Sample.viewsOf(person),
     );
   });
 
@@ -317,6 +324,20 @@ class SampleRepositories extends SampleStore
         Work(Photos.goldenHour, '6.1K', title: 'Golden hour', comments: '148'),
       ],
     ),
+  );
+
+  @override
+  Future<List<AccountPosts>> topPosts() => after(
+    () => [
+      for (final a in _accounts.values)
+        if (a.connected)
+          (
+            platform: a.platform,
+            posts: a.platform == Platform.instagram
+                ? Sample.jovination.portfolio
+                : Sample.otherPosts,
+          ),
+    ],
   );
 
   @override
@@ -413,9 +434,23 @@ class SampleRepositories extends SampleStore
   );
 
   @override
+  Future<void> clearNotice(Role role, Notice notice) => change(
+    () => _notices[role] = [
+      for (final n in _notices[role] ?? <Notice>[])
+        if ((n.title, n.sub, n.route) !=
+            (notice.title, notice.sub, notice.route))
+          n,
+    ],
+  );
+
+  @override
+  Future<void> clearNotices(Role role) =>
+      change(() => _notices[role] = const []);
+
+  @override
   Future<List<Person>> people() => after(
     () => [
-      for (final p in SampleBrandRepository.allPeople)
+      for (final p in {...SampleBrandRepository.allPeople, ...Sample.newBrands})
         _editedProfiles[p.id] ?? p,
     ],
   );
@@ -739,15 +774,14 @@ class SampleRepositories extends SampleStore
     if (old == null) return;
     final text = messages.lastOrNull;
     _chats[role] = [
-      Chat(
-        id: old.id,
-        person: old.person,
-        online: old.online,
-        about: old.about,
+      old.copyWith(
+        unread: 0,
         last: text == null
             ? ''
             : text.photo != null
             ? 'Photo'
+            : text.file != null
+            ? fileWords('Attachment: ${text.text}')
             : text.text,
         when: 'Now',
         messages: messages,

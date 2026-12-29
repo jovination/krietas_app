@@ -31,6 +31,10 @@ class ApiChats implements ChatRepository {
   final _chats = <String, Chat>{};
   final _messages = <String, List<ChatMessage>>{};
 
+  /// The campaign of a conversation, by conversation.
+  final _campaignIds = <String, String>{};
+  final _campaigns = <String, Campaign>{};
+
   /// People without a conversation yet, by their own id.
   final _strangers = <String, Chat>{};
 
@@ -52,7 +56,14 @@ class ApiChats implements ChatRepository {
   }
 
   void forget() {
-    for (final all in [_chats, _messages, _strangers, _sending]) {
+    for (final all in [
+      _chats,
+      _messages,
+      _strangers,
+      _sending,
+      _campaignIds,
+      _campaigns,
+    ]) {
       all.clear();
     }
     watch(null);
@@ -81,15 +92,24 @@ class ApiChats implements ChatRepository {
     return c == null ? null : _whole(c);
   }
 
-  Chat _whole(Chat c) => Chat(
-    id: c.id,
-    person: c.person,
-    last: c.last,
-    when: c.when,
-    about: c.about,
-    unread: c.unread,
+  Chat _whole(Chat c) => c.copyWith(
     messages: [...?_messages[c.id], ...?_sending[c.id]],
+    campaign: _campaigns[_campaignIds[c.id]],
   );
+
+  /// The open conversation shows its campaign. Without it the chat still works.
+  Future<void> _readCampaign(String id) async {
+    final campaign = _campaignIds[id];
+    if (campaign == null || _campaigns.containsKey(campaign)) return;
+    try {
+      _campaigns[campaign] = await _store.campaign(campaign);
+      _tell();
+    } on ApiException {
+      _campaignIds.remove(id);
+    } on OfflineException {
+      // The next look tries again.
+    }
+  }
 
   /// Looks for new conversations. Being offline only means nothing is new.
   Future<void> refresh() => _loading ??= () async {
@@ -150,15 +170,19 @@ class ApiChats implements ChatRepository {
       );
     }
     final about = c.str('campaign_title');
+    if (c.text('campaign_id') case final campaign?) {
+      _campaignIds[c.str('id')] = campaign;
+    }
     return Chat(
       id: c.str('id'),
       person: person,
-      last: c.str('last_message_preview'),
+      last: fileWords(c.str('last_message_preview')),
       when: chatTime(c.time('last_message_at')),
       unread: c.count('unread_for_$mine'),
       about: about.isEmpty
           ? (person.isBrand ? person.handle : person.about)
           : about,
+      campaignTitle: about,
       messages: const [],
     );
   }
@@ -217,6 +241,7 @@ class ApiChats implements ChatRepository {
   }
 
   Future<void> _read(String id) async {
+    unawaited(_readCampaign(id));
     final body = await _store.api.map('/conversations/$id/messages', {
       'limit': 100,
     });

@@ -43,7 +43,7 @@ const _topics = <(String photo, String title, String sub, List<_Prompt>)>[
 ];
 
 /// Practise a talking video with prompts on the screen. The camera itself is
-/// not connected yet, so this plays the prompts over a photo.
+/// not connected yet, so this only plays the prompts.
 class EarnRecordView extends StatefulWidget {
   const EarnRecordView(this.id, {super.key});
 
@@ -140,21 +140,15 @@ class _EarnRecordViewState extends State<EarnRecordView> {
               'I posted it, add my link',
               () => goBack(context, '/c/earn/${widget.id}/add'),
             ),
-            Btn('Record again', () => _to(3), kind: BtnKind.light),
+            Btn('Practise again', () => _to(3), kind: BtnKind.light),
           ],
           children: [
             const Heading(
-              'Your video is ready',
-              'Post it on your page, then add the link here.',
-            ),
-            VideoBox(
-              Photos.reach,
-              '0:30',
-              () => VideoPreview.open(context, Photos.reach, title: title),
-              height: 330,
+              'You’re ready to film',
+              'Post the real one on your page, then add the link here.',
             ),
             const Note(
-              'This is a practice run. Nothing was filmed or saved, so record the real one in TikTok, Instagram or YouTube.',
+              'This was practice. Nothing was filmed.',
               icon: KIcons.camera,
             ),
           ],
@@ -230,7 +224,7 @@ class _RecorderState extends State<_Recorder>
     child: Scaffold(
       backgroundColor: Colors.black,
       body: Photo(
-        Photos.reach,
+        '',
         shade: Shades.post,
         child: SizedBox.expand(
           child: Padding(

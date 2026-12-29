@@ -335,7 +335,7 @@ class PlatformPart extends StatelessWidget {
       back: '/a/ai-setup',
       builder: (context, v, set) => [
         KText(
-          'These show at the bottom of every email the agents send.',
+          'Shown at the bottom of every email.',
           r(14),
           color: context.k.muted,
         ),
@@ -499,7 +499,7 @@ class ProviderView extends StatelessWidget {
           onTap: () => keySheet(
             context,
             'Snippe keys',
-            'Copy them from your Snippe dashboard. We only show the last four characters after you save.',
+            'Copy them from your Snippe dashboard.',
             keys: const {
               'API key': 'snippe_api_key',
               'Webhook signing key': 'snippe_webhook_secret',
@@ -565,7 +565,7 @@ class _TestPaymentState extends State<_TestPayment> {
             await confirm(
               context,
               title: 'Send a TSH 500 request?',
-              sub: 'This phone is asked to pay TSH 500 with a PIN. It is real money.',
+              sub: 'This phone pays TSH 500. It is real money.',
               action: 'Send it',
             );
         if (!yes || !context.mounted) return;
@@ -689,7 +689,9 @@ class AiSetupView extends StatelessWidget {
       (sheet) => StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
           KText(
-            isSample(context) ? 'Pick who answers and which model.' : 'Write the name of a Groq model, or auto to let Krietas pick.',
+            isSample(context)
+                ? 'Pick who answers and which model.'
+                : 'A Groq model, or auto.',
             r(14),
             color: sheet.k.muted,
           ),

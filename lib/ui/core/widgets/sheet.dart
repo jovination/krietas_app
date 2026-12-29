@@ -244,7 +244,7 @@ class KSheet extends StatelessWidget {
             child: Semantics(
               header: true,
               namesRoute: true,
-              child: KText(title!, h(24)),
+              child: KText(title!, h(24), max: 2),
             ),
           ),
         Flexible(

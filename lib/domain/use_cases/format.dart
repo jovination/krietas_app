@@ -48,3 +48,14 @@ String monthName(DateTime d) => '${_months[d.month - 1]} ${d.year}';
 String shortDay(DateTime d) =>
     '${d.day} ${_months[d.month - 1].substring(0, 3)}';
 String longDay(DateTime d) => '${shortDay(d)} ${d.year}';
+
+String short(int v) => v >= 1000000
+    ? '${((v / 10000).round() / 100).toString().replaceFirst(RegExp(r'\.0$'), '')}M'
+    : v >= 1000
+    ? '${v ~/ 1000}K'
+    : '$v';
+
+/// "https://www.krietas.com/" reads as "krietas.com".
+String shortSite(String address) => address
+    .replaceFirst(RegExp(r'^https?://(www\.)?', caseSensitive: false), '')
+    .replaceFirst(RegExp(r'/$'), '');

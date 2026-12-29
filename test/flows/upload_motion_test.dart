@@ -97,7 +97,7 @@ void uploadMotionChecks() {
       expect(arc, findsNothing);
       expect(tick, findsOneWidget);
       await r.tap('Done');
-      r.sees('lime-revision.pdf');
+      r.seesFile('lime-revision.pdf');
       r.sees('Case Bar');
       await r.close();
     },
@@ -156,7 +156,7 @@ void uploadMotionChecks() {
       expect(tick, findsOneWidget);
       await r.tap('Done');
       r.sees('Case Bar');
-      r.sees('lime-revision.pdf');
+      r.seesFile('lime-revision.pdf');
       await r.close();
     },
   );

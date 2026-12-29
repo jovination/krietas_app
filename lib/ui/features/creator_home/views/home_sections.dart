@@ -57,6 +57,7 @@ class _EarnCard extends StatelessWidget {
       onTap: open,
       child: Photo(
         c.photo,
+        blank: KIcons.briefcase,
         width: 290,
         radius: 36,
         shade: Shades.post,
@@ -82,7 +83,7 @@ class _EarnCard extends StatelessWidget {
             const Spacer(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: KText(c.title, h(26), color: Colors.white, max: 3),
+              child: KText(c.title, h(26), color: Colors.white, max: 2),
             ),
             const Gap(14),
             Glass.photo(
@@ -185,7 +186,7 @@ class NewBrandsCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Tap(
-                  label: '${p.name}, ${p.about}',
+                  label: dots([p.name, if (p.verified) 'Verified', p.about]),
                   onTap: () => context.push('/people/${p.id}'),
                   child: SizedBox(
                     width: 132,
@@ -194,7 +195,18 @@ class NewBrandsCard extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          KText(p.name, b(14), max: 1),
+                          Row(
+                            spacing: 4,
+                            children: [
+                              Flexible(child: KText(p.name, b(14), max: 1)),
+                              if (p.verified)
+                                const KIcon(
+                                  KIcons.verifiedFill,
+                                  size: 14,
+                                  color: Brand.green,
+                                ),
+                            ],
+                          ),
                           KText(p.about, r(12), color: context.k.muted, max: 1),
                         ],
                       ),
@@ -240,7 +252,7 @@ class ShareEarnCard extends StatelessWidget {
           ),
         ),
         KText(
-          'Earn up to ${tsh(invites.reward)} for each person you invite when they sign up, complete their profile and earn a verified badge.',
+          'Earn up to ${tsh(invites.reward)} for each person who joins and gets the verified badge.',
           r(16),
           color: Colors.white,
         ),

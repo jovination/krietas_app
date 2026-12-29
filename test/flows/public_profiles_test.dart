@@ -119,9 +119,9 @@ void publicProfileFlows() {
       r.misses('Public profile preview');
       final router = GoRouter.of(t.element(find.byType(StatRow)));
       expect(t.widget<StatRow>(find.byType(StatRow)).stats, [
+        ('TSH 24.6M', 'Budget spent'),
         ('12', 'Campaigns'),
-        ('31', 'Hired'),
-        ('4.8', 'Rating'),
+        ('31', 'Hired creators'),
       ]);
       await t.scrollUntilVisible(
         find.text('Reviews'),

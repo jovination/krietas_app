@@ -98,17 +98,17 @@ class _IntroViewState extends State<IntroView> {
     (
       Photos.limeCase,
       'Make your\ncontent matter',
-      'Turn your creativity into opportunities and work with brands that value what you create.',
+      'Work with brands that value what you create.',
     ),
     (
       Photos.reach,
       'Connect. Collaborate. Create.',
-      'Work directly with brands, understand campaign briefs, communicate, and deliver great content in one place.',
+      'Briefs, chats and content in one place.',
     ),
     (
       Photos.fourPhones,
       'Create with\nconfidence',
-      'Work knowing campaign funds are secured and your collaborations are managed through Krietas.',
+      'Campaign funds are held safely for you.',
     ),
   ];
 
@@ -316,7 +316,7 @@ class _IntroViewState extends State<IntroView> {
             ),
             _copy(
               'Ready\nfor your next collaboration?',
-              'Build your creator profile and start discovering brands looking for creators like you.',
+              'Build your profile and meet brands.',
               k.tintText,
               tight: true,
             ),
@@ -415,7 +415,7 @@ class InvitedView extends StatelessWidget {
                 ),
                 KText('Join Krietas', h(40), color: Colors.white),
                 KText(
-                  'Get paid by brands for your content, or find creators for your business. It’s free.',
+                  'Get paid for content, or find creators. It’s free.',
                   r(16),
                   color: const Color(0xCCFFFFFF),
                   align: TextAlign.center,

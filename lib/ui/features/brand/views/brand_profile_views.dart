@@ -167,7 +167,7 @@ class _BrandProfileViewState extends State<BrandProfileView> {
               ),
             ]),
           ),
-          StatRow(me.stats),
+          StatRow(me.record),
           GlassTabs(
             const ['Campaigns', 'Work', 'About'],
             _tab,
@@ -236,7 +236,7 @@ class EditBrandView extends StatefulWidget {
 
 class _EditBrandViewState extends State<EditBrandView> {
   int _step = 1;
-  String _logo = Photos.krietasMark,
+  String _logo = '',
       _name = '',
       _industry = '',
       _place = '',
@@ -425,7 +425,7 @@ void updateBusinessName(BuildContext context, String name) =>
           onChanged: (v) => next = v,
         ),
         KText(
-          'Our team checks the new name against your business registration. You stay verified while they review it.',
+          'You stay verified while we check it.',
           r(14),
           color: sheet.k.muted,
         ),
@@ -482,16 +482,16 @@ class BusinessView extends StatelessWidget {
             ),
             Kyc.review => const StatusHero(
               'Under review',
-              'Our team is checking your business documents, usually within a few hours. You can update details if something changed.',
+              'We’re checking your documents. It usually takes a few hours.',
               icon: KIcons.clock,
             ),
             Kyc.declined => const StatusHero(
               'Verification declined',
-              'One of your documents is blurry. Take it again in good light and send it again.',
+              'One document is blurry. Please send it again.',
             ),
             Kyc.none => const StatusHero(
               'Verification not started',
-              'Verify the business once to post campaigns and add project funds.',
+              'Verify once to post and fund campaigns.',
             ),
           },
           CheckCard('Business information', info.every((s) => s.isNotEmpty), [
@@ -512,8 +512,8 @@ class BusinessView extends StatelessWidget {
             [
               ('TIN number', x.tin),
               ('NIDA number', x.nida),
-              ('TIN certificate', fileNameOf(x.tinFile)),
-              ('NIDA document', fileNameOf(x.nidaFile)),
+              ('TIN certificate', shortFile(x.tinFile)),
+              ('NIDA document', shortFile(x.nidaFile)),
             ],
           ),
           if (x.kyc == Kyc.review)
@@ -525,9 +525,9 @@ class BusinessView extends StatelessWidget {
               for (final (t, f) in docs)
                 LinkRow(
                   t,
-                  sub: fileNameOf(f),
+                  sub: shortFile(f),
                   icon: KIcons.document,
-                  onTap: () => showDocument(context, t, f),
+                  onTap: () => showDocument(context, f),
                 ),
             ]),
           if (x.kyc == Kyc.approved || x.kyc == Kyc.review)
@@ -662,7 +662,7 @@ class _BusinessStepsState extends State<_BusinessSteps> {
         step: 3,
         of: 4,
         title: 'Tax and identity',
-        sub: 'Your TIN and NIDA numbers, with a document to prove each one.',
+        sub: 'Your TIN, NIDA and a photo of each.',
         next: 'Continue',
         enabled:
             _x.tin.length == 11 &&
@@ -709,7 +709,7 @@ class _BusinessStepsState extends State<_BusinessSteps> {
         step: 4,
         of: 4,
         title: 'Add more to build trust',
-        sub: 'Optional. Brands with more documents are easier for creators to trust.',
+        sub: 'Optional. More documents build trust.',
         next: 'Submit',
         enabled: _agreed,
         busy: _busy,
@@ -838,8 +838,8 @@ class BrandSettingsView extends StatelessWidget {
               context,
               title: 'Delete account',
               sub: held > 0
-                  ? 'Your profile, campaigns and messages will be deleted. ${tsh(held)} is still held for creators, so finish that work first.'
-                  : 'Your profile, campaigns and messages will be deleted.',
+                  ? '${tsh(held)} is still held for creators. Finish that work first.'
+                  : 'Your account and messages will be deleted.',
               action: 'Continue to delete',
               quiet: true,
             );
@@ -1009,7 +1009,7 @@ class BrandReadyView extends StatelessWidget {
     return MomentPage(
       photo: Photos.hero,
       title: 'Your brand is ready',
-      sub: 'Verify the business once to post campaigns. You can look for creators in the meantime.',
+      sub: 'Verify once to post campaigns.',
       action: 'Verify my business',
       onAction: () => enter('/b/verification/edit'),
       second: 'Find creators',
@@ -1251,7 +1251,7 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
                   Photos.funkyPhone,
                 ],
                 title: 'No matches',
-                sub: 'We looked everywhere. Widen your filters a little.',
+                sub: 'Widen your filters a little.',
                 action: 'Clear filters',
                 onAction: () => setState(() {
                   _filter = _none;
@@ -1259,81 +1259,40 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
                 }),
               )
             else
-              TileRow(columns: 2, [for (final p in list) _tile(p)]),
+              CoverGrid(
+                key: ValueKey((_show, _filter)),
+                list.length,
+                (i, height) => _tile(list[i], height),
+              ),
           ],
         );
       },
     ),
   );
 
-  Widget _tile(Person p) {
+  Widget _tile(Person p, double height) {
     final saved = _saved.contains(p.id);
-    return Tap(
-      label: 'Open ${p.name}',
+    return CreatorTile(
+      photo: p.cover ?? p.photo,
+      name: p.name,
+      sub: dots([
+        p.stats.firstOrNull?.$1,
+        p.city.replaceFirst(' es Salaam', ''),
+      ]),
+      er: p.er,
+      verified: p.verified,
+      height: height,
       onTap: () => context.push('/people/${p.id}'),
-      child: Photo(
-        p.cover ?? p.photo,
-        height: 250,
-        radius: 32,
-        shade: Shades.tile,
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: p.er == null
-                        ? const SizedBox.shrink()
-                        : GlassBadge('${p.er} ER'),
-                  ),
-                ),
-                RoundBtn(
-                  saved ? KIcons.check : KIcons.bookmark,
-                  () {
-                    setState(
-                      () => saved ? _saved.remove(p.id) : _saved.add(p.id),
-                    );
-                    toast(
-                      context,
-                      saved ? 'Removed from saved' : 'Creator saved',
-                    );
-                  },
-                  label: saved ? 'Remove ${p.name}' : 'Save ${p.name}',
-                  onPhoto: true,
-                  bg: const Color(0x6B000000),
-                  iconSize: 20,
-                ),
-              ],
-            ),
-            const Spacer(),
-            Row(
-              spacing: 4,
-              children: [
-                Flexible(
-                  child: KText(p.name, b(16), color: Colors.white, max: 1),
-                ),
-                if (p.verified)
-                  const KIcon(
-                    KIcons.verifiedFill,
-                    size: 18,
-                    color: Brand.green,
-                  ),
-              ],
-            ),
-            KText(
-              dots([
-                p.stats.firstOrNull?.$1,
-                p.city.replaceFirst(' es Salaam', ''),
-              ]),
-              r(12),
-              color: Colors.white,
-            ),
-          ],
-        ),
+      button: RoundBtn(
+        saved ? KIcons.check : KIcons.bookmark,
+        () {
+          setState(() => saved ? _saved.remove(p.id) : _saved.add(p.id));
+          toast(context, saved ? 'Removed from saved' : 'Creator saved');
+        },
+        label: saved ? 'Remove ${p.name}' : 'Save ${p.name}',
+        onPhoto: true,
+        bg: const Color(0x6B000000),
+        iconSize: 20,
       ),
     );
   }

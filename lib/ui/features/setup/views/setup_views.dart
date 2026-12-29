@@ -211,11 +211,11 @@ class SetupSocialsView extends StatelessWidget {
             const Steps(2, 4),
             const SetupIntro(
               'Connect your socials',
-              'Brands check verified followers and engagement before they hire.',
+              'Brands check these before they hire.',
             ),
             const SocialCards(),
             KText(
-              'Use public accounts. You can add more later in Settings.',
+              'Use public accounts.',
               r(14),
               align: TextAlign.center,
               color: context.k.muted,
@@ -244,10 +244,7 @@ class SetupPortfolioView extends StatelessWidget {
       ],
       children: [
         const Steps(3, 4),
-        const SetupIntro(
-          'Add your portfolio',
-          'Show brands the kind of content you make. Photos and videos both work.',
-        ),
+        const SetupIntro('Add your portfolio', 'Show brands what you make.'),
         TwoGrid(height: 200, [
           for (final p in vm.portfolio)
             Stack(
@@ -350,7 +347,7 @@ class SetupIdentityView extends StatelessWidget {
         const Steps(4, 4),
         const SetupIntro(
           'Verify your identity',
-          'We need your NIDA details before project payments can be released to you.',
+          'We need your NIDA to pay you.',
         ),
         Field(
           'Full legal name (as on NIDA)',
@@ -430,8 +427,8 @@ class SetupReadyView extends StatelessWidget {
       photo: Photos.hero,
       title: 'You’re ready',
       sub: later
-          ? 'Campaigns are open to you now. Verify your identity any time before your first withdrawal.'
-          : 'Your profile is live and campaigns are open. Verification is under review.',
+          ? 'Verify your identity before you withdraw.'
+          : 'Your profile is live. We’re checking your ID.',
       action: 'Browse campaigns',
       onAction: () async {
         if (!await finish() || !context.mounted) return;

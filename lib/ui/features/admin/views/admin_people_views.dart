@@ -21,6 +21,7 @@ import '../../account/views/verification_views.dart';
 import '../../brand/views/manage_views.dart';
 import '../../earn/views/earn_campaign_views.dart';
 import '../../earn/widgets/earn_parts.dart';
+import '../../money/views/money_views.dart';
 import 'admin_kit.dart';
 import 'admin_numbers_views.dart';
 
@@ -309,6 +310,91 @@ class AdminHomeView extends StatelessWidget {
                 ),
               ],
             ),
+            if (n.joined.any((x) => x.$2 > 0))
+              KCard(gap: 16, onTap: () => context.push('/a/users'), [
+                Row(
+                  children: [
+                    Expanded(child: KText('New people', b(18))),
+                    KText(
+                      '${groupDigits(n.joined.last.$2)} this month',
+                      r(13),
+                      color: context.k.muted,
+                    ),
+                  ],
+                ),
+                _MonthBars(n.joined),
+              ]),
+            if (n.payments case (:final done, :final pending, :final failed)
+                when done + pending + failed > 0)
+              KCard(
+                title: 'Payments',
+                gap: 16,
+                onTap: () => context.push('/a/transactions'),
+                [
+                  Row(
+                    spacing: 4,
+                    children: [
+                      for (final (count, color) in [
+                        (done, Brand.green),
+                        (pending, const Color(0xFFFFD666)),
+                        (failed, const Color(0xFFD0CDCD)),
+                      ])
+                        if (count > 0)
+                          Expanded(
+                            flex: count,
+                            child: Container(
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: Skeleton.of(context)
+                                    ? Skeleton.tone(context)
+                                    : color,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                          ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      for (final (count, label) in [
+                        (done, 'Completed'),
+                        (pending, 'Pending'),
+                        (failed, 'Failed'),
+                      ])
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 2,
+                            children: [
+                              KText(groupDigits(count), b(22)),
+                              KText(label, r(13), color: context.k.muted),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            Row(
+              spacing: 10,
+              children: [
+                for (final (label, value, to) in [
+                  ('Work to check', '${n.toCheck}', '/a/deliverables'),
+                  ('Accepted proposals', '${n.accepted}%', '/a/applications'),
+                ])
+                  Expanded(
+                    child: KCard(
+                      radius: 30,
+                      gap: 10,
+                      onTap: () => context.push(to),
+                      [
+                        KText(label, m(14), color: context.k.muted, max: 1),
+                        KText(value, h(32)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
             KCard(
               gradient: Brand.money,
               onTap: () => context.push('/a/transactions'),
@@ -341,6 +427,42 @@ class AdminHomeView extends StatelessWidget {
   );
 }
 
+/// One bar for each month with its number on top, the newest in green.
+class _MonthBars extends StatelessWidget {
+  const _MonthBars(this.bars);
+
+  final List<Bar> bars;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    spacing: 8,
+    children: [
+      for (final (i, (label, count)) in bars.indexed)
+        Expanded(
+          child: Column(
+            spacing: 6,
+            children: [
+              KText('$count', r(12), color: context.k.muted),
+              Container(
+                height: math.max(6, barHeights(bars)[i] * 84),
+                decoration: BoxDecoration(
+                  color: Skeleton.of(context)
+                      ? Skeleton.tone(context)
+                      : i == bars.length - 1
+                      ? Brand.green
+                      : context.k.quiet,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              KText(label, i == bars.length - 1 ? b(12) : r(12)),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
 StatusBadge userBadge(AdminUser u) => u.suspended
     ? const StatusBadge('Suspended', Tone.bad)
     : switch (u.kyc) {
@@ -367,6 +489,20 @@ class UsersView extends StatelessWidget {
       'Brands': (u) => u.brand,
       'Suspended': (u) => u.suspended,
     },
+    sorts: {
+      'Most followers': (a, z) {
+        // Creators by followers, then brands by what they spent.
+        if (a.brand != z.brand) return a.brand ? 1 : -1;
+        final n = a.brand
+            ? z.spent.compareTo(a.spent)
+            : z.followers.compareTo(a.followers);
+        return n != 0
+            ? n
+            : a.name.toLowerCase().compareTo(z.name.toLowerCase());
+      },
+      'Newest': (a, z) =>
+          (z.joined ?? DateTime(0)).compareTo(a.joined ?? DateTime(0)),
+    },
     filterAction: 'Show users',
     filters: {
       'Type': [
@@ -387,7 +523,11 @@ class UsersView extends StatelessWidget {
     },
     row: (context, u) => LinkRow(
       u.name,
-      sub: u.brand ? 'Brand' : 'Creator',
+      sub: u.brand
+          ? 'Brand · ${u.count} ${u.count == '1' ? 'campaign' : 'campaigns'}'
+          : u.followers == 0
+          ? 'Creator · no accounts yet'
+          : 'Creator · ${readable(u.followers)} followers',
       photo: u.photo,
       size: 50,
       trailing: userBadge(u),
@@ -561,6 +701,13 @@ class _UserViewState extends State<UserView> {
   );
 }
 
+Future<void> _feature(BuildContext context, AdminUser u) => _change(
+  context,
+  u,
+  (x) => x.copyWith(featured: !u.featured),
+  u.featured ? 'No longer featured' : 'Featured',
+);
+
 void userActions(BuildContext context, AdminUser u) {
   Future<void> save(AdminUser Function(AdminUser) next, String done) =>
       _change(context, u, next, done);
@@ -571,10 +718,7 @@ void userActions(BuildContext context, AdminUser u) {
         KIcons.star,
         u.featured ? 'Remove from Discover' : 'Feature on Discover',
         u.featured ? 'Back to the normal place' : 'Shown higher in search',
-        () => save(
-          (x) => x.copyWith(featured: !u.featured),
-          u.featured ? 'No longer featured' : 'Featured',
-        ),
+        () => _feature(context, u),
       ),
     (
       KIcons.edit2,
@@ -625,7 +769,7 @@ void userActions(BuildContext context, AdminUser u) {
         final yes = await confirm(
           context,
           title: 'Delete ${u.name}?',
-          sub: 'This removes the account and its history. It can’t be undone.',
+          sub: 'This can’t be undone.',
           action: 'Delete',
           quiet: true,
         );
@@ -659,7 +803,7 @@ Future<void> suspendUser(BuildContext context, AdminUser u) async {
   final yes = await confirm(
     context,
     title: 'Suspend ${u.name}?',
-    sub: 'They can’t apply, post or get paid until you activate them again.',
+    sub: 'They can’t apply, post or get paid.',
     action: 'Suspend',
     quiet: true,
   );
@@ -1008,9 +1152,9 @@ class _CheckViewState extends State<CheckView> {
             for (final (t, f) in c.files)
               LinkRow(
                 t,
-                sub: attachmentName(f),
+                sub: shortFile(f),
                 icon: KIcons.document,
-                onTap: () => showDocument(context, t, f),
+                onTap: () => showDocument(context, f),
               ),
           ]),
           CheckCard(
@@ -1074,8 +1218,8 @@ class _CheckViewState extends State<CheckView> {
       context,
       title: 'Approve ${c.name}?',
       sub: c.brand
-          ? 'This marks ${c.name} as verified, so they can post campaigns and add project funds.'
-          : 'This marks ${c.name} as verified and turns on payouts and withdrawals.',
+          ? 'They can then post and fund campaigns.'
+          : 'This turns on payouts and withdrawals.',
       action: 'Approve',
     );
     if (!yes || !context.mounted) return;
@@ -1114,37 +1258,34 @@ class _CheckViewState extends State<CheckView> {
     },
   );
 
-  void _more(
-    BuildContext context,
-    IdentityCheck c,
-  ) => showActions(context, 'More actions', [
-    (
-      KIcons.profile,
-      'View user',
-      null,
-      () => context.push('/a/users/${c.userId}'),
-    ),
-    (
-      KIcons.trash2,
-      'Delete submission',
-      'So they can apply again',
-      () async {
-        final yes = await confirm(
-          context,
-          title: 'Delete this submission?',
-          sub:
-              'It clears the verification so ${c.name} can apply again. This can’t be undone.',
-          action: 'Delete',
-          quiet: true,
-        );
-        if (!yes || !context.mounted) return;
-        final done = await worked(_repo(context).deleteCheck(c));
-        if (!done || !context.mounted) return;
-        toast(context, 'Submission deleted');
-        context.go('/a/reviews');
-      },
-    ),
-  ]);
+  void _more(BuildContext context, IdentityCheck c) =>
+      showActions(context, 'More actions', [
+        (
+          KIcons.profile,
+          'View user',
+          null,
+          () => context.push('/a/users/${c.userId}'),
+        ),
+        (
+          KIcons.trash2,
+          'Delete submission',
+          'So they can apply again',
+          () async {
+            final yes = await confirm(
+              context,
+              title: 'Delete this submission?',
+              sub: 'They can apply again. This can’t be undone.',
+              action: 'Delete',
+              quiet: true,
+            );
+            if (!yes || !context.mounted) return;
+            final done = await worked(_repo(context).deleteCheck(c));
+            if (!done || !context.mounted) return;
+            toast(context, 'Submission deleted');
+            context.go('/a/reviews');
+          },
+        ),
+      ]);
 }
 
 /// A hire campaign or one from Create and earn.
@@ -1320,7 +1461,7 @@ class CampaignReviewView extends StatelessWidget {
           if (c.stage == CampaignStage.changes && c.note.isNotEmpty)
             KCard(title: 'Message to the brand', [KText(c.note, r(14))]),
           if (x.brief.isNotEmpty)
-            KCard([KText('The brief', b(16)), KText(x.brief, r(14))]),
+            KCard([KText('The brief', b(16)), LongText(x.brief, r(14))]),
           if (x.needs.isNotEmpty)
             KCard([
               KText('Requirements', b(16)),
@@ -1781,67 +1922,99 @@ class AdminDiscoverView extends StatefulWidget {
 }
 
 class _AdminDiscoverViewState extends State<AdminDiscoverView> {
-  String _sort = 'Trust score';
+  static const _all = 'Trending';
+  static const _sorts = ['Trust score', 'Followers', 'ER'];
+  String _topic = _all, _sort = _sorts.first, _q = '';
 
+  int _order(AdminUser a, AdminUser z) => switch (_sort) {
+    'Followers' => z.followers.compareTo(a.followers),
+    'ER' => z.er.compareTo(a.er),
+    _ =>
+      z.trust != a.trust
+          ? z.trust.compareTo(a.trust)
+          : (z.featured ? 1 : 0).compareTo(a.featured ? 1 : 0),
+  };
+
+  void _filter() => showSheet(
+    context,
+    'Sort by',
+    (sheet) => ChipWrap(_sorts, (s) => s == _sort, (s) {
+      Navigator.pop(sheet);
+      setState(() => _sort = s);
+    }),
+  );
+
+  /// Looks like the Discover page of creators. The star features someone.
   @override
   Widget build(BuildContext context) => LoadPage(
     load: _repo(context).users,
     placeholder: SampleAdmin.users,
     builder: (context, all, loader) {
-      final list = all.where((u) => !u.brand && !u.suspended).toList()
-        ..sort(
-          (a, z) => switch (_sort) {
-            'Followers' => z.followers.compareTo(a.followers),
-            'ER' => z.er.compareTo(a.er),
-            _ => (z.featured ? 1 : 0).compareTo(a.featured ? 1 : 0),
-          },
-        );
+      final creators = all.where((u) => !u.brand && !u.suspended).toList();
+      final topics = {for (final u in creators) ...u.topics}.toList()..sort();
+      final topic = topics.contains(_topic) ? _topic : _all;
+      final q = _q.toLowerCase();
+      final shown =
+          creators
+              .where((u) => topic == _all || u.topics.contains(topic))
+              .where((u) => '${u.name} ${u.username}'.toLowerCase().contains(q))
+              .toList()
+            ..sort(_order);
       return KPage(
         title: 'Discover',
+        glow: true,
         onBack: () => goBack(context, '/a'),
         onRefresh: loader.load,
         children: [
-          KText(
-            'Tap a creator to feature or hide them on Discover.',
-            r(14),
-            color: context.k.muted,
+          SearchField(
+            'Search creators',
+            onChanged: (v) => setState(() => _q = v.trim()),
+            button: KIcons.filter,
+            buttonLabel: 'Sort creators',
+            onButton: _filter,
           ),
-          ChipRow(
-            items: const ['Trust score', 'Followers', 'ER'],
-            value: _sort,
-            label: (s) => s,
-            onChanged: (s) => setState(() => _sort = s),
-          ),
-          TileRow(columns: 2, [
-            for (final u in list)
-              Tap(
-                label: u.name,
-                onTap: () => userActions(context, u),
-                child: Photo(
-                  u.id == 'jovination' ? Photos.reach : u.photo,
-                  height: 220,
-                  radius: 28,
-                  shade: Shades.tile,
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (u.featured) const GlassBadge('Featured'),
-                      const Spacer(),
-                      KText(u.name, b(17), color: Colors.white),
-                      KText(
-                        dots([readable(u.followers), if (u.er > 0) '${u.er}%']),
-                        m(12),
-                        color: const Color(0xCCFFFFFF),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ]),
+          if (topics.length > 1)
+            ChipRow(
+              items: [_all, ...topics],
+              value: topic,
+              label: (s) => s,
+              onChanged: (s) => setState(() => _topic = s),
+            ),
+          if (shown.isEmpty)
+            const NothingCard('Creators')
+          else
+            CoverGrid(
+              key: ValueKey((topic, _sort, _q)),
+              shown.length,
+              (i, height) => _tile(shown[i], height),
+            ),
         ],
       );
     },
+  );
+
+  Widget _tile(AdminUser u, double height) => CreatorTile(
+    photo: u.id == 'jovination' ? Photos.reach : u.photo,
+    name: u.name,
+    sub: dots([
+      if (u.followers > 0) readable(u.followers) else 'No accounts yet',
+      u.city.replaceFirst(' es Salaam', ''),
+    ]),
+    er: u.er > 0 ? plainPercent(u.er) : null,
+    verified: u.badge,
+    height: height,
+    onTap: () => userActions(context, u),
+    button: RoundBtn(
+      u.featured ? KIcons.starFill : KIcons.star,
+      () => _feature(context, u),
+      label: u.featured
+          ? 'Remove ${u.name} from Discover'
+          : 'Feature ${u.name} on Discover',
+      onPhoto: true,
+      bg: const Color(0x6B000000),
+      fg: u.featured ? Brand.green : null,
+      iconSize: 20,
+    ),
   );
 }
 

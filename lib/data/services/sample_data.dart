@@ -43,6 +43,55 @@ abstract final class Sample {
     SocialAccount(Platform.youtube),
   ];
 
+  static double _followers(Person p) =>
+      double.tryParse(
+        p.stats
+                .where((s) => s.$2 == 'Followers' && s.$1.endsWith('K'))
+                .firstOrNull
+                ?.$1
+                .replaceFirst('K', '') ??
+            '',
+      ) ??
+      0;
+
+  static String _k(double n) =>
+      '${n.toStringAsFixed(n < 10 ? 1 : 0).replaceFirst('.0', '')}K';
+
+  /// Instagram and TikTok of a creator, which add up to their followers.
+  static List<SocialAccount> accountsOf(Person p) {
+    if (p.id == jovination.id) {
+      return accounts.where((a) => a.connected).toList();
+    }
+    final all = _followers(p);
+    final er = double.tryParse(p.er?.replaceFirst('%', '') ?? '');
+    if (p.isBrand || all == 0 || er == null) return const [];
+    return [
+      SocialAccount(
+        Platform.instagram,
+        handle: p.handle,
+        followers: _k(all * .73),
+        er: '$er%',
+      ),
+      SocialAccount(
+        Platform.tiktok,
+        handle: p.handle,
+        followers: _k(all * .27),
+        er: '${(er - .5).toStringAsFixed(1)}%',
+      ),
+    ];
+  }
+
+  static List<AccountPosts> postsOf(Person p) => accountsOf(p).isEmpty
+      ? const []
+      : [
+          (platform: Platform.instagram, posts: p.portfolio),
+          (platform: Platform.tiktok, posts: otherPosts),
+        ];
+
+  static String? viewsOf(Person p) => accountsOf(p).isEmpty
+      ? null
+      : '${(_followers(p) * .329).toStringAsFixed(1)}K';
+
   static const jovination = Person(
     priceRange: (200000, 700000),
     makes: ['Food', 'Tech', 'Fashion'],
@@ -67,6 +116,13 @@ abstract final class Sample {
       Work(Photos.watch, '3.1K', title: 'Golden hour', comments: '210'),
     ],
   );
+  static const otherPosts = [
+    Work(Photos.redPhone, '8.4K', title: 'Breakfast shoot', comments: '212'),
+    Work(Photos.goldenHour, '6.1K', title: 'Golden hour', comments: '148'),
+    Work(Photos.funkyPhone, '3.2K', title: 'Funky phone', comments: '97'),
+    Work(Photos.friends, '1.8K', title: 'Rooftop evening', comments: '54'),
+  ];
+
   static const alice = Person(
     id: 'alice',
     name: 'Alice',
@@ -75,6 +131,9 @@ abstract final class Sample {
     verified: true,
     city: 'Arusha',
     about: 'Beauty and travel',
+    bio: 'Skincare and weekend trips from Arusha. I shoot, edit and voice everything myself.',
+    makes: ['Beauty', 'Travel'],
+    priceRange: (200000, 700000),
     stats: [('56K', 'Followers'), ('7.4%', 'ER'), ('18', 'Gigs done')],
     portfolio: [
       Work(Photos.skincare, '2.4K'),
@@ -93,7 +152,12 @@ abstract final class Sample {
     isBrand: true,
     website: 'azaniafoods.co.tz',
     bio: 'We make breakfast flour and snacks for families across Tanzania.',
-    stats: [('12', 'Campaigns'), ('31', 'Hired'), ('4.8', 'Rating')],
+    stats: [
+      ('TSH 24.6M', 'Budget spent'),
+      ('12', 'Campaigns'),
+      ('31', 'Hired creators'),
+      ('4.8', 'Rating'),
+    ],
   );
   static const kariakoo = Person(
     id: 'kariakoo',
@@ -104,7 +168,12 @@ abstract final class Sample {
     isBrand: true,
     bio: 'Phones and accessories, delivered the same day in Dar.',
     website: 'kariakoomobile.co.tz',
-    stats: [('5', 'Campaigns'), ('19', 'Hired'), ('4.6', 'Rating')],
+    stats: [
+      ('TSH 7.8M', 'Budget spent'),
+      ('5', 'Campaigns'),
+      ('19', 'Hired creators'),
+      ('4.6', 'Rating'),
+    ],
   );
   static const zanzibar = Person(
     id: 'zanzibar',
@@ -115,7 +184,12 @@ abstract final class Sample {
     isBrand: true,
     bio: 'Small beach stays run by families in Zanzibar.',
     website: 'zanzibarstays.co.tz',
-    stats: [('8', 'Campaigns'), ('14', 'Hired'), ('4.9', 'Rating')],
+    stats: [
+      ('TSH 9.2M', 'Budget spent'),
+      ('8', 'Campaigns'),
+      ('14', 'Hired creators'),
+      ('4.9', 'Rating'),
+    ],
   );
   static const caseBar = Person(
     id: 'case-bar',
@@ -125,7 +199,12 @@ abstract final class Sample {
     isBrand: true,
     bio: 'Phone cases made in Dar es Salaam.',
     website: 'casebar.co.tz',
-    stats: [('3', 'Campaigns'), ('5', 'Hired'), ('4.4', 'Rating')],
+    stats: [
+      ('TSH 1.9M', 'Budget spent'),
+      ('3', 'Campaigns'),
+      ('5', 'Hired creators'),
+      ('4.4', 'Rating'),
+    ],
   );
   static const joJackson = Person(
     id: 'jo-jackson',
@@ -183,6 +262,8 @@ abstract final class Sample {
     zanzibar,
     caseBar,
   ];
+
+  static const brands = [azania, kariakoo, zanzibar, caseBar, ...newBrands];
 
   static const ramadan = Campaign(
     id: 'ramadan',
@@ -361,7 +442,12 @@ abstract final class Sample {
       about: 'Skincare · today',
       bio: 'Skincare made in Arusha.',
       website: 'zuriskin.co.tz',
-      stats: [('0', 'Campaigns'), ('0', 'Hired'), ('New', 'Rating')],
+      stats: [
+        ('TSH 0', 'Budget spent'),
+        ('0', 'Campaigns'),
+        ('0', 'Hired creators'),
+        ('New', 'Rating'),
+      ],
     ),
     Person(
       id: 'saa-watches',
@@ -374,7 +460,12 @@ abstract final class Sample {
       about: 'Watches · yesterday',
       bio: 'Everyday watches, sold in Dar es Salaam.',
       website: 'saawatches.co.tz',
-      stats: [('0', 'Campaigns'), ('0', 'Hired'), ('New', 'Rating')],
+      stats: [
+        ('TSH 0', 'Budget spent'),
+        ('0', 'Campaigns'),
+        ('0', 'Hired creators'),
+        ('New', 'Rating'),
+      ],
     ),
     Person(
       id: 'pamoja-wear',
@@ -387,7 +478,12 @@ abstract final class Sample {
       about: 'Clothing · 2 days ago',
       bio: 'Shirts and knitwear cut in Mwanza.',
       website: 'pamojawear.co.tz',
-      stats: [('0', 'Campaigns'), ('0', 'Hired'), ('New', 'Rating')],
+      stats: [
+        ('TSH 0', 'Budget spent'),
+        ('0', 'Campaigns'),
+        ('0', 'Hired creators'),
+        ('New', 'Rating'),
+      ],
     ),
   ];
   static const campaigns = [
@@ -729,31 +825,9 @@ abstract final class Sample {
       CampaignItem(ramadan),
       SectionItem(HomeSection.earn),
       SectionItem(HomeSection.tips),
-      PostItem(
-        author: alice,
-        forBrand: 'Case Bar',
-        photo: Photos.fourPhones,
-        caption: 'Four friends, four cases, one sky.',
-        likes: '864',
-        comments: '41',
-      ),
       SectionItem(HomeSection.newBrands),
       CampaignItem(rooftop),
       SectionItem(HomeSection.share),
-      PhotoSetItem(alice, 'Case Bar', [
-        Photos.alice,
-        Photos.goldenHour,
-        Photos.fourPhones,
-        Photos.funkyPhone,
-      ], 'Golden hour, one table, no filter.'),
-      PostItem(
-        author: jovination,
-        forBrand: 'Azania Foods',
-        photo: Photos.reach,
-        caption: 'Breakfast at my mum’s house, one take.',
-        likes: '1.2K',
-        comments: '86',
-      ),
       CampaignItem(funky),
     ],
   );

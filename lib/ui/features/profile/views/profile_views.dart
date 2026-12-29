@@ -8,6 +8,7 @@ import '../../../../app/session.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../../domain/use_cases/post_link.dart';
 import '../../../core/kit.dart';
 import '../../earn/views/earn_creator_views.dart';
 import '../../brand/views/work_review_views.dart';
@@ -90,12 +91,14 @@ class ProfileCover extends StatelessWidget implements KeepsStill {
           ),
           const Gap(4),
           KText(
-            dots([
-              person.isBrand ? person.name : person.handle,
-              if (person.isBrand) person.handle,
-              person.city,
-              person.about.split(' · ').first,
-            ]),
+            dots(
+              {
+                person.isBrand ? person.name : person.handle,
+                if (person.isBrand) person.handle,
+                person.city,
+                person.about.split(' · ').first,
+              }.toList(),
+            ),
             r(16),
             color: Colors.white,
           ),
@@ -142,43 +145,75 @@ class WorkGrid extends StatelessWidget {
                           ? 'Work ${j + 1}'
                           : work[j].title,
                       onTap: onTap == null ? null : () => onTap!(work[j]),
-                      child: Photo(
-                        work[j].photo,
-                        height: 210,
-                        radius: 28,
-                        padding: const EdgeInsets.all(12),
-                        child: Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Glass.photo(
-                            radius: 30,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 6,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 5,
-                              children: [
-                                const KIcon(
-                                  KIcons.heartFill,
-                                  size: 14,
-                                  color: Colors.white,
-                                ),
-                                KText(
-                                  work[j].likes,
-                                  b(12),
-                                  color: Colors.white,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: _WorkTile(work[j]),
                     ),
             ),
         ],
       ),
   ]);
+}
+
+class _WorkTile extends StatelessWidget {
+  const _WorkTile(this.work, {this.height = 210});
+
+  final Work work;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    // Only a link is known, so the play button stands on black.
+    final bare = work.photo.isEmpty && !Skeleton.of(context);
+    final on = bare ? PostLink.of(work.link)?.platform.icon : null;
+    final pill = work.likes.isNotEmpty
+        ? [
+            const KIcon(KIcons.heartFill, size: 14, color: Colors.white),
+            KText(work.likes, b(12), color: Colors.white),
+          ]
+        : [if (on != null) KIcon(on, size: 16, color: Colors.white)];
+    final over = Stack(
+      children: [
+        if (bare)
+          Center(
+            child: KIcon(
+              playsHere(work.link) ? KIcons.playFill : KIcons.link,
+              size: 32,
+              color: Brand.green,
+            ),
+          ),
+        if (pill.isNotEmpty)
+          Align(
+            alignment: Alignment.bottomLeft,
+            child: Glass.photo(
+              radius: 30,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 5,
+                children: pill,
+              ),
+            ),
+          ),
+      ],
+    );
+    if (!bare) {
+      return Photo(
+        work.photo,
+        height: height,
+        radius: 28,
+        padding: const EdgeInsets.all(12),
+        child: over,
+      );
+    }
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: over,
+    );
+  }
 }
 
 /// The photo starts below the status bar, so the camera never covers it.
@@ -245,6 +280,8 @@ class CoverPage extends StatelessWidget {
   );
 }
 
+typedef _Mine = ({Person me, List<AccountPosts>? posts});
+
 class MyProfileView extends StatefulWidget {
   const MyProfileView({super.key});
 
@@ -254,91 +291,162 @@ class MyProfileView extends StatefulWidget {
 
 class _MyProfileViewState extends State<MyProfileView> {
   int _tab = 0;
+  Platform? _platform;
+
+  static Future<_Mine> Function() _load(ProfileRepository r) => () async {
+    final me = r.me(Role.creator);
+    // The profile still opens when the platforms can't be read.
+    final posts = r.topPosts().then<List<AccountPosts>?>(
+      (v) => v,
+      onError: (_) => null,
+    );
+    return (me: await me, posts: await posts);
+  };
 
   @override
   Widget build(BuildContext context) => TabPage(
     role: Role.creator,
     index: 2,
-    child: LoadPage(
+    child: LoadPage<_Mine>(
       keep: true,
-      load: () => context.read<ProfileRepository>().me(Role.creator),
-      placeholder: Sample.jovination,
-      builder: (context, me, loader) => CoverPage(onRefresh: loader.load, [
-        ProfileCover(
-          me,
-          photo: isSample(context) ? Photos.reach : me.photo,
-          buttons: [
-            Btn('Edit profile', () => context.push('/c/profile/edit')),
-            Btn('Share', () => _share(context, me), kind: BtnKind.glass),
-          ],
-          onMore: () => showActions(context, '', [
-            (KIcons.send, 'Share profile', null, () => _share(context, me)),
-            (
-              KIcons.link,
-              'Copy link',
-              personLink(context, me),
-              () => copyText(
-                context,
-                'https://${personLink(context, me)}',
-                'Link copied',
-              ),
-            ),
-            (KIcons.gear, 'Settings', null, () => context.push('/c/settings')),
-          ]),
-        ),
-        StatRow(me.stats),
-        GlassTabs(
-          const ['Posts', 'Portfolio', 'About'],
-          _tab,
-          (i) => setState(() => _tab = i),
-        ),
-        Arrive(_tab, switch (_tab) {
-          0 => WorkGrid(
-            me.portfolio,
-            (w) => context.push(
-              '/c/work-full',
-              extra: WorkSelection(w, author: me),
-            ),
-          ),
-          1 => WorkGrid(
-            me.portfolio.reversed.toList(),
-            (w) => _item(context, me, w),
-          ),
-          _ => VStack(14, [
-            KCard(title: 'About', [
-              KText(me.bio, r(14)),
-              const HairLine(),
-              Fact('Location', me.city),
-              Fact('Makes', me.about),
-              Fact('Price range', creatorPriceLabel(me)),
-            ]),
-            RowsCard([
-              LinkRow(
-                'Reviews',
-                sub: switch (me.stats
-                    .where((s) => s.$2 == 'Rating')
-                    .firstOrNull) {
-                  _ when isSample(context) => '4.9 from 11 campaigns',
-                  (final rating, _) => '$rating out of 5',
-                  null => 'No reviews yet',
-                },
-                icon: KIcons.star,
-                onTap: () => context.push('/c/reviews'),
-              ),
-              LinkRow(
-                'Social accounts',
-                sub: isSample(context)
-                    ? 'Instagram and TikTok'
-                    : 'Instagram, TikTok and YouTube',
-                icon: KIcons.link,
-                onTap: () => context.push('/c/socials'),
-              ),
-            ]),
-          ]),
-        }),
-      ]),
+      load: _load(context.read()),
+      placeholder: (
+        me: Sample.jovination,
+        posts: [
+          (platform: Platform.instagram, posts: Sample.jovination.portfolio),
+          (platform: Platform.tiktok, posts: Sample.otherPosts),
+        ],
+      ),
+      builder: (context, v, loader) =>
+          _page(context, v.me, v.posts, loader.load),
     ),
   );
+
+  Widget _page(
+    BuildContext context,
+    Person me,
+    List<AccountPosts>? posts,
+    Future<void> Function() refresh,
+  ) => CoverPage(onRefresh: refresh, [
+    ProfileCover(
+      me,
+      photo: isSample(context) ? Photos.reach : me.photo,
+      buttons: [
+        Btn('Edit profile', () => context.push('/c/profile/edit')),
+        Btn('Share', () => _share(context, me), kind: BtnKind.glass),
+      ],
+      onMore: () => showActions(context, '', [
+        (KIcons.send, 'Share profile', null, () => _share(context, me)),
+        (
+          KIcons.link,
+          'Copy link',
+          personLink(context, me),
+          () => copyText(
+            context,
+            'https://${personLink(context, me)}',
+            'Link copied',
+          ),
+        ),
+        (KIcons.gear, 'Settings', null, () => context.push('/c/settings')),
+      ]),
+    ),
+    StatRow(me.stats),
+    GlassTabs(
+      const ['Posts', 'Portfolio', 'About'],
+      _tab,
+      (i) => setState(() => _tab = i),
+    ),
+    Arrive(_tab, switch (_tab) {
+      0 => _posts(context, me, posts),
+      1 when me.portfolio.isEmpty => _Start(
+        'Show your best work',
+        'Brands see it with your proposal.',
+        'Add work',
+        () => context.push('/c/portfolio/add'),
+      ),
+      1 => WorkGrid(me.portfolio, (w) => _item(context, me, w)),
+      _ => VStack(14, [
+        KCard(title: 'About', [
+          KText(me.bio, r(14)),
+          const HairLine(),
+          Fact('Location', me.city),
+          Fact('Makes', me.about),
+          Fact('Price range', creatorPriceLabel(me)),
+        ]),
+        RowsCard([
+          LinkRow(
+            'Reviews',
+            sub: switch (me.stats.where((s) => s.$2 == 'Rating').firstOrNull) {
+              _ when isSample(context) => '4.9 from 11 campaigns',
+              (final rating, _) => '$rating out of 5',
+              null => 'No reviews yet',
+            },
+            icon: KIcons.star,
+            onTap: () => context.push('/c/reviews'),
+          ),
+          LinkRow(
+            'Social accounts',
+            sub: isSample(context)
+                ? 'Instagram and TikTok'
+                : 'Instagram, TikTok and YouTube',
+            icon: KIcons.link,
+            onTap: () => context.push('/c/socials'),
+          ),
+        ]),
+      ]),
+    }),
+  ]);
+
+  /// The best posts of one account at a time.
+  Widget _posts(BuildContext context, Person me, List<AccountPosts>? all) {
+    if (all == null) {
+      return _Start(
+        'We couldn’t load your posts',
+        'Pull down to try again.',
+        'Social accounts',
+        () => context.push('/c/socials'),
+      );
+    }
+    if (all.isEmpty) {
+      return _Start(
+        'Show your posts',
+        'Connect an account and your best posts show here.',
+        'Connect an account',
+        () => context.push('/c/socials'),
+      );
+    }
+    final on = all.firstWhere(
+      (a) => a.platform == _platform,
+      orElse: () =>
+          all.firstWhere((a) => a.posts.isNotEmpty, orElse: () => all.first),
+    );
+    return VStack(14, [
+      ChipRow(
+        items: [for (final a in all) a.platform],
+        value: on.platform,
+        label: (p) => p.label,
+        icon: (p) => p.icon,
+        onChanged: (p) => setState(() => _platform = p),
+      ),
+      if (on.posts.isEmpty)
+        _Start(
+          'No posts yet',
+          'Your ${on.platform.label} posts show here after the next update.',
+          'Social accounts',
+          () => context.push('/c/socials'),
+        )
+      else
+        WorkGrid(
+          on.posts,
+          (w) => w.link.isNotEmpty
+              ? openPost(context, w.link, photo: w.photo, title: w.title)
+              : context.push(
+                  '/c/work-full',
+                  extra: WorkSelection(w, author: me, platform: on.platform),
+                ),
+        ),
+    ]);
+  }
 
   void _share(BuildContext context, Person me) =>
       sharePerson(context, me, sub: 'Your public profile');
@@ -388,6 +496,33 @@ class _MyProfileViewState extends State<MyProfileView> {
   ]);
 }
 
+/// Says what belongs here and opens the page that starts it.
+class _Start extends StatelessWidget {
+  const _Start(this.title, this.sub, this.action, this.onAction);
+
+  final String title, sub, action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) => KCard(
+    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 30),
+    gap: 8,
+    [
+      Center(child: KText(title, b(18), align: TextAlign.center)),
+      Center(
+        child: KText(
+          sub,
+          r(14),
+          color: context.k.muted,
+          align: TextAlign.center,
+        ),
+      ),
+      const Gap(4),
+      Center(child: SmallBtn(action, onAction, kind: BtnKind.primary)),
+    ],
+  );
+}
+
 /// Public page of a creator or a brand.
 class PersonView extends StatefulWidget {
   const PersonView(this.id, {super.key});
@@ -418,6 +553,24 @@ class _PersonViewState extends State<PersonView> {
       final hires = role == Role.brand && !p.isBrand;
       final preview = role == Role.admin;
       final creatorPreview = preview && !p.isBrand;
+      if (role == Role.creator &&
+          !p.isBrand &&
+          p.id !=
+              context.read<ProfileRepository>().ownerProfile(Role.creator).id) {
+        // Creators don't see each other until collabs.
+        return KPage(
+          title: 'Profile',
+          children: [
+            EmptyState(
+              photos: const [Photos.joyce, Photos.ben, Photos.jack],
+              title: 'Only brands can open this',
+              sub: 'Look for brands and their campaigns instead.',
+              action: 'Discover brands',
+              onAction: () => context.go('/c/discover'),
+            ),
+          ],
+        );
+      }
       void share() => sharePerson(context, p);
       return CoverPage(onRefresh: loader.load, [
         if (preview)
@@ -449,7 +602,7 @@ class _PersonViewState extends State<PersonView> {
             KText(p.bio, r(14)),
             if (p.website != null)
               LinkRow(
-                p.website!,
+                shortSite(p.website!),
                 sub: 'Website',
                 icon: KIcons.globe,
                 onTap: () => openPublicWebsite(context, p.website!),
@@ -489,25 +642,15 @@ class _PersonViewState extends State<PersonView> {
             (i) => setState(() => _tab = i),
           ),
           Arrive(_tab, switch (_tab) {
-            0 when creatorPreview && p.portfolio.isEmpty => KCard([
-              KText('No public portfolio available', r(14)),
-            ]),
-            0 => WorkGrid(
-              p.portfolio,
-              (w) => context.push(
-                '${home == '/welcome' ? '/guest' : home}/work-full',
-                extra: WorkSelection(w, author: p),
-              ),
-            ),
-            1 => KCard(title: 'Audience', [
-              Fact('Followers', profile.metric('Followers') ?? 'Unavailable'),
-              Fact('Engagement rate', profile.metric('ER') ?? 'Unavailable'),
-            ]),
+            0 => _PublicWork(profile),
+            1 => _PublicStats(profile),
             _ =>
               profile.reviews.isEmpty
                   ? KCard([KText('No public reviews available', r(14))])
                   : VStack(14, [
-                      for (final x in profile.reviews) ReviewCard(x),
+                      _RatingCard(profile),
+                      for (final x in profile.reviews)
+                        ReviewCard(x, small: true),
                     ]),
           }),
         ],
@@ -516,38 +659,210 @@ class _PersonViewState extends State<PersonView> {
   );
 }
 
+/// What a creator made: the work they chose, then the best posts of each
+/// account.
+class _PublicWork extends StatefulWidget {
+  const _PublicWork(this.profile);
+
+  final PublicProfile profile;
+
+  @override
+  State<_PublicWork> createState() => _PublicWorkState();
+}
+
+class _PublicWorkState extends State<_PublicWork> {
+  Platform? _on;
+
+  void _open(Work w) {
+    if (w.link.isNotEmpty && (_on != null || w.photo.isEmpty)) {
+      openPost(context, w.link, photo: w.photo, title: w.title);
+      return;
+    }
+    final home = context.read<Session>().home;
+    context.push(
+      '${home == '/welcome' ? '/guest' : home}/work-full',
+      extra: WorkSelection(w, author: widget.profile.person, platform: _on),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final best = widget.profile.person.portfolio;
+    final posts = widget.profile.posts;
+    if (best.isEmpty && posts.isEmpty) {
+      return KCard([KText('No public portfolio available', r(14))]);
+    }
+    final shown = [
+      if (best.isNotEmpty) null,
+      for (final a in posts) a.platform,
+    ];
+    if (!shown.contains(_on)) _on = shown.first;
+    return VStack(14, [
+      if (posts.isNotEmpty)
+        ChipRow<Platform?>(
+          items: shown,
+          value: _on,
+          label: (p) => p?.label ?? 'Best work',
+          icon: (p) => p?.icon,
+          onChanged: (p) => setState(() => _on = p),
+        ),
+      WorkGrid(
+        _on == null ? best : posts.firstWhere((a) => a.platform == _on).posts,
+        _open,
+      ),
+    ]);
+  }
+}
+
+/// The numbers a brand needs before it invites a creator.
+class _PublicStats extends StatelessWidget {
+  const _PublicStats(this.profile);
+
+  final PublicProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = profile.person;
+    final sample = isSample(context) && profile.accounts.isNotEmpty;
+    final facts = [
+      if (p.priceRange != null) (creatorPriceLabel(p), 'Price range'),
+      if (profile.averageViews case final views?) (views, 'Average views'),
+    ];
+    return VStack(14, [
+      if (facts.isNotEmpty) StatRow(facts),
+      if (sample || profile.history.length > 1)
+        FollowersCard(
+          profile.metric('Followers') ?? '—',
+          profile.history,
+          designed: sample,
+        ),
+      if (profile.accounts.isEmpty)
+        KCard(title: 'Audience', [
+          Fact('Followers', profile.metric('Followers') ?? 'Unavailable'),
+          Fact('Engagement rate', profile.metric('ER') ?? 'Unavailable'),
+        ])
+      else
+        RowsCard(title: 'Audience', gap: 14, [
+          for (final a in profile.accounts)
+            LinkRow(
+              a.platform.label,
+              sub: '${a.handle} · ER ${a.er}',
+              icon: a.platform.icon,
+              onTap: a.link == null
+                  ? null
+                  : () => openPublicWebsite(context, a.link!),
+              trailing: KText(a.followers!, b(16)),
+            ),
+        ]),
+      if (profile.top.isNotEmpty) ...[
+        KText('Top posts', b(18)),
+        TopPosts(profile.top, author: p),
+      ],
+      if (p.bio.isNotEmpty || p.makes.isNotEmpty)
+        KCard(title: 'About', [
+          if (p.bio.isNotEmpty) KText(p.bio, r(14)),
+          if (p.makes.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final m in p.makes)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: context.k.quietStrong),
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: KText(m, b(14)),
+                  ),
+              ],
+            ),
+        ]),
+    ]);
+  }
+}
+
+class _RatingCard extends StatelessWidget {
+  const _RatingCard(this.profile);
+
+  final PublicProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = profile.reviews.length;
+    return KCard([
+      Row(
+        spacing: 16,
+        children: [
+          KText(profile.metrics[2].$1, h(40)),
+          Expanded(
+            child: KText(
+              'From $n ${n == 1 ? 'review' : 'reviews'}',
+              r(15),
+              color: context.k.muted,
+              align: TextAlign.end,
+            ),
+          ),
+        ],
+      ),
+    ]);
+  }
+}
+
 class ReviewCard extends StatelessWidget {
-  const ReviewCard(this.review, {super.key});
+  const ReviewCard(this.review, {super.key, this.small = false});
 
   final Review review;
 
+  /// A row with a round picture instead of the large photo.
+  final bool small;
+
   @override
-  Widget build(BuildContext context) =>
-      KCard(padding: const EdgeInsets.all(6), gap: 0, [
-        Photo(
-          review.photo,
-          height: 170,
-          radius: 28,
-          shade: Shades.tile,
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => small
+      ? KCard(gap: 12, [
+          Row(
+            spacing: 12,
             children: [
-              GlassBadge(review.stars.toStringAsFixed(1)),
-              const Spacer(),
-              KText(review.title, b(17), color: Colors.white),
-              KText(review.person, m(12), color: const Color(0xCCFFFFFF)),
+              Photo.round(review.photo, 44),
+              Expanded(
+                child: TitleSub(
+                  review.title,
+                  review.person.isEmpty ? null : review.person,
+                ),
+              ),
+              Stars(review.stars),
             ],
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(14),
-          child: VStack(10, align: CrossAxisAlignment.start, [
-            Stars(review.stars),
-            KText(review.text, r(15)),
-          ]),
-        ),
-      ]);
+          if (review.text.isNotEmpty) KText(review.text, r(15)),
+        ])
+      : KCard(padding: const EdgeInsets.all(6), gap: 0, [
+          Photo(
+            review.photo,
+            height: 170,
+            radius: 28,
+            shade: Shades.tile,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GlassBadge(review.stars.toStringAsFixed(1)),
+                const Spacer(),
+                KText(review.title, b(17), color: Colors.white),
+                KText(review.person, m(12), color: const Color(0xCCFFFFFF)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: VStack(10, align: CrossAxisAlignment.start, [
+              Stars(review.stars),
+              KText(review.text, r(15)),
+            ]),
+          ),
+        ]);
 }
 
 class Stars extends StatelessWidget {
@@ -934,7 +1249,7 @@ class _PriceRangeViewState extends State<PriceRangeView> {
         VStack(8, [
           KText('What do you charge?', h(32)),
           KText(
-            'Shown on Discover, so brands with the right budget find you.',
+            'Brands see this on Discover.',
             r(16),
             color: context.k.tintText,
           ),
@@ -1074,33 +1389,40 @@ class _AddWorkViewState extends State<AddWorkView> {
 }
 
 /// Followers over time, accounts, audience and best posts.
-class InsightsView extends StatefulWidget {
-  const InsightsView({super.key});
+typedef _Growth = ({String change, List<(String, double)> points});
+
+/// The green card with followers over time.
+class FollowersCard extends StatefulWidget {
+  const FollowersCard(
+    this.followers,
+    this.history, {
+    super.key,
+    this.designed = false,
+  });
+
+  final String followers;
+  final List<(DateTime, int)> history;
+
+  /// Shows the figures of the design instead of [history].
+  final bool designed;
 
   @override
-  State<InsightsView> createState() => _InsightsViewState();
+  State<FollowersCard> createState() => _FollowersCardState();
 }
 
-typedef _Growth = ({
-  String change,
-  List<(String, double)> bars,
-  List<String> notes,
-});
-
-class _InsightsViewState extends State<InsightsView> {
+class _FollowersCardState extends State<FollowersCard> {
   String _period = '6 months';
 
   static const _Growth _designed = (
     change: '+12% since July',
-    bars: [
-      ('Jul', .44),
-      ('Aug', .5),
-      ('Sep', .57),
-      ('Oct', .65),
-      ('Nov', .81),
-      ('Dec', 1),
+    points: [
+      ('Jul', .1),
+      ('Aug', .19),
+      ('Sep', .3),
+      ('Oct', .42),
+      ('Nov', .66),
+      ('Dec', .95),
     ],
-    notes: ['', '+3%', '+4%', '+5%', '+9%'],
   );
 
   /// Up to six moments of the chosen time, each with its last count.
@@ -1115,11 +1437,7 @@ class _InsightsViewState extends State<InsightsView> {
     };
     final days = all.where((d) => !d.$1.isBefore(from)).toList();
     if (days.length < 2) {
-      return (
-        change: 'Growth shows after a few days',
-        bars: const [],
-        notes: const [],
-      );
+      return (change: 'Growth shows after a few days', points: const []);
     }
     final months = _period == '6 months' || _period == 'This year';
     final Iterable<(String, int)> picked;
@@ -1136,7 +1454,8 @@ class _InsightsViewState extends State<InsightsView> {
     }
     final list = picked.toList();
     final shown = list.sublist(max(0, list.length - 6));
-    final top = shown.map((x) => x.$2).reduce(max);
+    final counts = shown.map((x) => x.$2);
+    final low = counts.reduce(min), high = counts.reduce(max);
     String change(int a, int b) {
       if (a == 0) return '';
       final c = ((b - a) * 100 / a).round();
@@ -1145,15 +1464,53 @@ class _InsightsViewState extends State<InsightsView> {
 
     final whole = change(days.first.$2, days.last.$2);
     return (
-      change: whole.isEmpty ? '' : '$whole since ${shortDay(days.first.$1)}',
-      bars: [for (final (l, n) in shown) (l, top == 0 ? 0 : n / top)],
-      notes: [
-        '',
-        for (var i = 1; i < shown.length - 1; i++)
-          change(shown[i - 1].$2, shown[i].$2),
+      change: switch (whole) {
+        '' => '',
+        '0%' => 'No change since ${shortDay(days.first.$1)}',
+        _ => '$whole since ${shortDay(days.first.$1)}',
+      },
+      // The line fills the card between the fewest and the most followers.
+      points: [
+        for (final (l, n) in shown)
+          (l, high == low ? .5 : .1 + .85 * (n - low) / (high - low)),
       ],
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final growth = widget.designed ? _designed : _growth(widget.history);
+    return KCard(color: Brand.green, [
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: VStack(2, align: CrossAxisAlignment.start, [
+              KText('Followers', b(14), color: Colors.black),
+              KText(widget.followers, h(32), color: Colors.black),
+              KText(growth.change, r(12), color: Brand.forest),
+            ]),
+          ),
+          PeriodPill(_period, () async {
+            final p = await pickOne(
+              context,
+              'Show results for',
+              const ['7 days', '30 days', '90 days', '6 months', 'This year'],
+              (s) => s,
+              _period,
+            );
+            if (mounted && p != null) setState(() => _period = p);
+          }),
+        ],
+      ),
+      if (growth.points.length > 1)
+        CurveChart(growth.points, widget.followers, height: 120),
+    ]);
+  }
+}
+
+class InsightsView extends StatelessWidget {
+  const InsightsView({super.key});
 
   @override
   Widget build(BuildContext context) => LoadPage<CreatorInsights>(
@@ -1165,7 +1522,6 @@ class _InsightsViewState extends State<InsightsView> {
     ),
     builder: (context, v, loader) {
       final sample = isSample(context) || Skeleton.of(context);
-      final growth = sample ? _designed : _growth(v.history);
       final on = v.accounts.where((a) => a.connected).toList();
       if (on.isEmpty) {
         return KPage(
@@ -1174,7 +1530,7 @@ class _InsightsViewState extends State<InsightsView> {
             EmptyState(
               photos: const [Photos.joyce, Photos.ben, Photos.jack],
               title: 'Show your numbers',
-              sub: 'Connect at least one account and your followers and engagement show here.',
+              sub: 'Connect an account to see your numbers.',
               action: 'Connect an account',
               onAction: () => context.push('/c/socials'),
             ),
@@ -1196,43 +1552,7 @@ class _InsightsViewState extends State<InsightsView> {
         ),
         children: [
           StatRow([(v.followers, 'Total followers'), (v.er, 'Avg ER')]),
-          KCard(color: Brand.green, [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: VStack(2, align: CrossAxisAlignment.start, [
-                    KText('Followers', b(14), color: Colors.black),
-                    KText(v.followers, h(32), color: Colors.black),
-                    KText(growth.change, r(12), color: Brand.forest),
-                  ]),
-                ),
-                PeriodPill(_period, () async {
-                  final p = await pickOne(
-                    context,
-                    'Show results for',
-                    const [
-                      '7 days',
-                      '30 days',
-                      '90 days',
-                      '6 months',
-                      'This year',
-                    ],
-                    (s) => s,
-                    _period,
-                  );
-                  if (mounted && p != null) setState(() => _period = p);
-                }),
-              ],
-            ),
-            if (growth.bars.length > 1)
-              BarsChart(
-                growth.bars,
-                v.followers,
-                height: 200,
-                notes: growth.notes,
-              ),
-          ]),
+          FollowersCard(v.followers, v.history, designed: sample),
           const MyVideosCard(),
           RowsCard(title: 'By account', gap: 14, [
             for (final a in on)
@@ -1259,40 +1579,53 @@ class _InsightsViewState extends State<InsightsView> {
             ]),
           ],
           if (v.top.isNotEmpty) KText('Top posts', b(18)),
-          for (var i = 0; i < v.top.length; i += 2)
-            Row(
-              spacing: 10,
-              children: [
-                for (final w in v.top.skip(i).take(2))
-                  Expanded(
-                    child: Tap(
-                      label:
-                          '${w.title}, ${w.likes} likes · ${w.comments} comments',
-                      onTap: () => w.link.isNotEmpty
-                          ? openPublicWebsite(context, w.link)
-                          : context.push(
-                              '/c/work-full',
-                              extra: WorkSelection(
-                                w,
-                                author: context
-                                    .read<ProfileRepository>()
-                                    .ownerProfile(Role.creator),
-                              ),
-                            ),
-                      child: PhotoCaption(
-                        w.photo,
-                        w.title,
-                        '${w.likes} likes · ${w.comments} comments',
-                        height: 190,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          TopPosts(v.top),
         ],
       );
     },
   );
+}
+
+/// Posts two by two, each opening where it was posted.
+class TopPosts extends StatelessWidget {
+  const TopPosts(this.posts, {super.key, this.author});
+
+  /// Whose posts these are, when they are not from the signed-in creator.
+  final Person? author;
+
+  final List<Work> posts;
+
+  @override
+  Widget build(BuildContext context) => VStack(10, [
+    for (var i = 0; i < posts.length; i += 2)
+      Row(
+        spacing: 10,
+        children: [
+          for (final w in posts.skip(i).take(2))
+            Expanded(
+              child: Tap(
+                label: '${w.title}, ${w.likes} likes · ${w.comments} comments',
+                onTap: () => w.link.isNotEmpty
+                    ? openPost(context, w.link, photo: w.photo, title: w.title)
+                    : context.push(
+                        context.read<Session>().home == '/welcome'
+                            ? '/guest/work-full'
+                            : '${context.read<Session>().home}/work-full',
+                        extra: WorkSelection(
+                          w,
+                          author:
+                              author ??
+                              context.read<ProfileRepository>().ownerProfile(
+                                Role.creator,
+                              ),
+                        ),
+                      ),
+                child: _WorkTile(w, height: 190),
+              ),
+            ),
+        ],
+      ),
+  ]);
 }
 
 /// Photo with a title and a line at the bottom.
@@ -1395,7 +1728,7 @@ class SocialAccountsView extends StatelessWidget {
       title: 'Social accounts',
       children: [
         KText(
-          'Brands see these followers and ER on your profile. Use public accounts.',
+          'Brands see these numbers. Use public accounts.',
           r(14),
           color: context.k.muted,
         ),

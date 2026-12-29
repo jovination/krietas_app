@@ -97,9 +97,9 @@ void auditFlows() {
     await r.tap('Not yet');
     await r.type('Extended the grip shot.');
     await r.tap('Continue');
+    r.seesFile('lime-case-revision.mp4');
+    r.seesFile('photo-01.jpg');
     for (final text in [
-      'lime-case-revision.mp4',
-      'photo-01.jpg',
       'Lime case unboxing',
       ...Sample.limeCase.needs,
       'Extended the grip shot.',
@@ -130,8 +130,8 @@ void auditFlows() {
     expect(job.postedOn, 'Not yet');
     expect((await data.job('ramadan'))!.status, JobStatus.accepted);
     await r.tap('Update submission');
-    r.sees('lime-case-revision.mp4');
-    r.sees('photo-01.jpg');
+    r.seesFile('lime-case-revision.mp4');
+    r.seesFile('photo-01.jpg');
     await r.close();
   });
 
@@ -181,14 +181,13 @@ void auditFlows() {
         r.sees(alice.idea);
         if (accept) {
           await r.tap('Accept');
-          r.sees('Add project funds');
-          r.sees('Alice');
-          GoRouter.of(t.element(find.byType(Scaffold).last)).pop();
-          await r.settle();
+          r.sees('Alice is hired');
+          await r.tap('Later');
+          r.misses('Add project funds');
           r.sees('Add funds');
         } else {
           await r.tap('Reject');
-          r.sees('Decline Alice’s proposal');
+          r.sees('You can still message Alice');
           await r.tap('Reject');
           r.misses('Alice');
         }

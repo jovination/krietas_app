@@ -578,7 +578,9 @@ class LeadsView extends StatelessWidget {
       (sheet) => StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
           KText(
-            sample ? 'Growth reads public websites and saves what it finds.' : 'Growth reads this website and saves what it finds. It also looks for new businesses on its own.',
+            sample
+                ? 'Growth saves what it finds.'
+                : 'Growth saves what it finds on this website.',
             r(14),
             color: sheet.k.muted,
           ),
@@ -833,12 +835,7 @@ class _EmailCentreViewState extends State<EmailCentreView> {
               ),
             ])
           else
-            KCard([
-              KText(
-                'The shared inbox is connected to another admin, so only the emails you sent show here.',
-                r(14),
-              ),
-            ]),
+            KCard([KText('Only emails you sent show here.', r(14))]),
           ChipRow(
             items: const ['Inbox', 'Sent', 'Tasks'],
             value: _show,
