@@ -7,6 +7,7 @@ import '../../../../data/services/sample_earn.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
+import 'share_earn_card.dart';
 
 KIcons placeIcon(String place) => switch (place) {
   'Instagram' => KIcons.instagram,
@@ -83,36 +84,7 @@ class _InviteViewState extends State<InviteView> {
       onRefresh: loader.load,
       children: [
         KText('Invite people you know', h(32)),
-        KCard(radius: 36, color: k.deep, [
-          KText('Your invitation link', r(14), color: Brand.green),
-          KText(d.link, b(18), color: Colors.white),
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: Btn(
-                  'Copy link',
-                  () => copyText(context, 'https://${d.link}', 'Link copied'),
-                ),
-              ),
-              Expanded(
-                child: Btn(
-                  'Share',
-                  () => shareSheet(
-                    context,
-                    link: d.link,
-                    sub: 'Your invitation link',
-                    photo: context
-                        .read<ProfileRepository>()
-                        .ownerProfile(widget.role)
-                        .photo,
-                  ),
-                  kind: BtnKind.light,
-                ),
-              ),
-            ],
-          ),
-        ]),
+        ShareEarnCard(d, widget.role),
         StatRow([
           ('$visits', 'Link visits'),
           ('$joined', 'Joined'),

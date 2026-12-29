@@ -185,4 +185,38 @@ void main() {
     r.sees('Invite people you know');
     await r.close();
   });
+
+  for (final (role, page, link) in [
+    (Role.creator, '/c/invite', 'https://krietas.com/c/jovination'),
+    (Role.brand, '/b/invite', 'https://krietas.com/invite/azania'),
+  ]) {
+    testWidgets('Invite & earn shows it to a ${role.name}', (t) async {
+      String? copied;
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final r = Robot(t), data = SampleRepositories(delay: Duration.zero);
+      await r.open(role, page, data: data);
+      r.sees('SHARE & EARN');
+      r.misses('Your invitation link');
+      expect(_src(t), data.ownerProfile(role).photo);
+      expect(
+        find.textContaining('in Krietas credit'),
+        role == Role.brand ? findsOneWidget : findsNothing,
+      );
+      await r.tap('Copy');
+      expect(copied, link);
+      await t.pump(const Duration(seconds: 2));
+      await r.tap('Share');
+      r.sees('Your invitation link');
+      await r.close();
+    });
+  }
 }

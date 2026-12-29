@@ -7,8 +7,6 @@ import '../../../../domain/models/earn.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
-import '../../account/views/own_picture.dart';
-import 'share_loop.dart';
 
 /// Campaigns that pay for every view, side by side.
 class EarnCarousel extends StatelessWidget {
@@ -220,91 +218,6 @@ class NewBrandsCard extends StatelessWidget {
         ),
       ),
     ]);
-  }
-}
-
-/// The invite card in the look of krietas.com.
-class ShareEarnCard extends StatelessWidget {
-  const ShareEarnCard(this.invites, {super.key});
-
-  final Invites invites;
-
-  @override
-  Widget build(BuildContext context) =>
-      OwnPicture(Role.creator, (own) => _card(context, own ?? ''));
-
-  Widget _card(BuildContext context, String photo) {
-    final link = invites.link;
-    const side = EdgeInsets.symmetric(horizontal: 24);
-    return KCard(
-      color: ShareLoop.forest,
-      gap: 14,
-      padding: const EdgeInsets.only(top: 20, bottom: 24),
-      [
-        Tap(
-          onTap: () => context.push('/c/invite'),
-          child: VStack(20, [
-            ShareLoop(photo),
-            Padding(
-              padding: side,
-              child: VStack(14, [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: KText(
-                    'SHARE & EARN',
-                    const TextStyle(
-                      fontFamily: 'Luckiest Guy',
-                      fontSize: 44,
-                      height: .9,
-                      letterSpacing: .88,
-                    ),
-                    color: Brand.green,
-                  ),
-                ),
-                KText(
-                  'Earn up to ${tsh(invites.reward)} for each person you '
-                  'invite when they sign up, complete their profile and earn '
-                  'a verified badge.',
-                  r(16),
-                  color: const Color(0xFFE8EBE6),
-                ),
-              ]),
-            ),
-          ]),
-        ),
-        Padding(
-          padding: side,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 54),
-            padding: const EdgeInsets.fromLTRB(18, 4, 8, 4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: const Color(0x668FF466)),
-            ),
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(child: KText(link, b(14), color: Brand.green, max: 1)),
-                CopyPill('https://$link'),
-              ],
-            ),
-          ),
-        ),
-        Padding(
-          padding: side,
-          child: Btn(
-            'Share',
-            () => shareSheet(
-              context,
-              link: link,
-              sub: 'Your invite link',
-              photo: photo,
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }
 

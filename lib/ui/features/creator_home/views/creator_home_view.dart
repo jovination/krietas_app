@@ -11,6 +11,7 @@ import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
 import '../../campaigns/views/campaign_views.dart';
 import '../../guest/views/guest_views.dart';
+import '../../account/views/share_earn_card.dart';
 import 'home_sections.dart';
 
 typedef _Home = ({
@@ -103,7 +104,11 @@ class CreatorHomeView extends StatelessWidget {
                 HomeSection.earn => EarnCarousel(home.earn, home.sent),
                 HomeSection.tips => TipsCard(home.tips),
                 HomeSection.newBrands => NewBrandsCard(home.data.newBrands),
-                HomeSection.share => ShareEarnCard(home.invites!),
+                HomeSection.share => ShareEarnCard(
+                  home.invites!,
+                  Role.creator,
+                  opens: '/c/invite',
+                ),
               },
             },
         ],
