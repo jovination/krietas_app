@@ -51,12 +51,13 @@ class ApiMobileMoney implements MobileMoney {
 
   @override
   PhonePayment views(EarnCampaign c, String network, String phone) => _begin(
-    '/b/earn/${c.id}/pay',
+    '${c.byKrietas ? '/a' : '/b'}/earn/${c.id}/pay',
     FundingTotal(c.budget).total,
     network,
     phone,
-    ask: '/earn/campaigns/${c.id}/fund',
-    check: '/earn/campaigns/${c.id}/fund/sync-status',
+    ask: '${c.byKrietas ? '/admin' : ''}/earn/campaigns/${c.id}/fund',
+    check:
+        '${c.byKrietas ? '/admin' : ''}/earn/campaigns/${c.id}/fund/sync-status',
     read: (a) => a.str('payment_status', a.str('status')),
   );
 

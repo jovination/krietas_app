@@ -56,7 +56,7 @@ class DemoMobileMoney implements MobileMoney {
 
   @override
   DemoPayment views(EarnCampaign c, String network, String phone) => _begin(
-    '/b/earn/${c.id}/pay',
+    '${c.byKrietas ? '/a' : '/b'}/earn/${c.id}/pay',
     FundingTotal(c.budget).total,
     network,
     phone,

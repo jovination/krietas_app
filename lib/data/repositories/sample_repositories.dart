@@ -167,8 +167,12 @@ class SampleRepositories extends SampleStore
     now: paymentClock,
     recordFunding: recordFunding,
     recordViews: (campaign) {
-      recordViews(campaign);
-      putEarn(campaign.copyWith(stage: EarnStage.review, note: 'Sent today'));
+      if (campaign.byKrietas) {
+        putEarn(campaign.copyWith(stage: EarnStage.open, note: ''));
+      } else {
+        recordViews(campaign);
+        putEarn(campaign.copyWith(stage: EarnStage.review, note: 'Sent today'));
+      }
       changed();
     },
     grantBadge: (role) {

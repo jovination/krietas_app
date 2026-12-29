@@ -254,9 +254,18 @@ void adminEarn() {
     r.misses('Late reviews');
   });
 
-  flow('the team posts its own campaign', Role.admin, '/a/campaigns', (
-    r,
-  ) async {
+  testWidgets('the team pays before creators see its own campaign', (t) async {
+    final semantics = t.ensureSemantics();
+    final r = Robot(t);
+    var status = PaymentStatus.pending;
+    final data = SampleRepositories(
+      delay: Duration.zero,
+      paymentStatus: (_) => status,
+    );
+    Future<EarnStage> stage() async => (await data.earnCampaigns())
+        .firstWhere((c) => c.title == 'Krietas in one word')
+        .stage;
+    await r.open(Role.admin, '/a/campaigns', data: data);
     await r.tap('Create and earn');
     r.misses('Funky phone launch');
     await r.tap('New Create and earn');
@@ -268,13 +277,75 @@ void adminEarn() {
     await r.tap('Continue');
     r.sees('1,000,000');
     await r.tap('Continue');
-    await r.tap('Post campaign');
-    r.sees('Your campaign is live');
+    r.sees('Creators see it once it’s paid.');
+    await r.tap('Continue to payment');
+    // The 10% fee is on top, as for a brand.
+    r.sees('Krietas fee (10%)');
+    r.sees('TSH 100,000');
+    r.sees('Add your number');
+    await r.tap('Add');
+    await r.type('0754 000 222');
+    await r.tap('Save number');
+    r.sees('0754 000 222');
+    await r.tap('Pay TSH 1,116,500');
+    r.sees('Waiting for confirmation');
+    expect(await stage(), EarnStage.draft);
+    status = PaymentStatus.confirmed;
+    await t.pump(const Duration(seconds: 1));
+    await r.settle();
+    r.sees('Payment received');
+    r.sees('Creators can join now.');
+    expect(await stage(), EarnStage.open);
     await r.tap('See campaign');
     r.sees('Krietas in one word');
     await r.tap('Videos');
     r.sees('No videos yet');
+    await r.close();
+    semantics.dispose();
   });
+
+  flow('the team finds a campaign it has not paid for', Role.admin, '/a/earn', (
+    r,
+  ) async {
+    r.misses('Not paid yet');
+    await r.tap('New Create and earn');
+    await r.type('Half an idea');
+    await r.tap('Leave');
+    await r.tap('Save and leave');
+    await r.tap('Half an idea');
+    r.sees('Check and pay');
+    await r.tap('Continue to payment');
+    r.sees('Add your number');
+  });
+
+  testWidgets('the team opens its draft from the list and the campaign', (
+    t,
+  ) async {
+    final semantics = t.ensureSemantics();
+    final r = Robot(t);
+    final data = SampleRepositories(delay: Duration.zero);
+    final open = (await data.earnCampaigns()).firstWhere((c) => c.byKrietas);
+    await data.saveEarn(open.copyWith(stage: EarnStage.draft));
+    await r.open(Role.admin, '/a/earn', data: data);
+    r.sees('Not paid yet');
+    r.sees('Creators see it once it’s paid');
+    await r.close();
+    await r.open(Role.admin, '/a/earn/${open.id}', data: data);
+    r.sees('Not paid yet');
+    await r.tap('Continue to payment');
+    r.sees('Add your number');
+    await r.close();
+    semantics.dispose();
+  });
+
+  flow(
+    'the team never pays for a brand',
+    Role.admin,
+    '/a/earn/before-work/pay',
+    (r) async {
+      r.sees('Not here any more');
+    },
+  );
 
   flow(
     'a brand still decides its own videos',

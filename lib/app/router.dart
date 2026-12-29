@@ -748,19 +748,18 @@ List<RouteBase> _earn(Role role) => [
       tab: s.number('tab').clamp(0, 2),
     ),
     routes: [
-      if (role == Role.brand) ...[
-        GoRoute(
-          path: 'pay',
-          builder: (_, s) => EarnPayView(s.id),
-          routes: [
-            GoRoute(
-              path: 'confirm',
-              builder: (_, s) => EarnConfirmView(s.id, s.attempt),
-            ),
-          ],
-        ),
+      GoRoute(
+        path: 'pay',
+        builder: (_, s) => EarnPayView(s.id, role),
+        routes: [
+          GoRoute(
+            path: 'confirm',
+            builder: (_, s) => EarnConfirmView(s.id, role, s.attempt),
+          ),
+        ],
+      ),
+      if (role == Role.brand)
         GoRoute(path: 'sent', builder: (_, s) => EarnSentView(s.id)),
-      ],
     ],
   ),
 ];

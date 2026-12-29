@@ -73,7 +73,17 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
       footer: [
         if (widget.role == Role.admin && c.stage == EarnStage.review)
           ..._check(context, c)
-        else if (widget.role == Role.brand && c.stage == EarnStage.changes)
+        else if (mine && c.stage == EarnStage.draft) ...[
+          Btn(
+            'Continue to payment',
+            () => context.push('$_base/earn/${c.id}/pay'),
+          ),
+          Btn(
+            'Edit campaign',
+            () => context.push('$_base/earn/new?from=${c.id}'),
+            kind: BtnKind.light,
+          ),
+        ] else if (widget.role == Role.brand && c.stage == EarnStage.changes)
           Btn(
             'Edit and submit again',
             () => context.push('/b/earn/new?from=${c.id}'),
@@ -103,7 +113,10 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
           KCard([
             ...earnFacts(c),
             Fact('Creators paid', '${c.payAfter} days after approval'),
-            Fact('Money held', tsh(c.held ?? c.budget)),
+            if (c.stage == EarnStage.draft)
+              const Fact('Payment', 'Not paid yet')
+            else
+              Fact('Money held', tsh(c.held ?? c.budget)),
           ]),
           KCard([KText('The brief', b(16)), LongText(c.brief, r(14))]),
           if (widget.role == Role.brand && c.stage == EarnStage.review)
@@ -432,6 +445,9 @@ class AdminEarnView extends StatelessWidget {
           v.campaigns.where((c) => c.stage == EarnStage.open).toList()..sort(
             (a, z) => (z.byKrietas ? 1 : 0).compareTo(a.byKrietas ? 1 : 0),
           );
+      final drafts = v.campaigns
+          .where((c) => c.stage == EarnStage.draft && c.byKrietas)
+          .toList();
       final late = v.videos.where((x) => x.late).toList();
       Widget head(String t, int n) => Row(
         children: [
@@ -476,7 +492,19 @@ class AdminEarnView extends StatelessWidget {
                   onTap: () => context.push('/a/earn/video/${x.id}'),
                 ),
           ],
-          if (running.isEmpty && check.isEmpty)
+          if (drafts.isNotEmpty) ...[
+            head('Not paid yet', drafts.length),
+            for (final c in drafts)
+              StatusCard(
+                photo: c.photo,
+                title: c.title,
+                sub: 'Creators see it once it’s paid',
+                status: 'Draft',
+                tone: Tone.quiet,
+                onTap: () => context.push('/a/earn/new?from=${c.id}'),
+              ),
+          ],
+          if (running.isEmpty && check.isEmpty && drafts.isEmpty)
             EmptyState(
               photos: const [Photos.reach, Photos.friends, Photos.funkyPhone],
               title: 'No campaigns yet',
@@ -484,7 +512,7 @@ class AdminEarnView extends StatelessWidget {
               action: 'New Create and earn',
               onAction: () => context.push('/a/earn/new'),
             )
-          else
+          else if (running.isNotEmpty)
             head('Campaigns', running.length),
           MoreList([
             for (final c in running)
