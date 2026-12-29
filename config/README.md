@@ -18,7 +18,8 @@ Push also needs the APNs key uploaded in Firebase, and `FIREBASE_SERVICE_ACCOUNT
 
 ## Android signing
 
-Create `android/key.properties` (git ignores it):
+Run `scripts/make-upload-key.sh` in a terminal. It asks for a password, makes the key in your home
+folder and writes `android/key.properties` (git ignores it):
 
     storeFile=/full/path/to/upload-keystore.jks
     storePassword=…
