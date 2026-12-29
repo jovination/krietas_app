@@ -19,6 +19,10 @@ class MemorySettings implements SettingsRepository {
   @override
   String theme = 'light';
   @override
+  bool pushOff = false;
+  @override
+  Future<void> setPushOff(bool off) async => pushOff = off;
+  @override
   Future<void> setRole(Role? r) async => role = r;
   @override
   Future<void> setSeenIntro() async {}

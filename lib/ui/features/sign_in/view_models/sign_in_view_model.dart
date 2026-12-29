@@ -7,7 +7,10 @@ import '../../../core/answers.dart';
 
 /// Email first, then a 4-digit code. Shared by sign up and log in.
 class SignInViewModel extends ChangeNotifier {
-  SignInViewModel(this._auth, {this.isNew = false});
+  SignInViewModel(this._auth, {this.isNew = false, this.invitation});
+
+  /// Code of the invitation link that brought a new person.
+  final String? invitation;
 
   /// A new account sends its name along.
   final bool isNew;
@@ -66,7 +69,12 @@ class SignInViewModel extends ChangeNotifier {
     _set(() => busy = true);
     SignInStep? step;
     await worked(() async {
-      step = await _auth.checkCode(email.trim(), code, name: _name);
+      step = await _auth.checkCode(
+        email.trim(),
+        code,
+        name: _name,
+        invitation: invitation,
+      );
     }());
     _set(() {
       busy = false;

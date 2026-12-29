@@ -24,6 +24,18 @@ class ApiRepositories extends ApiStore
     };
   }
 
+  @override
+  Future<void> block(String id, String name) async {
+    await super.block(id, name);
+    unawaited(messages.refresh());
+  }
+
+  @override
+  Future<void> unblock(String id) async {
+    await super.unblock(id);
+    unawaited(messages.refresh());
+  }
+
   final _signedOut = StreamController<void>.broadcast();
 
   @override

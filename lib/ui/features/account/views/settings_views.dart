@@ -2,6 +2,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../app/build_config.dart';
+import '../../../../app/phone_alerts.dart';
 import '../../../../app/session.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
@@ -69,6 +71,12 @@ List<Widget> commonSettings(
       icon: KIcons.shieldTick,
       onTap: () => context.push('$home/settings/passkeys'),
     ),
+    if (!mine)
+      LinkRow(
+        'Blocked people',
+        icon: KIcons.closeCircle,
+        onTap: () => context.push('$home/settings/blocked'),
+      ),
     // Assistants are linked on krietas.com.
     if (!mine && isSample(context))
       LinkRow(
@@ -632,14 +640,14 @@ class PasskeysView extends StatelessWidget {
     (context, a, save) => KPage(
       title: 'Passkeys',
       footer: [
-        if (isSample(context))
-          Btn('Add a passkey', () {
-            save(
-              a.copyWith(
-                passkeys: [...a.passkeys, ('New passkey', '27 Dec 2026')],
-              ),
-            );
-            toast(context, 'Passkey added');
+        if (isSample(context) || BuildConfig.passkeys)
+          Btn('Add a passkey', () async {
+            var added = false;
+            final accounts = context.read<AccountRepository>();
+            await worked(() async {
+              added = await accounts.addPasskey();
+            }());
+            if (added && context.mounted) toast(context, 'Passkey added');
           }),
       ],
       children: [
@@ -648,7 +656,7 @@ class PasskeysView extends StatelessWidget {
           'Sign in with your face',
           'Use your face, fingerprint or phone PIN.',
         ),
-        if (!isSample(context))
+        if (!isSample(context) && !BuildConfig.passkeys)
           KText('Add passkeys on krietas.com.', r(14), color: context.k.muted),
         if (a.passkeys.isNotEmpty)
           RowsCard([
@@ -742,6 +750,48 @@ class AppsView extends StatelessWidget {
   });
 }
 
+/// People this person blocked, to let them back in.
+class BlockedView extends StatelessWidget {
+  const BlockedView({super.key});
+
+  @override
+  Widget build(BuildContext context) => LoadPage<List<Blocked>>(
+    load: context.read<AccountRepository>().blocked,
+    placeholder: const [(id: '', name: 'Someone')],
+    builder: (context, people, _) => KPage(
+      title: 'Blocked people',
+      children: [
+        KText(
+          people.isEmpty
+              ? 'You haven’t blocked anyone.'
+              : 'You and they can’t send each other messages.',
+          r(14),
+          color: context.k.muted,
+        ),
+        if (people.isNotEmpty)
+          RowsCard([
+            for (final p in people)
+              LinkRow(
+                p.name,
+                icon: KIcons.profile,
+                trailing: Tap(
+                  label: 'Unblock ${p.name}',
+                  onTap: () => unblockPerson(context, p.id, p.name),
+                  child: SizedBox(
+                    height: 44,
+                    child: Center(
+                      widthFactor: 1,
+                      child: KText('Unblock', b(14)),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+      ],
+    ),
+  );
+}
+
 class SwitchRow extends StatelessWidget {
   const SwitchRow(this.title, this.on, this.onChanged, {super.key, this.sub});
 
@@ -787,13 +837,26 @@ class AlertsView extends StatelessWidget {
       ),
       sub: sub,
     );
+    final phone = context.watch<PhoneAlerts>();
     return KPage(
       title: 'Notifications',
       children: [
         RowsCard([
           row('In the app', 'Alerts in your bell'),
           row('Email', 'Updates sent to your inbox'),
-          if (isSample(context)) row('Push', 'On this phone'),
+          if (isSample(context))
+            row('Push', 'On this phone')
+          else if (phone.available)
+            SwitchRow('Push', phone.on, () async {
+              if (phone.on) return phone.turnOff();
+              if (!await phone.turnOn() && context.mounted) {
+                toast(
+                  context,
+                  'Allow notifications in your phone’s settings first',
+                  icon: KIcons.bell,
+                );
+              }
+            }, sub: 'On this phone'),
         ]),
         KText('What you hear about', b(14), color: context.k.muted),
         RowsCard([

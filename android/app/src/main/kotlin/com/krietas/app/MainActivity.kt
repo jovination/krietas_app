@@ -37,6 +37,7 @@ class MainActivity : FlutterActivity() {
         camera = CameraViewFactory(this, flutterEngine.dartExecutor.binaryMessenger).also {
             flutterEngine.platformViewsController.registry.registerViewFactory("krietas/camera", it)
         }
+        Passkeys(this).register(flutterEngine.dartExecutor.binaryMessenger)
         Secrets(this).register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "krietas/browser")
             .setMethodCallHandler { call, result ->

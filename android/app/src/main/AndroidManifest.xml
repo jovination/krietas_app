@@ -34,6 +34,17 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Pages of krietas.com the app can show, see lib/app/web_links.dart. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="krietas.com"/>
+                <data android:pathPrefix="/r/"/>
+                <data android:pathPrefix="/creator/campaigns/"/>
+                <data android:pathPrefix="/creator/brands/"/>
+                <data android:pathPrefix="/creator/earn/"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

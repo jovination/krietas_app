@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
 import '../../domain/models/models.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
+import '../../domain/use_cases/versions.dart';
+import '../passkeys/passkeys.dart';
 import '../uploads/upload.dart';
 import 'api_json.dart';
 import 'api_store.dart';
 
-mixin ApiAuth on ApiStore implements AuthRepository, AccountRepository {
+mixin ApiAuth on ApiStore
+    implements AuthRepository, AccountRepository, PushDevices, AppVersions {
   // Signing in ----------------------------------------------------------------
 
   String? _pending;
@@ -22,16 +28,68 @@ mixin ApiAuth on ApiStore implements AuthRepository, AccountRepository {
   );
 
   @override
-  Future<SignInStep> checkCode(String email, String code, {String? name}) =>
-      _step(
-        () => api.post('/auth/otp/verify', {
-          'email': email,
-          'code': code,
-          'name': ?name,
-          // The page for new accounts says that Krietas is for 18 and older.
-          if (name != null) 'age_confirmed': true,
-        }),
+  Future<SignInStep> checkCode(
+    String email,
+    String code, {
+    String? name,
+    String? invitation,
+  }) => _step(
+    () => api.post('/auth/otp/verify', {
+      'email': email,
+      'code': code,
+      'name': ?name,
+      'ref': ?invitation,
+      // The page for new accounts says that Krietas is for 18 and older.
+      if (name != null) 'age_confirmed': true,
+    }),
+  );
+
+  @override
+  Future<String?> inviter(String code) async {
+    try {
+      final found = await api.map(
+        '/referrals/invite/${Uri.encodeComponent(code)}',
       );
+      return found.text('inviter');
+    } on ApiException {
+      return null;
+    } on OfflineException {
+      return null;
+    }
+  }
+
+  /// The passkeys of this phone. Tests use their own.
+  Passkeys passkeys = const PhonePasskeys();
+
+  /// Asks for the options at [path], lets [ask] show them to the person and
+  /// sends the answer back. Null when the person changed their mind.
+  Future<dynamic> _passkey(
+    String path,
+    Future<Map<String, Object?>?> Function(Map<String, Object?>) ask,
+  ) async {
+    final options = Json.from(await api.post('$path/options', {}) as Map);
+    final credential = await ask(
+      (options['publicKey']! as Map).cast<String, Object?>(),
+    );
+    return credential == null
+        ? null
+        : api.post('$path/verify', {
+            'ceremony': options.str('ceremony'),
+            'credential': credential,
+          });
+  }
+
+  @override
+  Future<SignInStep?> signInWithPasskey() => attempt(() async {
+    final answer = await _passkey('/auth/passkeys/login', passkeys.use);
+    return answer == null ? null : _signedIn(Json.from(answer as Map));
+  });
+
+  @override
+  Future<bool> addPasskey() => change(
+    () async =>
+        await _passkey('/auth/passkeys/register', passkeys.create) != null,
+  );
 
   @override
   Future<SignInStep> checkTwoStep(String code) => _step(
@@ -51,6 +109,10 @@ mixin ApiAuth on ApiStore implements AuthRepository, AccountRepository {
     } on OfflineException catch (e) {
       return change(() => throw e);
     }
+    return _signedIn(answer);
+  }
+
+  Future<SignInStep> _signedIn(Json answer) async {
     if (answer.flag('requires_2fa')) {
       _pending = answer.str('pending_token');
       return const NeedsTwoStep();
@@ -102,6 +164,29 @@ mixin ApiAuth on ApiStore implements AuthRepository, AccountRepository {
           .post('/auth/logout', {'refresh_token': refresh})
           .then<void>((_) {}, onError: (_) {}),
     );
+  }
+
+  @override
+  Future<void> savePushDevice(String token) => api.put('/me/push-devices', {
+    'token': token,
+    'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+  });
+
+  @override
+  Future<void> dropPushDevice(String token) =>
+      api.post('/me/push-devices/remove', {'token': token});
+
+  @override
+  Future<String?> updateFor(String version) async {
+    final all = await api.map('/platform/app-version');
+    final mine = all.child(
+      defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+    );
+    final store = mine?.text('store_url');
+    // Without a store to go to, asking would only lock people out.
+    return store != null && isOlder(version, mine!.str('minimum'))
+        ? store
+        : null;
   }
 
   // The account ---------------------------------------------------------------
@@ -434,6 +519,19 @@ mixin ApiAuth on ApiStore implements AuthRepository, AccountRepository {
           'page': '/app',
         });
       });
+
+  @override
+  Future<List<Blocked>> blocked() async => [
+    for (final p in await api.list('/me/blocks'))
+      (id: p.str('user_id'), name: p.str('name')),
+  ];
+
+  @override
+  Future<void> block(String id, String name) =>
+      change(() => api.put('/me/blocks/$id', {}));
+
+  @override
+  Future<void> unblock(String id) => change(() => api.delete('/me/blocks/$id'));
 
   @override
   Future<void> report(

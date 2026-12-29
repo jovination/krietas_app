@@ -39,13 +39,20 @@ import '../ui/features/welcome/views/intro_view.dart';
 import '../ui/features/welcome/views/welcome_view.dart';
 import '../ui/features/work/views/work_views.dart';
 import '../ui/features/socials/view_models/socials_view_model.dart';
+import 'build_config.dart';
+import 'phone_alerts.dart';
 import 'session.dart';
+import 'web_links.dart';
 
 GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
   initialLocation: start,
   refreshListenable: session,
   redirect: (context, state) {
     final at = state.uri.path;
+    // This version is too old, so nothing else opens.
+    if (session.update != null) return at == '/update' ? null : '/update';
+    // A page of krietas.com that opened the app.
+    if (webLink(state.uri, session.role) case final page?) return page;
     // Someone who is signed in has nothing to wait for on the opening page.
     if (at == '/' && session.role != null) return session.home;
     final private = RegExp(r'^/[cba](/|$)').hasMatch(at);
@@ -79,6 +86,7 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
       pageBuilder: (c, s) => _fade(c, s, const WelcomeView()),
     ),
     GoRoute(path: '/update', builder: (_, _) => const UpdateView()),
+    GoRoute(path: '/admin-web', builder: (_, _) => const AdminOnWebView()),
     GoRoute(
       path: '/campaigns/:id',
       redirect: (_, s) =>
@@ -95,8 +103,10 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
     ),
     GoRoute(
       path: '/invited',
-      builder: (_, s) =>
-          InvitedView(inviterId: s.uri.queryParameters['from'] ?? ''),
+      builder: (_, s) => InvitedView(
+        inviterId: s.uri.queryParameters['from'] ?? '',
+        code: s.uri.queryParameters['code'] ?? '',
+      ),
     ),
     GoRoute(path: '/sign-up', builder: (_, _) => const SignInView(isNew: true)),
     GoRoute(
@@ -188,8 +198,11 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
         title: 'Hear it first',
         sub: 'We’ll tell you when a brand replies or money arrives.',
         action: 'Turn on notifications',
-        onAction: () =>
-            c.go(c.read<Session>().finishEntry(c.read<Session>().home)),
+        onAction: () async {
+          await c.read<PhoneAlerts>().turnOn();
+          if (!c.mounted) return;
+          c.go(c.read<Session>().finishEntry(c.read<Session>().home));
+        },
         second: 'Not now',
         onSecond: () =>
             c.go(c.read<Session>().finishEntry(c.read<Session>().home)),
@@ -502,201 +515,207 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
         ),
       ],
     ),
-    ShellRoute(
-      pageBuilder: (c, s, child) =>
-          _fade(c, s, RoleShell(role: Role.admin, child: child)),
-      routes: [
-        GoRoute(
-          path: '/a',
-          pageBuilder: (c, s) => _tab(c, s, const AdminHomeView()),
-          routes: [
-            GoRoute(
-              path: 'menu',
-              pageBuilder: (_, s) =>
-                  _side(s, const Scaffold(body: MenuPanel(role: Role.admin))),
-            ),
-            GoRoute(
-              path: 'public/:id',
-              builder: (_, s) => CampaignDetailView(s.id, readOnly: true),
-            ),
-            GoRoute(
-              path: 'reviews',
-              builder: (_, _) => const ChecksView(),
-              routes: [
-                GoRoute(path: ':id', builder: (_, s) => CheckView(s.id)),
-              ],
-            ),
-            GoRoute(
-              path: 'users',
-              builder: (_, _) => const UsersView(),
-              routes: [
-                GoRoute(
-                  path: ':id',
-                  builder: (_, s) => UserView(s.id),
-                  routes: [
-                    GoRoute(
-                      path: 'public-profile',
-                      builder: (_, s) => PersonView(s.id),
-                    ),
-                    GoRoute(
-                      path: 'edit',
-                      builder: (_, s) => EditUserView(s.id),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            GoRoute(
-              path: 'campaigns',
-              builder: (_, _) => const AdminCampaignsView(),
-              routes: [
-                GoRoute(
-                  path: ':id',
-                  builder: (_, s) => CampaignReviewView(s.id),
-                ),
-              ],
-            ),
-            GoRoute(path: 'earn', builder: (_, _) => const AdminEarnView()),
-            ..._earn(Role.admin),
-            GoRoute(
-              path: 'applications',
-              builder: (_, _) => const AdminApplicationsView(),
-            ),
-            GoRoute(
-              path: 'deliverables',
-              builder: (_, _) => const AdminWorkView(),
-            ),
-            GoRoute(
-              path: 'funds',
-              builder: (_, _) => const FundsView(),
-              routes: [
-                GoRoute(
-                  path: ':id',
-                  builder: (_, s) => FundView(s.id),
-                  routes: [
-                    GoRoute(
-                      path: 'released',
-                      builder: (_, s) => FundReleasedView(s.id),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            GoRoute(
-              path: 'withdrawals',
-              builder: (_, _) => const PayoutsView(),
-              routes: [
-                GoRoute(
-                  path: ':id',
-                  builder: (_, s) => PayoutView(s.id),
-                  routes: [
-                    GoRoute(
-                      path: 'sent',
-                      builder: (_, s) => PayoutSentView(s.id),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            GoRoute(
-              path: 'transactions',
-              builder: (_, _) => PlatformMovesView(),
-            ),
-            GoRoute(
-              path: 'earnings',
-              builder: (_, _) => const PlatformEarningsView(),
-            ),
-            GoRoute(
-              path: 'reports',
-              builder: (_, _) => const ReportsView(),
-              routes: [
-                GoRoute(path: ':id', builder: (_, s) => ReportView(s.id)),
-              ],
-            ),
-            GoRoute(
-              path: 'messages',
-              builder: (_, _) => const ContactNotesView(),
-            ),
-            GoRoute(
-              path: 'referrals',
-              builder: (_, _) => const ReferralsView(),
-            ),
-            GoRoute(path: 'sources', builder: (_, _) => const SourcesView()),
-            GoRoute(
-              path: 'analytics',
-              builder: (_, _) => const PlatformNumbersView(),
-            ),
-            GoRoute(
-              path: 'insights',
-              builder: (_, _) => const SocialNumbersView(),
-            ),
-            GoRoute(
-              path: 'activity',
-              builder: (_, _) => const ActivityLogView(),
-            ),
-            GoRoute(path: 'budgets', builder: (_, _) => const BudgetsView()),
-            GoRoute(path: 'friday', builder: (_, _) => const FridayView()),
-            GoRoute(path: 'agents', builder: (_, _) => const AgentsView()),
-            GoRoute(
-              path: 'ai-reports',
-              builder: (_, _) => const AiReportsView(),
-            ),
-            GoRoute(
-              path: 'knowledge',
-              builder: (_, _) => const KnowledgeView(),
-            ),
-            GoRoute(path: 'ai-setup', builder: (_, _) => const AiSetupView()),
-            GoRoute(
-              path: 'leads',
-              builder: (_, _) => const LeadsView(),
-              routes: [GoRoute(path: ':id', builder: (_, s) => LeadView(s.id))],
-            ),
-            GoRoute(
-              path: 'email',
-              builder: (_, _) => const EmailCentreView(),
-              routes: [
-                GoRoute(
-                  path: 'new',
-                  builder: (_, s) =>
-                      NewMailView(to: s.uri.queryParameters['to']),
-                ),
-                GoRoute(path: ':id', builder: (_, s) => MailView(s.id)),
-              ],
-            ),
-            GoRoute(
-              path: 'platform',
-              builder: (_, _) => const PlatformView(),
-              routes: [
-                GoRoute(
-                  path: ':name',
-                  builder: (_, s) => PlatformPart(s.pathParameters['name']!),
-                ),
-              ],
-            ),
-            GoRoute(path: 'provider', builder: (_, _) => const ProviderView()),
-            GoRoute(
-              path: 'admins',
-              builder: (_, _) => const AdminInvitesView(),
-            ),
-            GoRoute(
-              path: 'settings/name',
-              builder: (_, _) =>
-                  const NameView(Role.admin, onLegalName: updateLegalName),
-            ),
-            GoRoute(
-              path: 'settings',
-              builder: (_, _) => const AdminSettingsView(),
-            ),
-            GoRoute(
-              path: 'discover',
-              builder: (_, _) => const AdminDiscoverView(),
-            ),
-            GoRoute(path: 'search', builder: (_, _) => const UsersView()),
-            ..._shared(Role.admin),
-          ],
-        ),
-      ],
-    ),
+    if (BuildConfig.admin)
+      ShellRoute(
+        pageBuilder: (c, s, child) =>
+            _fade(c, s, RoleShell(role: Role.admin, child: child)),
+        routes: [
+          GoRoute(
+            path: '/a',
+            pageBuilder: (c, s) => _tab(c, s, const AdminHomeView()),
+            routes: [
+              GoRoute(
+                path: 'menu',
+                pageBuilder: (_, s) =>
+                    _side(s, const Scaffold(body: MenuPanel(role: Role.admin))),
+              ),
+              GoRoute(
+                path: 'public/:id',
+                builder: (_, s) => CampaignDetailView(s.id, readOnly: true),
+              ),
+              GoRoute(
+                path: 'reviews',
+                builder: (_, _) => const ChecksView(),
+                routes: [
+                  GoRoute(path: ':id', builder: (_, s) => CheckView(s.id)),
+                ],
+              ),
+              GoRoute(
+                path: 'users',
+                builder: (_, _) => const UsersView(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, s) => UserView(s.id),
+                    routes: [
+                      GoRoute(
+                        path: 'public-profile',
+                        builder: (_, s) => PersonView(s.id),
+                      ),
+                      GoRoute(
+                        path: 'edit',
+                        builder: (_, s) => EditUserView(s.id),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'campaigns',
+                builder: (_, _) => const AdminCampaignsView(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, s) => CampaignReviewView(s.id),
+                  ),
+                ],
+              ),
+              GoRoute(path: 'earn', builder: (_, _) => const AdminEarnView()),
+              ..._earn(Role.admin),
+              GoRoute(
+                path: 'applications',
+                builder: (_, _) => const AdminApplicationsView(),
+              ),
+              GoRoute(
+                path: 'deliverables',
+                builder: (_, _) => const AdminWorkView(),
+              ),
+              GoRoute(
+                path: 'funds',
+                builder: (_, _) => const FundsView(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, s) => FundView(s.id),
+                    routes: [
+                      GoRoute(
+                        path: 'released',
+                        builder: (_, s) => FundReleasedView(s.id),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'withdrawals',
+                builder: (_, _) => const PayoutsView(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, s) => PayoutView(s.id),
+                    routes: [
+                      GoRoute(
+                        path: 'sent',
+                        builder: (_, s) => PayoutSentView(s.id),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'transactions',
+                builder: (_, _) => PlatformMovesView(),
+              ),
+              GoRoute(
+                path: 'earnings',
+                builder: (_, _) => const PlatformEarningsView(),
+              ),
+              GoRoute(
+                path: 'reports',
+                builder: (_, _) => const ReportsView(),
+                routes: [
+                  GoRoute(path: ':id', builder: (_, s) => ReportView(s.id)),
+                ],
+              ),
+              GoRoute(
+                path: 'messages',
+                builder: (_, _) => const ContactNotesView(),
+              ),
+              GoRoute(
+                path: 'referrals',
+                builder: (_, _) => const ReferralsView(),
+              ),
+              GoRoute(path: 'sources', builder: (_, _) => const SourcesView()),
+              GoRoute(
+                path: 'analytics',
+                builder: (_, _) => const PlatformNumbersView(),
+              ),
+              GoRoute(
+                path: 'insights',
+                builder: (_, _) => const SocialNumbersView(),
+              ),
+              GoRoute(
+                path: 'activity',
+                builder: (_, _) => const ActivityLogView(),
+              ),
+              GoRoute(path: 'budgets', builder: (_, _) => const BudgetsView()),
+              GoRoute(path: 'friday', builder: (_, _) => const FridayView()),
+              GoRoute(path: 'agents', builder: (_, _) => const AgentsView()),
+              GoRoute(
+                path: 'ai-reports',
+                builder: (_, _) => const AiReportsView(),
+              ),
+              GoRoute(
+                path: 'knowledge',
+                builder: (_, _) => const KnowledgeView(),
+              ),
+              GoRoute(path: 'ai-setup', builder: (_, _) => const AiSetupView()),
+              GoRoute(
+                path: 'leads',
+                builder: (_, _) => const LeadsView(),
+                routes: [
+                  GoRoute(path: ':id', builder: (_, s) => LeadView(s.id)),
+                ],
+              ),
+              GoRoute(
+                path: 'email',
+                builder: (_, _) => const EmailCentreView(),
+                routes: [
+                  GoRoute(
+                    path: 'new',
+                    builder: (_, s) =>
+                        NewMailView(to: s.uri.queryParameters['to']),
+                  ),
+                  GoRoute(path: ':id', builder: (_, s) => MailView(s.id)),
+                ],
+              ),
+              GoRoute(
+                path: 'platform',
+                builder: (_, _) => const PlatformView(),
+                routes: [
+                  GoRoute(
+                    path: ':name',
+                    builder: (_, s) => PlatformPart(s.pathParameters['name']!),
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: 'provider',
+                builder: (_, _) => const ProviderView(),
+              ),
+              GoRoute(
+                path: 'admins',
+                builder: (_, _) => const AdminInvitesView(),
+              ),
+              GoRoute(
+                path: 'settings/name',
+                builder: (_, _) =>
+                    const NameView(Role.admin, onLegalName: updateLegalName),
+              ),
+              GoRoute(
+                path: 'settings',
+                builder: (_, _) => const AdminSettingsView(),
+              ),
+              GoRoute(
+                path: 'discover',
+                builder: (_, _) => const AdminDiscoverView(),
+              ),
+              GoRoute(path: 'search', builder: (_, _) => const UsersView()),
+              ..._shared(Role.admin),
+            ],
+          ),
+        ],
+      ),
   ],
 );
 
@@ -802,6 +821,7 @@ List<RouteBase> _shared(Role role) => [
       s.extra is List<String> ? s.extra! as List<String> : const [],
     ),
   ),
+  GoRoute(path: 'settings/blocked', builder: (_, _) => const BlockedView()),
   GoRoute(path: 'settings/passkeys', builder: (_, _) => const PasskeysView()),
   GoRoute(path: 'settings/apps', builder: (_, _) => const AppsView()),
   GoRoute(path: 'settings/alerts', builder: (_, _) => const AlertsView()),

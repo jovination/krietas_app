@@ -587,7 +587,7 @@ class _PersonViewState extends State<PersonView> {
         ProfileCover(
           p,
           photo: p.cover ?? p.photo,
-          onMore: () => reportSheet(context, p.id),
+          onMore: () => personOptions(context, p),
           onShare: hires || creatorPreview ? share : null,
           shareBeside: creatorPreview,
           buttons: [

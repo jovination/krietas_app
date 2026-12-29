@@ -460,7 +460,9 @@ class _ConversationState extends State<_Conversation> {
                 left: 10,
                 right: 10,
                 bottom: 15,
-                child: _composer(context, vm),
+                child: chat.blocked
+                    ? _blocked(chat.person)
+                    : _composer(context, vm),
               ),
             ],
           ),
@@ -479,7 +481,7 @@ class _ConversationState extends State<_Conversation> {
     color: context.k.page.withValues(alpha: .86),
     padding: EdgeInsets.fromLTRB(20, topInset(context), 20, 12),
     child: VStack(12, [
-      _who(context, chat.person, online: chat.online),
+      _who(context, chat.person, online: chat.online, blocked: chat.blocked),
       if (_pinned(chat) case final c?) _campaign(context, c),
     ]),
   );
@@ -532,7 +534,12 @@ class _ConversationState extends State<_Conversation> {
     );
   }
 
-  Widget _who(BuildContext context, Person p, {required bool online}) => Row(
+  Widget _who(
+    BuildContext context,
+    Person p, {
+    required bool online,
+    bool blocked = false,
+  }) => Row(
     spacing: 10,
     children: [
       RoundBtn(
@@ -594,11 +601,40 @@ class _ConversationState extends State<_Conversation> {
               },
             ),
           (KIcons.flag, 'Report', null, () => reportSheet(context, p.id)),
+          if (canBlock(context) && p.photo != Photos.krietasMark)
+            blocked
+                ? (
+                    KIcons.closeCircle,
+                    'Unblock',
+                    null,
+                    () => unblockPerson(context, p.id, p.name),
+                  )
+                : (
+                    KIcons.closeCircle,
+                    'Block',
+                    null,
+                    () => blockPerson(context, p.id, p.name),
+                  ),
         ]),
         label: 'More',
         glass: true,
       ),
     ],
+  );
+
+  /// Takes the place of the message field.
+  Widget _blocked(Person p) => Glass(
+    radius: 36,
+    blur: 18,
+    color: context.k.glassBar,
+    padding: const EdgeInsets.fromLTRB(20, 9, 9, 9),
+    child: Row(
+      spacing: 10,
+      children: [
+        Expanded(child: KText('You blocked ${p.name}', r(16))),
+        SmallBtn('Unblock', () => unblockPerson(context, p.id, p.name)),
+      ],
+    ),
   );
 
   Widget _composer(BuildContext context, ChatViewModel vm) {

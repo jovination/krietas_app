@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../app/build_config.dart';
+import '../../../../app/phone_alerts.dart';
 import '../../../../app/session.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
@@ -506,8 +508,11 @@ class SetupReadyView extends StatelessWidget {
       onAction: () => enter('/c/campaigns'),
       second: 'Go to home',
       onSecond: () async {
-        // Passkeys need the website until the app is linked to it.
-        if (!isSample(context)) return enter('/c');
+        // Passkeys need krietas.com to know this app first.
+        if (!isSample(context) && !BuildConfig.passkeys) {
+          final ask = context.read<PhoneAlerts>().available;
+          return enter(ask ? '/setup/notifications' : '/c');
+        }
         await session.signIn(Role.creator);
         if (context.mounted) context.push('/setup/passkey');
       },
@@ -529,7 +534,16 @@ class PasskeyMomentView extends StatelessWidget {
       title: 'Skip the code next time',
       sub: 'Sign in with your face, fingerprint or screen lock.',
       action: 'Add a passkey',
-      onAction: done,
+      onAction: () async {
+        final auth = context.read<AccountRepository>();
+        var added = isSample(context);
+        if (!added) {
+          await worked(() async {
+            added = await auth.addPasskey();
+          }());
+        }
+        if (added && context.mounted) done();
+      },
       second: 'Not now',
       onSecond: done,
     );

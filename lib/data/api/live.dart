@@ -53,7 +53,9 @@ class Live {
       final access = await _api.access();
       if (access != null) {
         line = await WebSocket.connect(
-          '${_api.base.replace(scheme: _api.base.scheme == 'https' ? 'wss' : 'ws', path: '${_api.base.path}/ws', queryParameters: {'token': access})}',
+          '${_api.base.replace(scheme: _api.base.scheme == 'https' ? 'wss' : 'ws', path: '${_api.base.path}/ws')}',
+          // Not in the address, which servers write down.
+          headers: {'Authorization': 'Bearer $access'},
         ).timeout(const Duration(seconds: 15));
       }
     } on Object {

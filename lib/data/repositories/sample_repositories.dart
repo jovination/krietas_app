@@ -198,14 +198,50 @@ class SampleRepositories extends SampleStore
   Future<void> sendCode(String email, {String? name}) => after(() {});
 
   @override
-  Future<SignInStep> checkCode(String email, String code, {String? name}) =>
-      after(
-        () => code.length < 4
-            ? const WrongCode()
-            : name != null
-            ? const NeedsSetup()
-            : SignedIn(roleForEmail(email)),
-      );
+  Future<String?> inviter(String code) async => 'Alice';
+
+  @override
+  Future<SignInStep?> signInWithPasskey() =>
+      after(() => const SignedIn(Role.creator));
+
+  @override
+  Future<bool> addPasskey() => change(() {
+    _account = _account.copyWith(
+      passkeys: [..._account.passkeys, ('New passkey', '27 Dec 2026')],
+    );
+    return true;
+  });
+
+  final _blocked = <String, String>{};
+
+  @override
+  Future<List<Blocked>> blocked() => after(
+    () => [
+      for (final MapEntry(:key, :value) in _blocked.entries)
+        (id: key, name: value),
+    ],
+  );
+
+  @override
+  Future<void> block(String id, String name) =>
+      change(() => _blocked[id] = name);
+
+  @override
+  Future<void> unblock(String id) => change(() => _blocked.remove(id));
+
+  @override
+  Future<SignInStep> checkCode(
+    String email,
+    String code, {
+    String? name,
+    String? invitation,
+  }) => after(
+    () => code.length < 4
+        ? const WrongCode()
+        : name != null
+        ? const NeedsSetup()
+        : SignedIn(roleForEmail(email)),
+  );
 
   /// The start of the email picks the account: "brand@…" opens the brand app
   /// and "admin@…" the admin app.
@@ -747,7 +783,10 @@ class SampleRepositories extends SampleStore
   );
 
   @override
-  List<Chat> chats(Role role) => _chats[role] ?? const [];
+  List<Chat> chats(Role role) => [
+    for (final c in _chats[role] ?? const <Chat>[])
+      c.copyWith(blocked: _blocked.containsKey(c.person.id)),
+  ];
 
   @override
   Chat? chat(Role role, String id) {

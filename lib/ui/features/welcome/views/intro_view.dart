@@ -372,8 +372,12 @@ class _IntroViewState extends State<IntroView> {
 
 /// Opened from an invitation link.
 class InvitedView extends StatelessWidget {
-  const InvitedView({super.key, this.inviterId = ''});
+  const InvitedView({super.key, this.inviterId = '', this.code = ''});
   final String inviterId;
+
+  /// The invitation of a krietas.com/r/ link. It goes along to the sign-up,
+  /// so the person who invited gets their reward.
+  final String code;
 
   static const _krietas = Person(
     id: '',
@@ -383,7 +387,18 @@ class InvitedView extends StatelessWidget {
   );
 
   /// Anyone can join, also when the person who invited them is not found.
-  static Future<Person> _inviter(ProfileRepository people, String id) async {
+  static Future<Person> _inviter(
+    ProfileRepository people,
+    AuthRepository auth,
+    String id,
+    String code,
+  ) async {
+    if (code.isNotEmpty) {
+      final name = await auth.inviter(code);
+      return name == null
+          ? _krietas
+          : Person(id: '', name: name, handle: '', photo: _krietas.photo);
+    }
     if (id.isEmpty) return _krietas;
     try {
       return await people.person(id);
@@ -396,7 +411,9 @@ class InvitedView extends StatelessWidget {
   Widget build(BuildContext context) => LoadPage<Person>(
     load: () => _inviter(
       context.read(),
+      context.read(),
       inviterId.isEmpty && isSample(context) ? 'alice' : inviterId,
+      code,
     ),
     placeholder: Sample.alice,
     builder: (context, inviter, _) => Scaffold(
@@ -445,7 +462,9 @@ class InvitedView extends StatelessWidget {
                   () => context.push(
                     Uri(
                       path: '/sign-up',
-                      queryParameters: {'from': inviter.id},
+                      queryParameters: {
+                        if (code.isEmpty) 'from': inviter.id else 'ref': code,
+                      },
                     ).toString(),
                   ),
                 ),
@@ -473,6 +492,29 @@ class UpdateView extends StatelessWidget {
     title: 'New version',
     sub: 'This update is needed to keep payments working.',
     action: 'Update Krietas',
-    onAction: () => context.go('/'),
+    onAction: () {
+      final store = context.read<Session>().update;
+      if (store == null) return context.go('/');
+      openPublicWebsite(context, store);
+    },
+  );
+}
+
+/// For admins, in builds without the admin pages.
+class AdminOnWebView extends StatelessWidget {
+  const AdminOnWebView({super.key});
+
+  @override
+  Widget build(BuildContext context) => MomentPage(
+    photo: Photos.fourPhones,
+    title: 'Admin is on the website',
+    sub: 'Open krietas.com to run Krietas. The app is for creators and brands.',
+    action: 'Open krietas.com',
+    onAction: () => openPublicWebsite(context, 'krietas.com/admin'),
+    second: 'Log out',
+    onSecond: () async {
+      await context.read<Session>().signOut();
+      if (context.mounted) context.go('/welcome');
+    },
   );
 }

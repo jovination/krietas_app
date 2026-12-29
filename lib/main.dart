@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
@@ -5,12 +6,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/io_client.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'app/app.dart';
+import 'app/build_config.dart';
 import 'data/api/api_client.dart';
 import 'data/api/api_repositories.dart';
 import 'data/api/saved_answers.dart';
 import 'data/api/token_store.dart';
+import 'data/push/push.dart';
 import 'data/repositories/sample_repositories.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/uploads/local_upload.dart';
@@ -26,10 +31,24 @@ const _api = String.fromEnvironment(
 );
 
 Future<void> main() async {
-  final binding = WidgetsFlutterBinding.ensureInitialized();
+  WidgetsFlutterBinding.ensureInitialized();
   // Problems with the API were already shown, so they are not crashes.
   PlatformDispatcher.instance.onError = (error, _) =>
       error is ApiException || error is OfflineException;
+  if (BuildConfig.sentry.isEmpty) return _start();
+  await SentryFlutter.init((options) {
+    options
+      ..dsn = BuildConfig.sentry
+      ..sendDefaultPii = false
+      ..beforeSend = (event, _) =>
+          event.throwable is ApiException || event.throwable is OfflineException
+          ? null
+          : event;
+  }, appRunner: _start);
+}
+
+Future<void> _start() async {
+  final binding = WidgetsBinding.instance;
   // Keep the phone's own launch screen, which shows the same logo, until ours
   // is ready to draw. Without this the logo blinks.
   binding.deferFirstFrame();
@@ -78,8 +97,16 @@ Future<void> _openApp() async {
         ),
       );
     }
-    runApp(KrietasApp(settings: settings, repositories: repositories));
-  } catch (_) {
+    runApp(
+      KrietasApp(
+        settings: settings,
+        repositories: repositories,
+        push: await FirebasePush.open(),
+        version: (await PackageInfo.fromPlatform()).version,
+      ),
+    );
+  } catch (error, trace) {
+    unawaited(Sentry.captureException(error, stackTrace: trace));
     // Leave existing private data untouched if protected storage is locked or unreadable.
     runApp(
       MaterialApp(

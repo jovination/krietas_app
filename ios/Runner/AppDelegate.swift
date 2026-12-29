@@ -1,4 +1,5 @@
 import AVFoundation
+import AuthenticationServices
 import Flutter
 import QuickLook
 import QuickLookThumbnailing
@@ -10,6 +11,7 @@ import WebKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let files = AttachmentPicker()
+  private let passkeys = Passkeys()
 
   override func application(
     _ application: UIApplication,
@@ -34,6 +36,114 @@ import WebKit
       }
     FlutterMethodChannel(name: "krietas/secrets", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in Secrets.handle(call, result) }
+    FlutterMethodChannel(name: "krietas/passkeys", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { [passkeys] call, result in passkeys.handle(call, result) }
+  }
+}
+
+/// Shows the phone's own passkey question. Options and answers are WebAuthn JSON.
+private final class Passkeys: NSObject, ASAuthorizationControllerDelegate,
+  ASAuthorizationControllerPresentationContextProviding
+{
+  private var answer: FlutterResult?
+  private var controller: ASAuthorizationController?
+
+  func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    guard ["use", "create"].contains(call.method) else { result(FlutterMethodNotImplemented); return }
+    guard answer == nil, let text = call.arguments as? String,
+          let options = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+          let challenge = Self.bytes(options["challenge"])
+    else { result(FlutterError(code: "options", message: nil, details: nil)); return }
+
+    let request: ASAuthorizationRequest
+    if call.method == "use" {
+      let site = options["rpId"] as? String ?? "krietas.com"
+      let use = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: site)
+        .createCredentialAssertionRequest(challenge: challenge)
+      use.userVerificationPreference = .required
+      use.allowedCredentials = (options["allowCredentials"] as? [[String: Any]] ?? [])
+        .compactMap { Self.bytes($0["id"]) }
+        .map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0) }
+      request = use
+    } else {
+      let site = (options["rp"] as? [String: Any])?["id"] as? String ?? "krietas.com"
+      guard let user = options["user"] as? [String: Any], let id = Self.bytes(user["id"]),
+            let name = user["name"] as? String
+      else { result(FlutterError(code: "options", message: nil, details: nil)); return }
+      let create = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: site)
+        .createCredentialRegistrationRequest(challenge: challenge, name: name, userID: id)
+      create.userVerificationPreference = .required
+      request = create
+    }
+    answer = result
+    let shown = ASAuthorizationController(authorizationRequests: [request])
+    shown.delegate = self
+    shown.presentationContextProvider = self
+    controller = shown
+    shown.performRequests()
+  }
+
+  func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+  }
+
+  func authorizationController(
+    controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization
+  ) {
+    var id = Data(), response = [String: String]()
+    switch authorization.credential {
+    case let key as ASAuthorizationPlatformPublicKeyCredentialAssertion:
+      id = key.credentialID
+      response = [
+        "clientDataJSON": Self.text(key.rawClientDataJSON),
+        "authenticatorData": Self.text(key.rawAuthenticatorData),
+        "signature": Self.text(key.signature),
+        "userHandle": Self.text(key.userID),
+      ]
+    case let key as ASAuthorizationPlatformPublicKeyCredentialRegistration:
+      guard let attestation = key.rawAttestationObject else {
+        return finish(FlutterError(code: "credential", message: nil, details: nil))
+      }
+      id = key.credentialID
+      response = [
+        "clientDataJSON": Self.text(key.rawClientDataJSON),
+        "attestationObject": Self.text(attestation),
+      ]
+    default:
+      return finish(FlutterError(code: "credential", message: nil, details: nil))
+    }
+    let all: [String: Any] = [
+      "id": Self.text(id), "rawId": Self.text(id), "type": "public-key",
+      "authenticatorAttachment": "platform", "clientExtensionResults": [String: Any](),
+      "response": response,
+    ]
+    let json = try? JSONSerialization.data(withJSONObject: all)
+    finish(json.flatMap { String(data: $0, encoding: .utf8) })
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+    if (error as? ASAuthorizationError)?.code == .canceled { return finish(nil) }
+    finish(FlutterError(code: "passkey", message: nil, details: nil))
+  }
+
+  private func finish(_ value: Any?) {
+    answer?(value)
+    answer = nil
+    controller = nil
+  }
+
+  /// Base64 for web addresses, as WebAuthn writes bytes.
+  private static func bytes(_ value: Any?) -> Data? {
+    guard var text = value as? String else { return nil }
+    text = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+    return Data(base64Encoded: text)
+  }
+
+  private static func text(_ data: Data) -> String {
+    data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+      .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
   }
 }
 

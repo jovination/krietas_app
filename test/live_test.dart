@@ -41,7 +41,8 @@ void main() {
     asked = 0;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((r) async {
-      tokens.add(r.uri.queryParameters['token']);
+      expect(r.uri.query, isEmpty);
+      tokens.add(r.headers.value('authorization')?.replaceFirst('Bearer ', ''));
       expect(r.uri.path, '/api/v1/ws');
       lines.add(await WebSocketTransformer.upgrade(r));
       lines.last.listen((_) {});

@@ -5,18 +5,47 @@ import 'package:flutter/foundation.dart';
 import '../domain/models/models.dart';
 import '../domain/repositories/repositories.dart';
 import '../ui/core/loader.dart';
+import 'build_config.dart';
+import 'phone_alerts.dart';
 
 /// Who is signed in, their menu counts and the chosen appearance.
 class Session extends ChangeNotifier {
-  Session(this._settings, this._data) {
+  Session(this._settings, this._data, {this.alerts, this._version = ''}) {
     if (role != null) _refresh();
     _subs = [
       _data.changes.listen((_) => _refresh()),
       // The sign-in ran out, so only this phone has to forget it.
       _data.signedOut.listen((_) => _leave()),
     ];
-    _back = Back(_refresh, here: _present);
+    _back = Back(() {
+      _refresh();
+      unawaited(_checkVersion());
+    }, here: _present);
+    unawaited(_checkVersion());
+    if (role != null) unawaited(alerts?.start());
     _present(true);
+  }
+
+  /// Push notifications on this phone.
+  final PhoneAlerts? alerts;
+
+  final String _version;
+
+  /// The store page, once this version is too old to use.
+  String? get update => _update;
+  String? _update;
+
+  Future<void> _checkVersion() async {
+    final data = _data;
+    if (_version.isEmpty || data is! AppVersions) return;
+    try {
+      final update = await (data as AppVersions).updateFor(_version);
+      if (update == _update) return;
+      _update = update;
+      notifyListeners();
+    } on Exception {
+      // Without an answer the app stays usable.
+    }
   }
 
   bool _here = true;
@@ -57,7 +86,7 @@ class Session extends ChangeNotifier {
   String get home => switch (role) {
     Role.creator => '/c',
     Role.brand => '/b',
-    Role.admin => '/a',
+    Role.admin => BuildConfig.admin ? '/a' : '/admin-web',
     null => '/welcome',
   };
 
@@ -76,15 +105,19 @@ class Session extends ChangeNotifier {
     await _settings.setRole(role);
     _present();
     notifyListeners();
+    unawaited(alerts?.start());
     await _refresh();
   }
 
   Future<void> signOut() async {
+    // First, while the server still knows who this is.
+    await alerts?.leave();
     await _data.signOut();
     await _leave();
   }
 
   Future<void> _leave() async {
+    unawaited(alerts?.leave());
     await _settings.setRole(null);
     _present();
     entryCampaign = null;

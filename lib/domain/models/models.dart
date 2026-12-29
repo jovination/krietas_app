@@ -545,7 +545,11 @@ class Chat {
     this.about = '',
     this.campaign,
     this.campaignTitle = '',
+    this.blocked = false,
   });
+
+  /// This person blocked the other one.
+  final bool blocked;
 
   Chat seen() => copyWith(unread: 0);
 
@@ -556,7 +560,9 @@ class Chat {
     List<ChatMessage>? messages,
     Campaign? campaign,
     bool? online,
+    bool? blocked,
   }) => Chat(
+    blocked: blocked ?? this.blocked,
     id: id,
     person: person,
     last: last ?? this.last,

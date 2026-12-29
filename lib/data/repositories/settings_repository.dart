@@ -22,6 +22,12 @@ class DeviceSettings implements SettingsRepository {
   String get theme => _prefs.getString('theme') ?? 'system';
 
   @override
+  bool get pushOff => _prefs.getBool('pushOff') ?? false;
+
+  @override
+  Future<void> setPushOff(bool off) => _prefs.setBool('pushOff', off);
+
+  @override
   Future<void> setRole(Role? role) => role == null
       ? _prefs.remove('role')
       : _prefs.setString('role', role.name);

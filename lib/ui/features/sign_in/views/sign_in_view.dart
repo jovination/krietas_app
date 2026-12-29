@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../app/build_config.dart';
 import '../../../../app/session.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
@@ -137,7 +138,16 @@ class AuthField extends StatelessWidget {
   );
 }
 
-/// Boxes for a one-time code. One hidden field keeps paste and autofill working.
+/// The one-time code of [length] digits in [text], also when words stand
+/// around it or it is written in groups, as in "123 456". Null without one.
+String? codeIn(String text, int length) =>
+    RegExp('(?<![0-9])[0-9](?:[ -]?[0-9]){${length - 1}}(?![0-9])')
+        .firstMatch(text)
+        ?.group(0)
+        ?.replaceAll(RegExp('[^0-9]'), '');
+
+/// Boxes for a one-time code. One hidden field keeps autofill working, and
+/// "Paste code" takes the code from a copied message.
 class CodeBoxes extends StatefulWidget {
   const CodeBoxes(
     this.length,
@@ -165,7 +175,28 @@ class _CodeBoxesState extends State<CodeBoxes> {
   late final _text = TextEditingController(text: widget.value);
   final _focus = FocusNode();
 
+  /// Height of the boxes, and their width where there is room.
+  double get _size => widget.length == 4 ? 56 : 46;
+
   Color _back(BuildContext c) => widget.onWhite ? c.k.soft : c.k.card;
+
+  Future<void> _paste() async {
+    final copied = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final code = codeIn(copied?.text ?? '', widget.length);
+    if (code == null) {
+      return toast(
+        context,
+        'Copy your ${widget.length}-digit code first',
+        icon: KIcons.help,
+      );
+    }
+    _text.value = TextEditingValue(
+      text: code,
+      selection: TextSelection.collapsed(offset: code.length),
+    );
+    widget.onChanged(code);
+  }
 
   @override
   void dispose() {
@@ -179,16 +210,17 @@ class _CodeBoxesState extends State<CodeBoxes> {
     final k = context.k;
     final big = widget.length == 4;
     if (widget.value.isEmpty && _text.text.isNotEmpty) _text.clear();
-    return SizedBox(
-      height: big ? 70 : 60,
+    final boxes = SizedBox(
+      width: widget.length * _size + (big ? 3 * 12 : 5 * 6 + 8),
+      height: _size,
       child: Stack(
         children: [
           Row(
-            spacing: big ? 12 : 8,
+            spacing: big ? 12 : 6,
             children: [
               for (var i = 0; i < widget.length; i++) ...[
                 // Six digits read best as two groups of three.
-                if (!big && i == 3) const Gap(8),
+                if (!big && i == 3) const Gap(2),
                 Expanded(
                   child: ListenableBuilder(
                     listenable: _focus,
@@ -198,7 +230,7 @@ class _CodeBoxesState extends State<CodeBoxes> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: _back(context),
-                        borderRadius: BorderRadius.circular(big ? 24 : 18),
+                        borderRadius: BorderRadius.circular(big ? 22 : 16),
                         border: Border.all(
                           width: 2,
                           color: widget.wrong
@@ -211,7 +243,7 @@ class _CodeBoxesState extends State<CodeBoxes> {
                       child: i < widget.value.length
                           ? Arrive(
                               i,
-                              KText(widget.value[i], b(big ? 32 : 24)),
+                              KText(widget.value[i], b(big ? 26 : 20)),
                               rise: 0,
                               scale: .6,
                             )
@@ -245,6 +277,23 @@ class _CodeBoxesState extends State<CodeBoxes> {
           ),
         ],
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        boxes,
+        Tap(
+          label: 'Paste code',
+          onTap: _paste,
+          child: SizedBox(
+            height: 44,
+            child: Center(
+              widthFactor: 1,
+              child: KText('Paste code', m(14), color: k.tintText),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -290,13 +339,17 @@ class SignInView extends StatelessWidget {
   final bool isNew;
 
   @override
-  Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (c) => SignInViewModel(c.read(), isNew: isNew),
-    child: Consumer<SignInViewModel>(
-      builder: (context, vm, _) =>
-          vm.codeSent ? _code(context, vm) : _email(context, vm),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final invitation = GoRouterState.of(context).uri.queryParameters['ref'];
+    return ChangeNotifierProvider(
+      create: (c) =>
+          SignInViewModel(c.read(), isNew: isNew, invitation: invitation),
+      child: Consumer<SignInViewModel>(
+        builder: (context, vm, _) =>
+            vm.codeSent ? _code(context, vm) : _email(context, vm),
+      ),
+    );
+  }
 
   Widget _email(BuildContext context, SignInViewModel vm) {
     final ready = vm.canSend(needsName: isNew);
@@ -331,7 +384,8 @@ class SignInView extends StatelessWidget {
           enabled: ready,
           busy: vm.busy,
         ),
-
+        if (!isNew && BuildConfig.passkeys && !isSample(context))
+          LinkText('', 'Use a passkey', () => usePasskey(context)),
         LinkText(
           isNew ? 'I have an account? ' : 'Don’t have an account? ',
           isNew ? 'Sign in' : 'Sign up',
@@ -358,7 +412,10 @@ class SignInView extends StatelessWidget {
 
     return AuthPage(
       title: 'Enter code',
-      sub: 'We sent a 4-digit code to\n${vm.email.trim()}',
+      // Krietas doesn't tell strangers who has an account.
+      sub: isNew || isSample(context)
+          ? 'We sent a 4-digit code to\n${vm.email.trim()}'
+          : 'If there is an account, a 4-digit code went to\n${vm.email.trim()}',
       children: [
         CodeBoxes(4, vm.code, wrong: vm.wrongCode, (v) {
           vm.setCode(v);
@@ -405,6 +462,19 @@ class SignInView extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Signs in with a passkey of this phone.
+Future<void> usePasskey(BuildContext context) async {
+  final auth = context.read<AuthRepository>();
+  final campaign = GoRouterState.of(context).uri.queryParameters['campaign'];
+  SignInStep? step;
+  await worked(() async {
+    step = await auth.signInWithPasskey();
+  }());
+  if (step == null || !context.mounted) return;
+  context.read<Session>().entryCampaign = campaign;
+  await followSignIn(context, step!);
 }
 
 /// Passkey and linked assistants.

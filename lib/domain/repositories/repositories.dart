@@ -40,7 +40,20 @@ abstract interface class AppData
 abstract interface class AuthRepository {
   /// A [name] opens a new account, without one the account must exist.
   Future<void> sendCode(String email, {String? name});
-  Future<SignInStep> checkCode(String email, String code, {String? name});
+
+  /// [invitation] is the code of the link that brought a new person.
+  Future<SignInStep> checkCode(
+    String email,
+    String code, {
+    String? name,
+    String? invitation,
+  });
+
+  /// First name of who invited, null when the invitation is not active.
+  Future<String?> inviter(String code);
+
+  /// Null when the person changed their mind.
+  Future<SignInStep?> signInWithPasskey();
 
   /// The code from an authenticator app, or a backup code.
   Future<SignInStep> checkTwoStep(String code);
@@ -77,12 +90,18 @@ class SignedIn extends SignInStep {
   final Role role;
 }
 
+typedef Blocked = ({String id, String name});
+
 abstract interface class SettingsRepository {
   Role? get role;
   bool get seenIntro;
 
   /// "system", "light" or "dark".
   String get theme;
+
+  /// Push notifications were turned off on this phone.
+  bool get pushOff;
+  Future<void> setPushOff(bool off);
   Future<void> setRole(Role? role);
   Future<void> setSeenIntro();
   Future<void> setTheme(String theme);
@@ -124,6 +143,14 @@ abstract interface class AccountRepository {
   Future<List<String>> newBackupCodes(String code);
   Future<void> turnOffTwoStep(String code);
   Future<void> removePasskey(int index);
+
+  /// False when the person changed their mind.
+  Future<bool> addPasskey();
+
+  /// People who can't contact this person any more.
+  Future<List<Blocked>> blocked();
+  Future<void> block(String id, String name);
+  Future<void> unblock(String id);
 
   Future<void> sendDeleteCode();
   Future<void> deleteAccount(String email, String code, {String twoStep = ''});
@@ -226,6 +253,18 @@ abstract interface class KnownBefore {
 
   /// Loads what the next pages of [role] need, once the first one is there.
   Future<void> ready(Role role);
+}
+
+/// Tells the server where push notifications go.
+abstract interface class PushDevices {
+  Future<void> savePushDevice(String token);
+  Future<void> dropPushDevice(String token);
+}
+
+/// Knows which versions of the app still work.
+abstract interface class AppVersions {
+  /// The page in the store when [version] is too old, else null.
+  Future<String?> updateFor(String version);
 }
 
 /// Lets others see that this person is active.

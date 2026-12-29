@@ -240,6 +240,7 @@ class ApiChats implements ChatRepository {
           ? (person.isBrand ? person.handle : person.about)
           : about,
       campaignTitle: about,
+      blocked: c.flag('blocked'),
       messages: const [],
     );
   }

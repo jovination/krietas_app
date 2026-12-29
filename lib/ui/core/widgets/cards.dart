@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/public_website.dart';
+import '../../../app/session.dart';
 import '../../../domain/models/models.dart';
 import '../../../domain/repositories/repositories.dart';
 import '../kit.dart';
@@ -164,6 +165,13 @@ void postOptions(BuildContext context, Person author) => showSheet(
       ),
       (KIcons.send, 'Share', null, () => sharePerson(context, author)),
       (KIcons.flag, 'Report', null, () => reportSheet(context, author.id)),
+      if (canBlock(context) && author.id.isNotEmpty)
+        (
+          KIcons.closeCircle,
+          'Block',
+          null,
+          () => blockPerson(context, author.id, author.name),
+        ),
     ])
       LinkRow(
         name,
@@ -303,6 +311,43 @@ Future<void> openStoredFile(BuildContext context, String ref) async {
     await openPublicWebsite(context, address!);
   }
 }
+
+/// Stops contact between this person and another, once they are sure.
+Future<void> blockPerson(BuildContext context, String id, String name) async {
+  final yes = await confirm(
+    context,
+    title: 'Block $name?',
+    sub:
+        'You won’t be able to message each other or work together on new '
+        'campaigns. They aren’t told.',
+    action: 'Block',
+  );
+  if (!yes || !context.mounted) return;
+  final done = await worked(context.read<AccountRepository>().block(id, name));
+  if (done && context.mounted) toast(context, '$name is blocked');
+}
+
+Future<void> unblockPerson(BuildContext context, String id, String name) async {
+  final done = await worked(context.read<AccountRepository>().unblock(id));
+  if (done && context.mounted) toast(context, '$name is unblocked');
+}
+
+/// Creators and brands can block people. The Krietas team can't.
+bool canBlock(BuildContext context) =>
+    const {Role.creator, Role.brand}.contains(context.read<Session>().role);
+
+/// "Report" and "Block" for a person.
+void personOptions(BuildContext context, Person p) => canBlock(context)
+    ? showActions(context, '', [
+        (KIcons.flag, 'Report', null, () => reportSheet(context, p.id)),
+        (
+          KIcons.closeCircle,
+          'Block',
+          null,
+          () => blockPerson(context, p.id, p.name),
+        ),
+      ])
+    : reportSheet(context, p.id);
 
 /// Reports a person, or a campaign, by its [id].
 void reportSheet(BuildContext context, String id, {bool campaign = false}) =>
