@@ -459,7 +459,8 @@ mixin ApiCreator on ApiStore
     final home = await api.map('/creators/me/home');
     final campaigns = [for (final c in home.rows('campaigns')) campaignFrom(c)];
     final brands = [for (final b in home.rows('new_brands')) brandPerson(b)];
-    // A campaign, then something else, so the page never feels like a list.
+    // A campaign always comes first, then something else, so the page never
+    // feels like a list.
     final sections = [
       if (home.rows('earn').isNotEmpty) HomeSection.earn,
       HomeSection.tips,
@@ -468,8 +469,8 @@ mixin ApiCreator on ApiStore
     ];
     final feed = <FeedItem>[];
     for (var i = 0; i < campaigns.length || i < sections.length; i++) {
-      if (i < sections.length) feed.add(SectionItem(sections[i]));
       if (i < campaigns.length) feed.add(CampaignItem(campaigns[i]));
+      if (i < sections.length) feed.add(SectionItem(sections[i]));
     }
     return CreatorHomeData(
       stories: [
