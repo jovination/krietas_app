@@ -8,7 +8,8 @@ import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
 
-/// Campaigns that pay for every view, side by side.
+/// Campaigns that pay for every view, side by side. A single one is as wide as
+/// a campaign.
 class EarnCarousel extends StatelessWidget {
   const EarnCarousel(this.campaigns, this.sent, {super.key});
 
@@ -16,6 +17,9 @@ class EarnCarousel extends StatelessWidget {
 
   /// Campaigns the creator already sent a video to.
   final Set<String> sent;
+
+  Widget _card(EarnCampaign c, double width) =>
+      _EarnCard(c, sent.contains(c.id), width);
 
   @override
   Widget build(BuildContext context) {
@@ -28,24 +32,26 @@ class EarnCarousel extends StatelessWidget {
       ),
       SizedBox(
         height: 400 * big.clamp(1, 1.4),
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          itemCount: campaigns.length,
-          separatorBuilder: (_, _) => const Gap(10),
-          itemBuilder: (context, i) =>
-              _EarnCard(campaigns[i], sent.contains(campaigns[i].id)),
-        ),
+        child: campaigns.length == 1
+            ? _card(campaigns.single, double.infinity)
+            : ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                itemCount: campaigns.length,
+                separatorBuilder: (_, _) => const Gap(10),
+                itemBuilder: (context, i) => _card(campaigns[i], 290),
+              ),
       ),
     ]);
   }
 }
 
 class _EarnCard extends StatelessWidget {
-  const _EarnCard(this.campaign, this.sent);
+  const _EarnCard(this.campaign, this.sent, this.width);
 
   final EarnCampaign campaign;
   final bool sent;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +64,7 @@ class _EarnCard extends StatelessWidget {
       child: Photo(
         c.photo,
         blank: KIcons.briefcase,
-        width: 290,
+        width: width,
         radius: 36,
         shade: Shades.post,
         padding: const EdgeInsets.all(10),
