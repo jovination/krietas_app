@@ -36,6 +36,13 @@ class _OwnPictureState extends State<OwnPicture> {
     _load();
   }
 
+  /// Takes over a picture that was changed while this stayed on the page.
+  @override
+  void didUpdateWidget(OwnPicture old) {
+    super.didUpdateWidget(old);
+    _photo = _known() ?? _photo;
+  }
+
   Future<void> _load() async {
     try {
       final me = await context.read<ProfileRepository>().me(widget.role);
