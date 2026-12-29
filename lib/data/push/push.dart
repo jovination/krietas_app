@@ -63,14 +63,15 @@ class FirebasePush implements Push {
     final app = ios
         ? BuildConfig.firebaseIosApp
         : BuildConfig.firebaseAndroidApp;
+    final key = ios
+        ? BuildConfig.firebaseIosKey
+        : BuildConfig.firebaseAndroidKey;
     final phone = ios || defaultTargetPlatform == TargetPlatform.android;
-    if (!phone || app.isEmpty) return const NoPush();
+    if (!phone || app.isEmpty || key.isEmpty) return const NoPush();
     try {
       await Firebase.initializeApp(
         options: FirebaseOptions(
-          apiKey: ios
-              ? BuildConfig.firebaseIosKey
-              : BuildConfig.firebaseAndroidKey,
+          apiKey: key,
           appId: app,
           messagingSenderId: BuildConfig.firebaseSender,
           projectId: BuildConfig.firebaseProject,
