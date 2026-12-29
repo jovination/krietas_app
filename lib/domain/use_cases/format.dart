@@ -5,6 +5,17 @@ String groupDigits(int v) => v.abs().toString().replaceAllMapped(
 );
 
 /// Money as it is written across Krietas.
+/// "5%" or "1.5%", without zeros that say nothing.
+String plainPercent(num p) =>
+    '${p.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '')}%';
+
+/// Puts a dot between the parts that are known.
+String dots(Iterable<String?> parts) =>
+    parts.where((x) => x != null && x.isNotEmpty).join(' · ');
+
+/// A rating, or "New" for someone nobody rated yet.
+String ratingText(double v) => v == 0 ? 'New' : '$v';
+
 String tsh(int v) => 'TSH ${groupDigits(v)}';
 
 const _months = [

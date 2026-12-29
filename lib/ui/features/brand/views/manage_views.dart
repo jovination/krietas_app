@@ -3,13 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/services/sample_brand.dart';
-import '../../../../data/repositories/demo_mobile_money.dart';
-import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/brand.dart';
 import '../../../../domain/models/earn.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
 import '../../../../domain/repositories/earn_repository.dart';
+import '../../../../domain/repositories/mobile_money.dart';
 import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../creator_home/views/creator_home_view.dart';
@@ -105,7 +104,7 @@ class _BrandCampaignsViewState extends State<BrandCampaignsView> {
         ],
         earn: [
           for (final c in await earn.earnCampaigns())
-            if (c.brand.id == Sample.azania.id && c.stage != EarnStage.closed)
+            if (c.stage != EarnStage.closed)
               (
                 c,
                 (await earn.earnVideos(campaignId: c.id))
@@ -337,7 +336,7 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
   List<Widget> _waiting(BuildContext context, BrandCampaign c) => [
     KCard([
       Fact('Budget', 'TSH ${short(c.campaign.min)} – ${short(c.campaign.max)}'),
-      Fact('Deadline', c.campaign.deadline),
+      Fact('Deadline', c.campaign.lastDay),
       Fact('Creators needed', '${c.places}'),
     ]),
     if (c.stage == CampaignStage.review)
@@ -360,7 +359,7 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
       StatRow([
         ('${c.applications}', 'Applications'),
         ('${funded.length} of ${c.places}', 'Hired'),
-        ('${c.daysLeft}', 'Days left'),
+        (c.campaign.deadline.isEmpty ? '–' : '${c.daysLeft}', 'Days left'),
       ]),
       KCard([
         Fact(
@@ -368,7 +367,7 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
           'TSH ${short(c.campaign.min)} – ${short(c.campaign.max)}',
         ),
         Fact('Project funds held', tsh(funded.fold(0, (a, p) => a + p.price))),
-        Fact('Deadline', c.campaign.deadline),
+        Fact('Deadline', c.campaign.lastDay),
       ]),
       Timeline([
         (Stage.done, 'Campaign live', 'Approved ${c.approved}'),
@@ -420,7 +419,10 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
           photo: p.creator.photo,
           round: true,
           title: p.creator.name,
-          sub: '${tsh(p.price)} · ${p.creator.stats.first.$1} followers',
+          sub: dots([
+            tsh(p.price),
+            if (p.creator.stats.firstOrNull case final s?) '${s.$1} followers',
+          ]),
           status: p.stage == ProposalStage.accepted ? 'Add funds' : 'Pending',
           tone: Tone.wait,
           onTap: () => p.stage == ProposalStage.accepted
@@ -550,43 +552,87 @@ void campaignActions(
         quiet: true,
       );
       if (!yes || !context.mounted) return;
-      await context.read<BrandRepository>().saveCampaign(
-        c.copyWith(stage: CampaignStage.closed),
+      final done = await worked(
+        context.read<BrandRepository>().saveCampaign(
+          c.copyWith(stage: CampaignStage.closed),
+        ),
       );
-      if (!context.mounted) return;
+      if (!done || !context.mounted) return;
       toast(context, 'Campaign closed');
       context.go('/b/campaigns');
     },
   ),
 ]);
 
-void _invitations(BuildContext context, BrandCampaign c) => showSheet(
-  context,
-  'Let Krietas invite creators',
-  (sheet) => VStack(18, [
-    KText(
-      'We pick people who match your brief and invite them for you.',
-      r(14),
-      color: sheet.k.muted,
+Future<void> _invitations(BuildContext context, BrandCampaign c) async {
+  final brand = context.read<BrandRepository>();
+  InvitePlan? now;
+  await worked(() async {
+    now = await brand.invitePlan(c);
+  }());
+  if (now == null || !context.mounted) return;
+  final on = now!.limit > 0;
+  var limit = '${on ? now!.limit : 10}';
+  var location = now!.location, language = now!.language;
+
+  Future<void> save(BuildContext sheet, int limit, String message) async {
+    Navigator.pop(sheet);
+    final done = await worked(
+      brand.saveInvitePlan(c, (
+        limit: limit,
+        location: location,
+        language: language,
+      )),
+    );
+    if (done && context.mounted) toast(context, message);
+  }
+
+  await showSheet(
+    context,
+    'Let Krietas invite creators',
+    (sheet) => StatefulBuilder(
+      builder: (sheet, set) => VStack(18, [
+        KText(
+          'We pick people who match your brief and invite them for you.',
+          r(14),
+          color: sheet.k.muted,
+        ),
+        Field(
+          'Invite up to',
+          value: limit,
+          keyboard: TextInputType.number,
+          onChanged: (v) => set(() => limit = v),
+        ),
+        Field(
+          'Location',
+          value: location,
+          hint: 'Anywhere',
+          onChanged: (v) => location = v,
+        ),
+        Field(
+          'Language',
+          value: language,
+          hint: 'Any language',
+          onChanged: (v) => language = v,
+        ),
+        Btn(
+          on ? 'Save' : 'Start inviting',
+          () => save(sheet, int.parse(limit), 'Invitations saved'),
+          enabled: switch (int.tryParse(limit)) {
+            final n? => n > 0 && n <= 100,
+            _ => false,
+          },
+        ),
+        if (on)
+          Btn(
+            'Stop inviting',
+            () => save(sheet, 0, 'Invitations stopped'),
+            kind: BtnKind.danger,
+          ),
+      ]),
     ),
-    const Field('Invite up to', value: '10', keyboard: TextInputType.number),
-    const Field('Location', value: 'Dar es Salaam'),
-    const Field('Language', value: 'Swahili'),
-    Btn(c.inviting ? 'Save' : 'Start inviting', () {
-      Navigator.pop(sheet);
-      context.read<BrandRepository>().saveCampaign(c.copyWith(inviting: true));
-      toast(context, 'Invitations saved');
-    }),
-    if (c.inviting)
-      Btn('Stop inviting', () {
-        Navigator.pop(sheet);
-        context.read<BrandRepository>().saveCampaign(
-          c.copyWith(inviting: false),
-        );
-        toast(context, 'Invitations stopped');
-      }, kind: BtnKind.danger),
-  ]),
-);
+  );
+}
 
 class ApplicationsForBrandView extends StatefulWidget {
   const ApplicationsForBrandView(this.id, {super.key});
@@ -661,7 +707,10 @@ class _ApplicationsForBrandViewState extends State<ApplicationsForBrandView> {
                     Expanded(
                       child: TitleSub(
                         p.creator.name,
-                        '${p.creator.stats.first.$1} · ${p.rating}',
+                        dots([
+                          p.creator.stats.firstOrNull?.$1,
+                          ratingText(p.rating),
+                        ]),
                         verified: p.creator.verified,
                       ),
                     ),
@@ -714,7 +763,7 @@ void proposalSheet(
         Expanded(
           child: TitleSub(
             p.creator.name,
-            '${p.creator.stats.first.$1} followers · ${p.creator.stats[1].$1} ER',
+            p.creator.reach,
             size: 18,
             verified: p.creator.verified,
           ),
@@ -746,7 +795,7 @@ void proposalSheet(
       LinkRow(
         'Report application',
         icon: KIcons.flag,
-        onTap: () => leave(() => reportSheet(context)),
+        onTap: () => leave(() => reportSheet(context, p.creator.id)),
       ),
     ]),
     switch (p.stage) {
@@ -766,8 +815,12 @@ void proposalSheet(
                   quiet: true,
                 );
                 if (!yes || !context.mounted) return;
-                await repo.setProposal(p, ProposalStage.rejected);
-                if (context.mounted) toast(context, 'Proposal rejected');
+                final done = await worked(
+                  repo.setProposal(p, ProposalStage.rejected),
+                );
+                if (done && context.mounted) {
+                  toast(context, 'Proposal rejected');
+                }
               }),
               kind: BtnKind.danger,
             ),
@@ -776,8 +829,10 @@ void proposalSheet(
             child: Btn(
               'Accept',
               () => leave(() async {
-                await repo.setProposal(p, ProposalStage.accepted);
-                if (context.mounted) {
+                final done = await worked(
+                  repo.setProposal(p, ProposalStage.accepted),
+                );
+                if (done && context.mounted) {
                   context.push(
                     '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
                   );
@@ -853,10 +908,11 @@ class _FundProjectViewState extends State<FundProjectView> {
                 context,
                 network,
                 phone,
-                (n, p) => setState(() {
+                (n, p, {twoStep = ''}) async => setState(() {
                   _network = n;
                   _phone = p;
                 }),
+                once: true,
               ),
               kind: BtnKind.onDark,
             ),
@@ -884,26 +940,26 @@ class _FundProjectViewState extends State<FundProjectView> {
         KCard([
           KText('What you pay', b(18)),
           Fact('Creator’s price', tsh(p.price)),
-          Fact('Project funding fee (10%)', tsh(t.fundingFee)),
+          Fact(
+            'Project funding fee (${plainPercent(FundingTotal.percent)})',
+            tsh(t.fundingFee),
+          ),
           Fact('Checkout fee', tsh(t.checkoutFee)),
           const HairLine(),
           Fact('Total', tsh(t.total), big: true),
         ]),
       ],
       footer: [
-        KText(
-          demoCheckoutNotice,
-          r(13),
-          color: context.k.muted,
-          align: TextAlign.center,
-        ),
+        if (isSample(context))
+          KText(
+            demoCheckoutNotice,
+            r(13),
+            color: context.k.muted,
+            align: TextAlign.center,
+          ),
         Btn('Pay ${tsh(t.total)}', () {
           if (ModalRoute.of(context)?.isCurrent != true) return;
-          final pay = context.read<DemoMobileMoney>().funding(
-            p,
-            network,
-            phone,
-          );
+          final pay = context.read<MobileMoney>().funding(p, network, phone);
           context.push(
             '/b/campaigns/${widget.campaignId}/fund/${widget.creatorId}/confirm?attempt=${pay.id}',
           );
@@ -913,7 +969,7 @@ class _FundProjectViewState extends State<FundProjectView> {
   });
 }
 
-class FundConfirmView extends StatelessWidget {
+class FundConfirmView extends StatefulWidget {
   const FundConfirmView(
     this.campaignId,
     this.creatorId,
@@ -925,24 +981,41 @@ class FundConfirmView extends StatelessWidget {
   final String? attempt;
 
   @override
+  State<FundConfirmView> createState() => _FundConfirmViewState();
+}
+
+class _FundConfirmViewState extends State<FundConfirmView> {
+  String title = 'Your campaign';
+
+  @override
+  void initState() {
+    super.initState();
+    _name();
+  }
+
+  Future<void> _name() async {
+    try {
+      final c = await context.read<BrandRepository>().brandCampaign(
+        widget.campaignId,
+      );
+      if (mounted && c != null) setState(() => title = c.campaign.title);
+    } on Exception {
+      // The payment matters more than its name.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) =>
-      _WithProposal(campaignId, creatorId, (context, p, _) {
+      _WithProposal(widget.campaignId, widget.creatorId, (context, p, _) {
+        final FundConfirmView(:campaignId, :creatorId, :attempt) = widget;
         final base = '/b/campaigns/$campaignId/fund/$creatorId';
-        final payment = context.read<DemoMobileMoney>().find(base, attempt);
+        final payment = context.read<MobileMoney>().find(base, attempt);
         return PaymentWaitView(
           payment: payment,
           checkout: base,
           confirmed: (_) => _FundedReceipt(p, payment!.network),
           rows: [
-            (
-              'For',
-              SampleBrand.campaigns
-                      .where((c) => c.id == campaignId)
-                      .firstOrNull
-                      ?.campaign
-                      .title ??
-                  'Your campaign',
-            ),
+            ('For', title),
             ('Creator', p.creator.name),
             ('Pay with', payment?.network ?? ''),
           ],
@@ -988,8 +1061,10 @@ class _FundedReceipt extends StatelessWidget {
       rows: [
         ('You paid', tsh(FundingTotal(proposal.price).total)),
         ('Paid with', network),
-        ('Date', '27 Dec 2026, 14:02'),
-        ('Reference', 'KRT-000412'),
+        if (isSample(context)) ...[
+          ('Date', '27 Dec 2026, 14:02'),
+          ('Reference', 'KRT-000412'),
+        ],
       ],
       buttons: [
         Btn(

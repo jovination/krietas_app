@@ -31,7 +31,10 @@ class GuestBar extends StatelessWidget {
           ),
           SmallBtn(
             'Login',
-            () => moreWaysToSignIn(context),
+            // Passkeys and assistants can't sign in to a real account yet.
+            () => isSample(context)
+                ? moreWaysToSignIn(context)
+                : context.push('/login'),
             kind: BtnKind.outline,
           ),
           SmallBtn('Sign up', () => context.push('/sign-up')),
@@ -124,12 +127,19 @@ class GuestFeedView extends StatelessWidget {
         children: [
           Stories(data.stories, guest: true),
           const GuestTabs(0),
-          const PostCardGuest(),
+          if (isSample(context)) const PostCardGuest(),
           for (final item in data.feed)
             if (item is PostItem)
               PostCard(
                 item,
                 onTap: () => joinSheet(context),
+                onMore: () => joinSheet(context),
+              )
+            else if (item is CampaignItem && !isSample(context))
+              CampaignCard(
+                item.campaign,
+                onTap: () =>
+                    context.push('/guest/campaigns/${item.campaign.id}'),
                 onMore: () => joinSheet(context),
               ),
         ],

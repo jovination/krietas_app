@@ -93,7 +93,7 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
     GoRoute(
       path: '/invited',
       builder: (_, s) =>
-          InvitedView(inviterId: s.uri.queryParameters['from'] ?? 'alice'),
+          InvitedView(inviterId: s.uri.queryParameters['from'] ?? ''),
     ),
     GoRoute(path: '/sign-up', builder: (_, _) => const SignInView(isNew: true)),
     GoRoute(
@@ -107,8 +107,10 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
       ],
     ),
     ShellRoute(
-      builder: (_, _, child) =>
-          ChangeNotifierProvider(create: (_) => SetupViewModel(), child: child),
+      builder: (_, _, child) => ChangeNotifierProvider(
+        create: (c) => SetupViewModel(sample: isSample(c)),
+        child: child,
+      ),
       routes: [
         GoRoute(path: '/setup/role', builder: (_, _) => const ChooseRoleView()),
         GoRoute(
@@ -171,7 +173,7 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
       builder: (c, _) => MomentPage(
         photo: Photos.limeCase,
         chipIcon: KIcons.bell,
-        chipTitle: 'Azania Foods replied',
+        chipTitle: 'A brand replied',
         chipSub: 'Just now',
         title: 'Hear it first',
         sub: 'We’ll tell you when a brand replies or money arrives.',
@@ -314,10 +316,8 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
             ),
             GoRoute(
               path: 'settings/name',
-              builder: (_, _) => const NameView(
-                name: 'Jovination',
-                onLegalName: updateLegalName,
-              ),
+              builder: (_, _) =>
+                  const NameView(Role.creator, onLegalName: updateLegalName),
             ),
             GoRoute(
               path: 'settings',
@@ -333,8 +333,8 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
                 ),
               ],
             ),
-            ..._badge(BadgeOffer.creator),
-            ..._invite(InviteData.creator, '/c'),
+            ..._badge(BadgeOffer.of(Role.creator)),
+            ..._invite(Role.creator, '/c'),
             GoRoute(
               path: 'socials',
               builder: (_, _) => const SocialAccountsView(),
@@ -478,17 +478,15 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
             ),
             GoRoute(
               path: 'settings/name',
-              builder: (_, _) => const NameView(
-                name: 'Azania Foods',
-                onLegalName: updateBusinessName,
-              ),
+              builder: (_, _) =>
+                  const NameView(Role.brand, onLegalName: updateBusinessName),
             ),
             GoRoute(
               path: 'settings',
               builder: (_, _) => const BrandSettingsView(),
             ),
-            ..._badge(BadgeOffer.brand),
-            ..._invite(InviteData.brand, '/b'),
+            ..._badge(BadgeOffer.of(Role.brand)),
+            ..._invite(Role.brand, '/b'),
             ..._shared(Role.brand),
           ],
         ),
@@ -592,7 +590,7 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
             ),
             GoRoute(
               path: 'transactions',
-              builder: (_, _) => const PlatformMovesView(),
+              builder: (_, _) => PlatformMovesView(),
             ),
             GoRoute(
               path: 'earnings',
@@ -672,10 +670,8 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
             ),
             GoRoute(
               path: 'settings/name',
-              builder: (_, _) => const NameView(
-                name: 'Krietas team',
-                onLegalName: updateLegalName,
-              ),
+              builder: (_, _) =>
+                  const NameView(Role.admin, onLegalName: updateLegalName),
             ),
             GoRoute(
               path: 'settings',
@@ -759,12 +755,12 @@ List<RouteBase> _badge(BadgeOffer offer) => [
   ),
 ];
 
-List<RouteBase> _invite(InviteData data, String home) => [
+List<RouteBase> _invite(Role role, String home) => [
   GoRoute(
     path: 'invite',
-    builder: (_, _) => InviteView(data: data, links: '$home/links'),
+    builder: (_, _) => InviteView(role, links: '$home/links'),
   ),
-  GoRoute(path: 'links', builder: (_, _) => LinksView(data.link)),
+  GoRoute(path: 'links', builder: (_, _) => LinksView(role)),
 ];
 
 /// Pages every kind of account has under its own address.
@@ -792,7 +788,9 @@ List<RouteBase> _shared(Role role) => [
   GoRoute(path: 'settings/two-step', builder: (_, _) => const TwoStepView()),
   GoRoute(
     path: 'settings/backup-codes',
-    builder: (_, _) => const BackupCodesView(),
+    builder: (_, s) => BackupCodesView(
+      s.extra is List<String> ? s.extra! as List<String> : const [],
+    ),
   ),
   GoRoute(path: 'settings/passkeys', builder: (_, _) => const PasskeysView()),
   GoRoute(path: 'settings/apps', builder: (_, _) => const AppsView()),

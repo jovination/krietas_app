@@ -95,13 +95,15 @@ void figmaFlows() {
       }
       expect(t.getSize(button).height, 54, reason: route);
       final phone = MediaQueryData.fromView(t.view);
-      final bar = phone.viewPadding.bottom;
+      // At least 50, and clear of the phone's own bar.
+      final bar = phone.viewPadding.bottom + 16;
+      final room = bar < 50 ? 50.0 : bar;
       expect(
         phone.size.height - t.getBottomLeft(button).dy,
         // A short page that scrolls may end higher up on a tall phone.
         label == null
-            ? greaterThanOrEqualTo((bar > 0 ? bar : 20) + 15.5)
-            : moreOrLessEquals((bar > 0 ? bar : 20) + 16, epsilon: .5),
+            ? greaterThanOrEqualTo(room - .5)
+            : moreOrLessEquals(room, epsilon: .5),
         reason: route,
       );
       await r.close();

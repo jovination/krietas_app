@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../core/answers.dart';
 
 enum SocialStep {
   idle,
@@ -36,8 +37,12 @@ class SocialsViewModel extends ChangeNotifier {
   int get connected => accounts.values.where((a) => a.connected).length;
 
   Future<void> _load() async {
-    for (final a in await _profiles.accounts()) {
-      accounts[a.platform] = a;
+    try {
+      for (final a in await _profiles.accounts()) {
+        accounts[a.platform] = a;
+      }
+    } on Exception {
+      // The rows stay on "Not connected" until the page opens again.
     }
     loaded = true;
     _tell();
@@ -57,25 +62,30 @@ class SocialsViewModel extends ChangeNotifier {
     final handle = handles[p] ?? '';
     if (handle.isEmpty) return;
     show(p, SocialStep.checking);
-    final work = _profiles.connect(p, '@$handle');
+    // An answer during the pause is kept until it is read below.
+    final work = _profiles.connect(p, '@$handle')..ignore();
     await Future<void>.delayed(const Duration(milliseconds: 600));
     show(p, SocialStep.reading);
-    accounts[p] = await work;
+    if (!await _take(p, work)) return show(p, SocialStep.typing);
     await Future<void>.delayed(const Duration(milliseconds: 500));
     show(p, null);
   }
 
   Future<void> refresh(Platform p) async {
     show(p, SocialStep.updating);
-    accounts[p] = await _profiles.refresh(p);
+    await _take(p, _profiles.refresh(p));
     show(p, null);
   }
 
+  Future<bool> _take(Platform p, Future<SocialAccount> work) =>
+      worked(work.then((a) => accounts[p] = a));
+
   Future<void> remove(Platform p) async {
     show(p, SocialStep.updating);
-    await _profiles.remove(p);
-    accounts[p] = SocialAccount(p);
-    handles.remove(p);
+    if (await worked(_profiles.remove(p))) {
+      accounts[p] = SocialAccount(p);
+      handles.remove(p);
+    }
     show(p, null);
   }
 

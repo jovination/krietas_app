@@ -99,74 +99,75 @@ class MoneyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = context.k;
-    final page = LayoutBuilder(
-      builder: (context, box) => CustomScrollView(
-        physics: onRefresh == null
-            ? null
-            : const AlwaysScrollableScrollPhysics(parent: TopBounce()),
-        slivers: [
-          if (onRefresh != null) PullRefresh(onRefresh!, color: Colors.white),
-          SliverToBoxAdapter(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: box.maxHeight),
-              child: IntrinsicHeight(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 26),
-                      child: Column(
-                        spacing: 18,
-                        children: [
-                          for (final (i, w) in wallet.indexed)
-                            OnDark(
-                              child: Reveal(index: i, child: w),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Container(
-                        padding: EdgeInsets.fromLTRB(
-                          20,
-                          12,
-                          20,
-                          footer.isEmpty ? bottomInset(context) : 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: k.sheet,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(32),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Center(
-                              child: Container(
-                                width: 44,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  color: k.quietStrong,
-                                  borderRadius: BorderRadius.circular(5),
-                                ),
-                              ),
-                            ),
-                            for (final (i, w) in sheet.indexed) ...[
-                              const Gap(16),
-                              Reveal(index: i + 2, child: w),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+    final page = CustomScrollView(
+      physics: onRefresh == null
+          ? null
+          : const AlwaysScrollableScrollPhysics(parent: TopBounce()),
+      slivers: [
+        if (onRefresh != null) PullRefresh(onRefresh!, color: Colors.white),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 26),
+            child: Column(
+              spacing: 18,
+              children: [
+                for (final (i, w) in wallet.indexed)
+                  OnDark(
+                    child: Reveal(index: i, child: w),
+                  ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+        SliverToBoxAdapter(
+          child: Container(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              footer.isEmpty ? bottomInset(context) : 12,
+            ),
+            decoration: BoxDecoration(
+              color: k.sheet,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(32),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: k.quietStrong,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                  ),
+                ),
+                for (final (i, w) in sheet.indexed) ...[
+                  const Gap(16),
+                  Reveal(index: i + 2, child: w),
+                ],
+              ],
+            ),
+          ),
+        ),
+        // The sheet reaches the bottom, also when it is short. It starts a
+        // little higher so no green line shows between the two.
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: k.sheet,
+              boxShadow: [
+                BoxShadow(color: k.sheet, offset: const Offset(0, -1)),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
     // The green right under the title. The buttons below take about 116.
     final tall = MediaQuery.sizeOf(context).height - (footer.isEmpty ? 0 : 116);

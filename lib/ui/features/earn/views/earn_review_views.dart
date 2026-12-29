@@ -2,11 +2,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../data/services/sample_data.dart';
 import '../../../../data/services/sample_earn.dart';
 import '../../../../domain/models/earn.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/earn_repository.dart';
+import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
 import '../../setup/views/pickers.dart';
 import '../widgets/earn_parts.dart';
@@ -67,7 +67,12 @@ class WithEarn extends StatelessWidget {
         final c = v.campaign;
         // A brand only opens its own campaigns.
         return c == null ||
-                (role == Role.brand && c.brand.id != Sample.azania.id)
+                (role == Role.brand &&
+                    c.brand.id !=
+                        context
+                            .read<ProfileRepository>()
+                            .ownerProfile(Role.brand)
+                            .id)
             ? NoEarn(role)
             : builder(context, c, v.videos, loader);
       },
@@ -88,9 +93,7 @@ class _WithVideo extends StatelessWidget {
     final repo = context.read<EarnRepository>();
     return LoadPage<(EarnVideo?, EarnCampaign?)>(
       load: () async {
-        final v = (await repo.earnVideos())
-            .where((v) => v.id == id)
-            .firstOrNull;
+        final v = await repo.earnVideo(id);
         return (v, v == null ? null : await repo.earnCampaign(v.campaignId));
       },
       placeholder: (SampleEarn.videos.first, SampleEarn.campaigns[1]),
@@ -98,7 +101,12 @@ class _WithVideo extends StatelessWidget {
         final (v, c) = x;
         return v == null ||
                 c == null ||
-                (role == Role.brand && c.brand.id != Sample.azania.id)
+                (role == Role.brand &&
+                    c.brand.id !=
+                        context
+                            .read<ProfileRepository>()
+                            .ownerProfile(Role.brand)
+                            .id)
             ? NoEarn(role)
             : builder(context, v, c);
       },
@@ -144,12 +152,13 @@ class EarnVideoView extends StatelessWidget {
       ],
       children: [
         EarnCover(
-          photo: c.photo,
+          photo: v.photo ?? c.photo,
           title: c.title,
           person: v.creator,
           status: label,
           tone: tone,
           playTitle: 'Video by $name',
+          link: v.link,
         ),
         videoStats(v),
         _AnalyticsCard(
@@ -202,7 +211,12 @@ class EarnVideoView extends StatelessWidget {
 }
 
 Future<void> watchVideo(BuildContext context, EarnVideo v, EarnCampaign c) =>
-    VideoPreview.open(context, c.photo, title: 'Video by ${v.creator.name}');
+    playEarn(
+      context,
+      v.photo ?? c.photo,
+      title: 'Video by ${v.creator.name}',
+      link: v.link,
+    );
 
 class _AnalyticsCard extends StatelessWidget {
   const _AnalyticsCard(this.video, this.onTap);
@@ -230,28 +244,29 @@ class _AnalyticsCard extends StatelessWidget {
                   ),
                   const Gap(6),
                   KText('of viewers reacted', r(14), color: Colors.black),
-                  KText(
-                    'Average here is ${EarnAverage.reacted}%',
-                    r(14),
-                    color: Colors.black,
-                  ),
+                  if (video.average case final usual?)
+                    KText(
+                      'Average here is ${usual.reacted.toStringAsFixed(1)}%',
+                      r(14),
+                      color: Colors.black,
+                    ),
                   const Gap(22),
                   KText('See all analytics', b(15), color: Colors.black),
                 ],
               ),
             ),
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               spacing: 14,
               children: [
-                IconDot(
+                const IconDot(
                   KIcons.arrowUpRight,
                   size: 44,
                   iconSize: 20,
                   bg: Colors.black,
                   fg: Colors.white,
                 ),
-                MiniBars(),
+                MiniBars(video.days),
               ],
             ),
           ],
@@ -269,7 +284,8 @@ class EarnAnalyticsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _WithVideo(id, role, (context, v, c) {
     final each = v.reactions == 0 ? 0 : (v.earned(c) / v.reactions).round();
-    final shares = v.shares / EarnAverage.shares;
+    final usual = v.average?.shares ?? 0;
+    final reach = c.each == 0 ? 0 : (v.earned(c) * 100 / c.each).round();
     return KPage(
       title: 'Video analytics',
       onBack: () => goBack(context, '${earnBase(role)}/earn/video/$id'),
@@ -281,16 +297,26 @@ class EarnAnalyticsView extends StatelessWidget {
       children: [
         ViewsHero(
           big: groupDigits(v.views),
-          lines: ['views in 7 days, of ${groupDigits(c.each)}'],
+          lines: [
+            '${v.days == null ? 'views in 7 days, of' : 'views, paid up to'} ${groupDigits(c.each)}',
+          ],
           views: v.views,
+          days: v.days,
         ),
         VStack(10, [
-          TilePair(RingTile(v.watched, 'watched to the end'), ReactedTile(v)),
+          TilePair(
+            v.audience
+                ? RingTile(v.watched, 'watched to the end')
+                : RingTile(reach, 'of the views you pay for'),
+            ReactedTile(v),
+          ),
           TilePair(
             NumberTile(
               groupDigits(v.shares),
               'shares',
-              '${shares.toStringAsFixed(1)}× the average',
+              usual == 0
+                  ? '${groupDigits(v.comments)} comments'
+                  : '${(v.shares / usual).toStringAsFixed(1)}× the average',
               color: pale(context),
               fg: context.k.ink,
             ),
@@ -304,13 +330,14 @@ class EarnAnalyticsView extends StatelessWidget {
             ),
           ),
         ]),
-        WhoWatched(
-          c.categories.isEmpty
-              ? 'new to Krietas'
-              : 'like ${c.categories.first.toLowerCase()}',
-        ),
+        if (v.audience)
+          WhoWatched(
+            c.categories.isEmpty
+                ? 'new to Krietas'
+                : 'like ${c.categories.first.toLowerCase()}',
+          ),
         if (v.topComment.isNotEmpty) TopComment(c.photo, v),
-        RealViews(v, unpaid: 'fake or repeat, you don’t pay'),
+        if (v.audience) RealViews(v, unpaid: 'fake or repeat, you don’t pay'),
       ],
     );
   });
@@ -396,8 +423,10 @@ void _approve(BuildContext context, Role role, EarnVideo v, EarnCampaign c) {
           Expanded(
             child: Btn('Approve', () async {
               Navigator.pop(sheet);
-              await context.read<EarnRepository>().approveVideo(v.id);
-              if (!context.mounted) return;
+              final done = await worked(
+                context.read<EarnRepository>().approveVideo(v.id),
+              );
+              if (!done || !context.mounted) return;
               _finished(
                 context,
                 role,
@@ -494,13 +523,15 @@ void _reply(
         Btn(fix ? 'Send request' : 'Don’t accept', () async {
           Navigator.pop(sheet);
           final repo = context.read<EarnRepository>();
-          await (fix ? repo.askVideoFix : repo.rejectVideo)(
-            v.id,
-            note.trim(),
-            topics: topics.toList(),
-            file: file,
+          final done = await worked(
+            (fix ? repo.askVideoFix : repo.rejectVideo)(
+              v.id,
+              note.trim(),
+              topics: topics.toList(),
+              file: file,
+            ),
           );
-          if (!context.mounted) return;
+          if (!done || !context.mounted) return;
           _finished(
             context,
             role,

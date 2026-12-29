@@ -655,8 +655,15 @@ abstract final class SampleAdmin {
     'phone': '',
     'contact': 'krietas.com/contact',
     'social': '',
-    'invited': 'asha@krietas.com,Support',
-    'reward': 'held',
+    'invited': 'asha@krietas.com,Support,5',
+    'balance': 2140000,
+    'snippeKey': true,
+    'snippeSigning': true,
+    'apifyKey': true,
+    'Groq': true,
+    'Firecrawl': true,
+    'Mailmoose': true,
+    'webhook': 'https://krietas.com/api/webhooks/snippe',
   };
 
   static const _admin = 'Krietas support';

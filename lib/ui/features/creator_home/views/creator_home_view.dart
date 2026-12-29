@@ -17,6 +17,8 @@ typedef _Home = ({
   CreatorHomeData data,
   List<EarnCampaign> earn,
   Set<String> sent,
+  List<GrowthTip> tips,
+  Invites? invites,
 });
 
 class CreatorHomeView extends StatelessWidget {
@@ -25,7 +27,14 @@ class CreatorHomeView extends StatelessWidget {
   static Future<_Home> Function() _load(
     FeedRepository feed,
     EarnRepository earn,
+    AccountRepository account,
   ) => () async {
+    // Asked for together, because this page opens first.
+    final data = feed.creatorHome(), tips = feed.tips();
+    final invites = account
+        .invites(Role.creator)
+        .then<Invites?>((v) => v, onError: (_) => null);
+    await Future.wait([data, tips, invites]);
     final sent = {for (final v in await earn.myEarnVideos()) v.campaignId};
     // Campaigns that can still be joined come first.
     final open = [
@@ -33,14 +42,29 @@ class CreatorHomeView extends StatelessWidget {
         if (c.stage == EarnStage.open && (!c.full || sent.contains(c.id))) c,
     ];
     return (
-      data: await feed.creatorHome(),
+      data: await data,
       earn: [
         ...open.where((c) => !sent.contains(c.id)),
         ...open.where((c) => sent.contains(c.id)),
       ],
       sent: sent,
+      tips: await tips,
+      invites: await invites,
     );
   };
+
+  /// Leaves out sections that have nothing in them.
+  static bool Function(FeedItem) _filled(_Home home) =>
+      (item) => switch (item) {
+        SectionItem(:final section) => switch (section) {
+          HomeSection.earn => home.earn.isNotEmpty,
+          HomeSection.tips => home.tips.isNotEmpty,
+          HomeSection.newBrands => home.data.newBrands.isNotEmpty,
+          HomeSection.share =>
+            (home.invites?.open ?? false) && home.invites!.link.isNotEmpty,
+        },
+        _ => true,
+      };
 
   @override
   Widget build(BuildContext context) => TabPage(
@@ -48,11 +72,13 @@ class CreatorHomeView extends StatelessWidget {
     index: 1,
     child: LoadPage<_Home>(
       keep: true,
-      load: _load(context.read(), context.read()),
+      load: _load(context.read(), context.read(), context.read()),
       placeholder: (
         data: Sample.creatorHome,
         earn: SampleEarn.campaigns.take(2).toList(),
         sent: const {},
+        tips: SampleEarn.tips,
+        invites: SampleEarn.creatorInvites,
       ),
       builder: (context, home, loader) => KPage(
         glow: true,
@@ -66,7 +92,7 @@ class CreatorHomeView extends StatelessWidget {
             if (i == 2) context.push('/c/applications');
           }),
           if (home.data.next.isNotEmpty) NextForYou(home.data.next),
-          for (final item in home.data.feed)
+          for (final item in home.data.feed.where(_filled(home)))
             switch (item) {
               PostItem() => PostCard(
                 item,
@@ -84,8 +110,7 @@ class CreatorHomeView extends StatelessWidget {
                   ),
                 ),
                 onAuthor: () => context.push('/people/${item.author.id}'),
-                onMore: () =>
-                    postOptions(context, profile: '/people/${item.author.id}'),
+                onMore: () => postOptions(context, item.author),
               ),
               CampaignItem(:final campaign) => CampaignCard(
                 campaign,
@@ -94,9 +119,9 @@ class CreatorHomeView extends StatelessWidget {
               ),
               SectionItem(:final section) => switch (section) {
                 HomeSection.earn => EarnCarousel(home.earn, home.sent),
-                HomeSection.tips => const TipsCard(),
-                HomeSection.newBrands => const NewBrandsCard(),
-                HomeSection.share => const ShareEarnCard(),
+                HomeSection.tips => TipsCard(home.tips),
+                HomeSection.newBrands => NewBrandsCard(home.data.newBrands),
+                HomeSection.share => ShareEarnCard(home.invites!),
               },
               PhotoSetItem() => PhotoSetCard(
                 item,

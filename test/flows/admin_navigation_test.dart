@@ -18,7 +18,7 @@ void main() {
     'compact Admin bar keeps all four targets accessible with large text',
     (t) async {
       final repo = _UnreadCounts()..unread = 125;
-      final session = Session(MemorySettings(Role.admin), repo, repo);
+      final session = Session(MemorySettings(Role.admin), repo);
       addTearDown(session.dispose);
       await t.pumpWidget(
         ChangeNotifierProvider.value(

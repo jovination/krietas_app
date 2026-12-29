@@ -45,6 +45,7 @@ class _Industry extends StatelessWidget {
     'Industry',
     icon: KIcons.tag,
     value: value,
+    hint: 'Choose one',
     onTap: () async {
       final p = await pickIndustry(context, value);
       if (p != null) onChanged(p);
@@ -52,7 +53,12 @@ class _Industry extends StatelessWidget {
   );
 }
 
-typedef _Mine = ({Person me, List<BrandCampaign> campaigns});
+typedef _Mine = ({
+  Person me,
+  List<BrandCampaign> campaigns,
+  List<Work> work,
+  Business business,
+});
 
 class BrandProfileView extends StatefulWidget {
   const BrandProfileView({super.key});
@@ -62,15 +68,65 @@ class BrandProfileView extends StatefulWidget {
 }
 
 class _BrandProfileViewState extends State<BrandProfileView> {
-  static const _link = 'krietas.com/azaniafoods';
   int _tab = 0;
 
   Future<_Mine> Function() _load(ProfileRepository p, BrandRepository b0) =>
-      () async =>
-          (me: await p.me(Role.brand), campaigns: await b0.brandCampaigns());
+      () async => (
+        me: await p.me(Role.brand),
+        campaigns: await b0.brandCampaigns(),
+        work: _sample
+            ? _work
+            : [
+                for (final d in await b0.deliveries())
+                  if (d.status == JobStatus.approved)
+                    Work(
+                      d.cover ?? d.photo,
+                      '',
+                      title: d.campaign.title,
+                      files: d.files,
+                      link: d.link,
+                    ),
+              ],
+        business: await b0.business(),
+      );
+
+  late final bool _sample = isSample(context);
+
+  static const _work = [
+    Work(Photos.reach, '3.1K'),
+    Work(Photos.tote, '1.4K'),
+    Work(Photos.neema, '2.0K'),
+    Work(Photos.coffee, '980'),
+  ];
+
+  String _link(Person me) =>
+      isSample(context) ? 'krietas.com/azaniafoods' : personLink(context, me);
 
   void _share(Person me) =>
-      shareSheet(context, link: _link, sub: me.name, photo: me.photo);
+      shareSheet(context, link: _link(me), sub: me.name, photo: me.photo);
+
+  static List<(KIcons, String, String, String)> _places(_Mine v) {
+    String at(String s) => s.trim().replaceFirst('@', '');
+    final site = v.me.website ?? '';
+    final Business(:instagram, :tiktok) = v.business;
+    return [
+      if (site.isNotEmpty) (KIcons.globe, 'Website', site, site),
+      if (instagram.isNotEmpty)
+        (
+          KIcons.instagram,
+          'Instagram',
+          '@${at(instagram)}',
+          'instagram.com/${at(instagram)}',
+        ),
+      if (tiktok.isNotEmpty)
+        (
+          KIcons.tiktok,
+          'TikTok',
+          '@${at(tiktok)}',
+          'tiktok.com/@${at(tiktok)}',
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) => TabPage(
@@ -79,7 +135,12 @@ class _BrandProfileViewState extends State<BrandProfileView> {
     child: LoadPage<_Mine>(
       keep: true,
       load: _load(context.read(), context.read()),
-      placeholder: (me: Sample.azania, campaigns: SampleBrand.campaigns),
+      placeholder: (
+        me: Sample.azania,
+        campaigns: SampleBrand.campaigns,
+        work: _work,
+        business: SampleBrand.business,
+      ),
       builder: (context, v, loader) {
         final me = v.me;
         return CoverPage(onRefresh: loader.load, [
@@ -95,8 +156,8 @@ class _BrandProfileViewState extends State<BrandProfileView> {
               (
                 KIcons.link,
                 'Copy link',
-                _link,
-                () => copyText(context, 'https://$_link', 'Link copied'),
+                _link(me),
+                () => copyText(context, 'https://${_link(me)}', 'Link copied'),
               ),
               (
                 KIcons.gear,
@@ -126,13 +187,14 @@ class _BrandProfileViewState extends State<BrandProfileView> {
                     ),
               ],
               1 => [
+                if (v.work.isEmpty)
+                  KText(
+                    'Work you approve shows here.',
+                    r(14),
+                    color: context.k.muted,
+                  ),
                 WorkGrid(
-                  const [
-                    Work(Photos.reach, '3.1K'),
-                    Work(Photos.tote, '1.4K'),
-                    Work(Photos.neema, '2.0K'),
-                    Work(Photos.coffee, '980'),
-                  ],
+                  v.work,
                   (w) => context.push('/b/work-full', extra: WorkSelection(w)),
                 ),
               ],
@@ -141,25 +203,21 @@ class _BrandProfileViewState extends State<BrandProfileView> {
                   KText(me.bio, r(14)),
                   const HairLine(),
                   Fact('Industry', me.handle),
-                  const Fact('Location', 'Dar es Salaam'),
-                ]),
-                RowsCard([
-                  LinkRow(
-                    me.website ?? '',
-                    sub: 'Website',
-                    icon: KIcons.globe,
-                    onTap: me.website == null
-                        ? null
-                        : () => openPublicWebsite(context, me.website!),
-                  ),
-                  LinkRow(
-                    '@azaniafoods',
-                    sub: 'Instagram',
-                    icon: KIcons.instagram,
-                    onTap: () =>
-                        toast(context, 'Opening link', icon: KIcons.instagram),
+                  Fact(
+                    'Location',
+                    isSample(context) ? 'Dar es Salaam' : me.city,
                   ),
                 ]),
+                if (_places(v) case final places when places.isNotEmpty)
+                  RowsCard([
+                    for (final (icon, label, name, link) in places)
+                      LinkRow(
+                        name,
+                        sub: label,
+                        icon: icon,
+                        onTap: () => openPublicWebsite(context, link),
+                      ),
+                  ]),
               ],
             }),
           ),
@@ -179,9 +237,14 @@ class EditBrandView extends StatefulWidget {
 class _EditBrandViewState extends State<EditBrandView> {
   int _step = 1;
   String _logo = Photos.krietasMark,
-      _name = 'Azania Foods',
-      _industry = 'Food & Beverage',
-      _place = 'Dar es Salaam, Tanzania';
+      _name = '',
+      _industry = '',
+      _place = '',
+      _bio = '',
+      _website = '',
+      _instagram = '';
+  Business? _business;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -190,6 +253,58 @@ class _EditBrandViewState extends State<EditBrandView> {
     _logo = owner.photo;
     _name = owner.name;
     _place = owner.city;
+    _industry = owner.handle;
+    _bio = owner.bio;
+    _website = owner.website ?? '';
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final x = await context.read<BrandRepository>().business();
+      if (!mounted) return;
+      setState(() {
+        _business = x;
+        _instagram = x.instagram;
+      });
+    } on Exception {
+      // The name, logo and place can still be changed.
+    }
+  }
+
+  Future<void> _save() async {
+    final profile = context.read<ProfileRepository>();
+    final brand = context.read<BrandRepository>();
+    final sample = isSample(context);
+    setState(() => _busy = true);
+    final done = await worked(() async {
+      await profile.editOwner(
+        Role.brand,
+        (p) => p.edited(
+          photo: _logo,
+          name: _name,
+          city: _place,
+          bio: _bio,
+          website: _website.trim(),
+          handle: _industry,
+        ),
+      );
+      final x = _business;
+      if (sample || x == null || _instagram == x.instagram) return;
+      await brand.saveBusiness(
+        Business(
+          industry: _industry,
+          instagram: _instagram,
+          tiktok: x.tiktok,
+          kyc: Kyc.none,
+        ),
+      );
+    }());
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!done) return;
+    toast(context, 'Profile saved');
+    goBack(context, '/b/profile');
   }
 
   void _to(int s) => setState(() => _step = s);
@@ -227,11 +342,12 @@ class _EditBrandViewState extends State<EditBrandView> {
             value: _name,
             onChanged: (v) => setState(() => _name = v),
           ),
-          const Field(
-            'Tagline',
-            icon: KIcons.edit2,
-            value: 'Breakfast, the Tanzanian way',
-          ),
+          if (isSample(context))
+            const Field(
+              'Tagline',
+              icon: KIcons.edit2,
+              value: 'Breakfast, the Tanzanian way',
+            ),
         ],
       ),
       2 => StepPage(
@@ -254,7 +370,12 @@ class _EditBrandViewState extends State<EditBrandView> {
               if (mounted && p != null) setState(() => _place = p);
             },
           ),
-          Field('About your brand', lines: 4, value: Sample.azania.bio),
+          Field(
+            'About your brand',
+            lines: 4,
+            value: _bio,
+            onChanged: (v) => _bio = v,
+          ),
         ],
       ),
       _ => StepPage(
@@ -265,19 +386,28 @@ class _EditBrandViewState extends State<EditBrandView> {
         sub: 'Creators open these before they apply.',
         next: 'Save profile',
         onBack: () => _to(2),
-        onNext: () async {
-          await context.read<ProfileRepository>().editOwner(
-            Role.brand,
-            (p) => p.edited(photo: _logo, name: _name, city: _place),
-          );
-          if (!context.mounted) return;
-          toast(context, 'Profile saved');
-          goBack(context, '/b/profile');
-        },
-        children: const [
-          Field('Website', icon: KIcons.globe, value: 'azaniafoods.co.tz'),
-          Field('Instagram', icon: KIcons.instagram, value: '@azaniafoods'),
-          Note('Both links show on your public profile.', icon: KIcons.globe),
+        busy: _busy,
+        onNext: _save,
+        children: [
+          Field(
+            'Website',
+            icon: KIcons.globe,
+            value: _website,
+            hint: 'yourbrand.co.tz',
+            onChanged: (v) => _website = v,
+          ),
+          Field(
+            'Instagram',
+            key: ValueKey(_business == null),
+            icon: KIcons.instagram,
+            value: _instagram,
+            hint: '@yourbrand',
+            onChanged: (v) => _instagram = v,
+          ),
+          const Note(
+            'Both links show on your public profile.',
+            icon: KIcons.globe,
+          ),
         ],
       ),
     },
@@ -302,7 +432,7 @@ void updateBusinessName(BuildContext context, String name) =>
         Btn('Send for review', () {
           if (next.trim().length < 3) return;
           Navigator.pop(sheet);
-          toast(context, 'Sent for review');
+          sendLegalName(context, next.trim());
         }),
       ]);
     });
@@ -382,8 +512,8 @@ class BusinessView extends StatelessWidget {
             [
               ('TIN number', x.tin),
               ('NIDA number', x.nida),
-              ('TIN certificate', attachmentName(x.tinFile ?? '')),
-              ('NIDA document', attachmentName(x.nidaFile ?? '')),
+              ('TIN certificate', fileNameOf(x.tinFile)),
+              ('NIDA document', fileNameOf(x.nidaFile)),
             ],
           ),
           if (x.kyc == Kyc.review)
@@ -395,7 +525,7 @@ class BusinessView extends StatelessWidget {
               for (final (t, f) in docs)
                 LinkRow(
                   t,
-                  sub: attachmentName(f),
+                  sub: fileNameOf(f),
                   icon: KIcons.document,
                   onTap: () => showDocument(context, t, f),
                 ),
@@ -458,7 +588,10 @@ class _BusinessStepsState extends State<_BusinessSteps> {
         title: 'Business information',
         sub: 'Your business type, name, address and industry.',
         next: 'Continue',
-        enabled: _x.name.trim().length > 2 && _x.address.trim().length > 2,
+        enabled:
+            _x.name.trim().length > 2 &&
+            _x.address.trim().length > 2 &&
+            _x.industry.isNotEmpty,
         action: RoundBtn(
           KIcons.checklist,
           () => context.pushReplacement('/b/verification'),
@@ -588,10 +721,14 @@ class _BusinessStepsState extends State<_BusinessSteps> {
         ),
         onNext: () async {
           setState(() => _busy = true);
-          await context.read<BrandRepository>().saveBusiness(
-            _x.copyWith(kyc: Kyc.review),
+          final done = await worked(
+            context.read<BrandRepository>().saveBusiness(
+              _x.copyWith(kyc: Kyc.review),
+            ),
           );
-          if (!context.mounted) return;
+          if (!mounted) return;
+          setState(() => _busy = false);
+          if (!done || !context.mounted) return;
           toast(context, 'Sent for review');
           context.go('/b/verification');
         },
@@ -656,58 +793,61 @@ class BrandSettingsView extends StatelessWidget {
       business: SampleBrand.business,
       wallet: SampleBrand.wallet,
     ),
-    builder: (context, v, _) => KPage(
-      title: 'Settings',
-      children: [
-        RowsCard([
-          LinkRow(
-            'Azania Foods',
-            sub: 'Food & Beverage',
-            photo: Photos.krietasMark,
-            size: 56,
-            onTap: () => context.go('/b/profile'),
-          ),
-        ]),
-        SettingsGroup('Your profile', [
-          LinkRow(
-            'Brand profile',
-            icon: KIcons.edit2,
-            onTap: () => context.push('/b/profile/edit'),
-          ),
-          LinkRow(
-            'Verification',
-            sub: switch (v.business.kyc) {
-              Kyc.approved => 'Business approved',
-              Kyc.review => 'Under review',
-              Kyc.declined => 'Needs a new document',
-              Kyc.none => 'Not started',
-            },
-            icon: KIcons.shieldTick,
-            onTap: () => context.push('/b/verification'),
-          ),
-          LinkRow(
-            'Billing',
-            sub: '${v.wallet.network} · ${v.wallet.phone}',
-            icon: KIcons.card,
-            onTap: () => context.push('/b/billing'),
-          ),
-        ]),
-        ...commonSettings(context, v.account, '/b'),
-        Btn('Delete account', () async {
-          final held = v.wallet.heldTotal;
-          final yes = await confirm(
-            context,
-            title: 'Delete account',
-            sub: held > 0
-                ? 'Your profile, campaigns and messages will be deleted. ${tsh(held)} is still held for creators, so finish that work first.'
-                : 'Your profile, campaigns and messages will be deleted.',
-            action: 'Continue to delete',
-            quiet: true,
-          );
-          if (yes && context.mounted) context.push('/b/settings/delete');
-        }, kind: BtnKind.danger),
-      ],
-    ),
+    builder: (context, v, _) {
+      final me = context.read<ProfileRepository>().ownerProfile(Role.brand);
+      return KPage(
+        title: 'Settings',
+        children: [
+          RowsCard([
+            LinkRow(
+              me.name,
+              sub: me.handle,
+              photo: me.photo,
+              size: 56,
+              onTap: () => context.go('/b/profile'),
+            ),
+          ]),
+          SettingsGroup('Your profile', [
+            LinkRow(
+              'Brand profile',
+              icon: KIcons.edit2,
+              onTap: () => context.push('/b/profile/edit'),
+            ),
+            LinkRow(
+              'Verification',
+              sub: switch (v.business.kyc) {
+                Kyc.approved => 'Business approved',
+                Kyc.review => 'Under review',
+                Kyc.declined => 'Needs a new document',
+                Kyc.none => 'Not started',
+              },
+              icon: KIcons.shieldTick,
+              onTap: () => context.push('/b/verification'),
+            ),
+            LinkRow(
+              'Billing',
+              sub: dots([v.wallet.network, v.wallet.phone]),
+              icon: KIcons.card,
+              onTap: () => context.push('/b/billing'),
+            ),
+          ]),
+          ...commonSettings(context, v.account, '/b'),
+          Btn('Delete account', () async {
+            final held = v.wallet.heldTotal;
+            final yes = await confirm(
+              context,
+              title: 'Delete account',
+              sub: held > 0
+                  ? 'Your profile, campaigns and messages will be deleted. ${tsh(held)} is still held for creators, so finish that work first.'
+                  : 'Your profile, campaigns and messages will be deleted.',
+              action: 'Continue to delete',
+              quiet: true,
+            );
+            if (yes && context.mounted) context.push('/b/settings/delete');
+          }, kind: BtnKind.danger),
+        ],
+      );
+    },
   );
 }
 
@@ -834,7 +974,7 @@ class _SetupBrandViewState extends State<SetupBrandView> {
                 children: [
                   Photo.round(vm.logo, 46),
                   Expanded(
-                    child: TitleSub(vm.company, '${vm.industry} · $place'),
+                    child: TitleSub(vm.company, dots([vm.industry, place])),
                   ),
                 ],
               ),
@@ -859,22 +999,11 @@ class BrandReadyView extends StatelessWidget {
   Widget build(BuildContext context) {
     Future<void> enter(String to) async {
       final vm = context.read<SetupViewModel>();
-      final session = context.read<Session>();
-      final business = context.read<BrandRepository>();
-      await context.read<ProfileRepository>().editOwner(
-        Role.brand,
-        (p) => p.edited(
-          photo: vm.logo,
-          name: vm.company,
-          city: vm.location,
-          website: vm.links.first.isEmpty ? null : vm.links.first,
-        ),
-      );
-      await business.saveBusiness(
-        Business(name: vm.company, industry: vm.industry, kyc: Kyc.none),
-      );
-      await session.signIn(Role.brand);
-      if (context.mounted) context.go(to);
+      if (vm.busy) return;
+      vm.busy = true;
+      final done = await worked(_save(context, vm));
+      vm.busy = false;
+      if (done && context.mounted) context.go(to);
     }
 
     return MomentPage(
@@ -886,6 +1015,33 @@ class BrandReadyView extends StatelessWidget {
       second: 'Find creators',
       onSecond: () => enter('/b/discover'),
     );
+  }
+
+  Future<void> _save(BuildContext context, SetupViewModel vm) async {
+    final session = context.read<Session>();
+    final business = context.read<BrandRepository>();
+    final auth = context.read<AuthRepository>();
+    await context.read<ProfileRepository>().editOwner(
+      Role.brand,
+      (p) => p.edited(
+        photo: vm.logo,
+        name: vm.company,
+        city: vm.location,
+        bio: vm.bio.isEmpty ? null : vm.bio,
+        website: vm.links.first.isEmpty ? null : vm.links.first,
+      ),
+    );
+    await business.saveBusiness(
+      Business(
+        name: vm.company,
+        industry: vm.industry,
+        instagram: vm.links[1],
+        tiktok: vm.links[2],
+        kyc: Kyc.none,
+      ),
+    );
+    await auth.finishSetup();
+    await session.signIn(Role.brand);
   }
 }
 
@@ -931,12 +1087,12 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
   final _saved = <String>{};
 
   List<Person> _pick(List<Person> all, CreatorFilter f) {
-    double followers(Person p) => readNumber(p.stats[0].$1);
-    double er(Person p) => readNumber(p.stats[1].$1);
+    double followers(Person p) => readNumber(p.stats.firstOrNull?.$1 ?? '0');
+    double er(Person p) => readNumber(p.er ?? '0');
     final list = all
         .where(
           (p) =>
-              p.stats.length > 1 &&
+              p.stats.isNotEmpty &&
               followers(p) >= f.followers * 1000 &&
               (f.maxFollowers == CreatorMetric.followers.openEnd ||
                   followers(p) <= f.maxFollowers * 1000) &&
@@ -1130,7 +1286,9 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
                 Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: GlassBadge('${p.stats[1].$1} ER'),
+                    child: p.er == null
+                        ? const SizedBox.shrink()
+                        : GlassBadge('${p.er} ER'),
                   ),
                 ),
                 RoundBtn(
@@ -1167,7 +1325,10 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
               ],
             ),
             KText(
-              '${p.stats[0].$1} · ${p.city.replaceFirst(' es Salaam', '')}',
+              dots([
+                p.stats.firstOrNull?.$1,
+                p.city.replaceFirst(' es Salaam', ''),
+              ]),
               r(12),
               color: Colors.white,
             ),
@@ -1176,6 +1337,45 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
       ),
     );
   }
+}
+
+/// The newest draft, or a way to all campaigns when there is none.
+class _DraftTile extends StatefulWidget {
+  const _DraftTile();
+
+  @override
+  State<_DraftTile> createState() => _DraftTileState();
+}
+
+class _DraftTileState extends State<_DraftTile> {
+  late final Future<BrandCampaign?> _draft = () async {
+    try {
+      return (await context.read<BrandRepository>().brandCampaigns())
+          .where((c) => c.stage == CampaignStage.draft)
+          .firstOrNull;
+    } on Exception {
+      return null;
+    }
+  }();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _draft,
+    builder: (context, x) => switch (x.data) {
+      final c? => CreateTile(
+        c.campaign.photo,
+        'Continue a draft',
+        c.campaign.title,
+        '/b/post?from=${c.id}',
+      ),
+      null => const CreateTile(
+        Photos.fourPhones,
+        'My campaigns',
+        'Open, drafts and closed',
+        '/b/campaigns',
+      ),
+    },
+  );
 }
 
 class BrandCreateSheet extends StatelessWidget {
@@ -1201,14 +1401,17 @@ class BrandCreateSheet extends StatelessWidget {
               },
             ),
           ),
-          const Expanded(
-            child: CreateTile(
-              Photos.fourPhones,
-              'Continue a draft',
-              'Snack swap',
-              '/b/post?from=snack',
-            ),
-          ),
+          if (isSample(context))
+            const Expanded(
+              child: CreateTile(
+                Photos.fourPhones,
+                'Continue a draft',
+                'Snack swap',
+                '/b/post?from=snack',
+              ),
+            )
+          else
+            const Expanded(child: _DraftTile()),
         ],
       ),
       CreateTile(

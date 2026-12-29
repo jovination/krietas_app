@@ -1,0 +1,263 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+import '../../domain/repositories/repositories.dart';
+import 'api_json.dart';
+import 'token_store.dart';
+
+/// Talks to the Krietas API: adds the sign-in, renews it when it runs out and
+/// turns every problem into words that can be shown.
+class ApiClient {
+  ApiClient(this.base, this.tokens, {http.Client? client, Uri? site})
+    : _http = client ?? http.Client(),
+      site = site ?? Uri.parse('https://krietas.com');
+
+  /// Ends in /api/v1.
+  final Uri base;
+
+  /// Pictures that ship with the website have an address relative to this.
+  final Uri site;
+  final TokenStore tokens;
+  final http.Client _http;
+
+  /// The sign-in ran out and could not be renewed.
+  void Function()? onSignedOut;
+
+  static const _wait = Duration(seconds: 30);
+
+  /// Pages that open together often need the same list, so an answer is used
+  /// again for a moment. Any change empties this.
+  static const _fresh = Duration(seconds: 4);
+  final _answers = <String, (DateTime, Future<dynamic>)>{};
+
+  void forget() => _answers.clear();
+
+  Uri _uri(String path, [Map<String, Object?>? query]) {
+    final all = {
+      for (final MapEntry(:key, :value) in (query ?? const {}).entries)
+        if (value != null)
+          key: value is List ? value.map((v) => '$v').toList() : '$value',
+    };
+    return base.replace(
+      path: '${base.path}$path',
+      queryParameters: all.isEmpty ? null : all,
+    );
+  }
+
+  /// Makes an address from the API usable in the app.
+  String link(String? address) {
+    if (address == null || address.isEmpty) return '';
+    if (address.startsWith('http')) return address;
+    final from = address.startsWith('/api/') ? base : site;
+    return from.resolve(address).toString();
+  }
+
+  Future<dynamic> get(String path, [Map<String, Object?>? query]) {
+    final uri = _uri(path, query);
+    final now = DateTime.now();
+    final old = _answers['$uri'];
+    if (old != null && now.difference(old.$1) < _fresh) return old.$2;
+    final answer = _send(() => http.Request('GET', uri));
+    _answers['$uri'] = (now, answer);
+    // A failure must not be remembered.
+    answer.then<void>((_) {}, onError: (_) => _answers.remove('$uri'));
+    return answer;
+  }
+
+  Future<Json> map(String path, [Map<String, Object?>? query]) async =>
+      Json.from(await get(path, query) as Map);
+
+  /// A list, whether the API sends it plain or under "items".
+  Future<List<Json>> list(String path, [Map<String, Object?>? query]) async {
+    final body = await get(path, query);
+    return [
+      for (final x in (body is Map ? body['items'] : body) as List)
+        Json.from(x as Map),
+    ];
+  }
+
+  /// Everything behind a list that comes in pages.
+  Future<List<Json>> all(String path, [Map<String, Object?>? query]) async {
+    final found = <Json>[];
+    String? cursor;
+    // The end is the API's to say. The limit only stops a broken cursor.
+    for (var page = 0; page < 50; page++) {
+      final body = await map(path, {...?query, 'cursor': cursor});
+      found.addAll(body.rows('items'));
+      cursor = body['next_cursor']?.toString();
+      if (cursor == null || body['has_more'] == false) break;
+    }
+    return found;
+  }
+
+  Future<dynamic> post(String path, [Object? body, Duration? wait]) =>
+      write('POST', path, body: body, wait: wait);
+
+  Future<dynamic> patch(String path, [Object? body]) =>
+      write('PATCH', path, body: body);
+
+  Future<dynamic> put(String path, [Object? body]) =>
+      write('PUT', path, body: body);
+
+  Future<dynamic> delete(String path, [Map<String, Object?>? query]) =>
+      write('DELETE', path, query: query);
+
+  Future<dynamic> write(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, Object?>? query,
+    Map<String, String> headers = const {},
+    Duration? wait,
+  }) async {
+    try {
+      return await _send(() {
+        final request = http.Request(method, _uri(path, query))
+          ..headers.addAll(headers);
+        if (body != null) {
+          request
+            ..headers['content-type'] = 'application/json'
+            ..body = jsonEncode(body);
+        }
+        return request;
+      }, wait: wait);
+    } finally {
+      forget();
+    }
+  }
+
+  /// Sends a file and returns its key and where it can be read.
+  Future<({String key, String url})> upload(
+    String purpose,
+    String name,
+    Uint8List bytes,
+    String type,
+  ) async {
+    const mark = 'krietas-app-file-boundary-7d1f';
+    final safe = name.replaceAll(RegExp(r'["\r\n]'), '_');
+    final body = BytesBuilder(copy: false)
+      ..add(
+        utf8.encode(
+          '--$mark\r\ncontent-disposition: form-data; name="purpose"\r\n\r\n'
+          '$purpose\r\n--$mark\r\ncontent-disposition: form-data; '
+          'name="file"; filename="$safe"\r\ncontent-type: $type\r\n\r\n',
+        ),
+      )
+      ..add(bytes)
+      ..add(utf8.encode('\r\n--$mark--\r\n'));
+    final whole = body.takeBytes();
+    final answer = await _send(
+      () => http.Request('POST', _uri('/files/upload'))
+        ..headers['content-type'] = 'multipart/form-data; boundary=$mark'
+        ..bodyBytes = whole,
+      wait: const Duration(minutes: 3),
+    );
+    final saved = Json.from(answer as Map);
+    return (key: saved.str('object_key'), url: saved.str('file_url'));
+  }
+
+  Future<dynamic> _send(
+    http.BaseRequest Function() make, {
+    Duration? wait,
+  }) async {
+    final used = tokens.tokens?.access;
+    var answer = await _once(make(), used, wait ?? _wait);
+    if (answer.statusCode == 401 && used != null) {
+      // Another request may have renewed it already.
+      if (tokens.tokens?.access == used) await _renew();
+      answer = await _once(make(), tokens.tokens?.access, wait ?? _wait);
+    }
+    return _read(answer);
+  }
+
+  Future<http.Response> _once(
+    http.BaseRequest request,
+    String? access,
+    Duration wait,
+  ) async {
+    request.headers['accept'] = 'application/json';
+    if (access != null) request.headers['authorization'] = 'Bearer $access';
+    try {
+      return await http.Response.fromStream(
+        await _http.send(request).timeout(wait),
+      ).timeout(wait);
+    } on http.ClientException {
+      throw const OfflineException();
+    } on TimeoutException {
+      throw const ApiException('That took too long. Please try again.');
+    } on ApiException {
+      rethrow;
+    } on Exception {
+      // A socket or certificate error, which package:http lets through.
+      throw const OfflineException();
+    }
+  }
+
+  Future<void>? _renewing;
+
+  Future<void> _renew() => _renewing ??= () async {
+    final old = tokens.tokens;
+    try {
+      if (old == null) return;
+      final answer = await _once(
+        http.Request('POST', _uri('/auth/refresh'))
+          ..headers['content-type'] = 'application/json'
+          ..body = jsonEncode({'refresh_token': old.refresh}),
+        null,
+        _wait,
+      );
+      if (answer.statusCode == 200) {
+        final body = Json.from(jsonDecode(answer.body) as Map);
+        await tokens.save((
+          access: body.str('access_token'),
+          refresh: body.str('refresh_token', old.refresh),
+        ));
+      } else if (answer.statusCode < 500 && answer.statusCode != 429) {
+        // Busy servers say 5xx or 429, which is no reason to sign out.
+        await tokens.save(null);
+        forget();
+        onSignedOut?.call();
+      }
+    } finally {
+      _renewing = null;
+    }
+  }();
+
+  static dynamic _read(http.Response answer) {
+    final code = answer.statusCode;
+    Object? body;
+    try {
+      if (answer.bodyBytes.isNotEmpty) {
+        body = jsonDecode(utf8.decode(answer.bodyBytes));
+      }
+    } on FormatException {
+      if (code < 400) {
+        throw const ApiException('Krietas sent an answer we can’t read.');
+      }
+    }
+    if (code < 400) return body;
+    throw ApiException(
+      code >= 500
+          ? 'Krietas is having trouble right now. Please try again soon.'
+          : code == 429
+          ? 'Too many tries. Wait a minute and try again.'
+          : _words(body is Map ? body['detail'] : null) ??
+                'That didn’t work. Please try again.',
+      status: code,
+    );
+  }
+
+  /// The API explains a problem as a sentence, a list or a map.
+  static String? _words(Object? detail) => switch (detail) {
+    final String s when s.isNotEmpty => s,
+    final List<Object?> many when many.isNotEmpty =>
+      many.map((x) => _words(x)).nonNulls.join('. '),
+    {'msg': final String s} => s.replaceFirst('Value error, ', ''),
+    {'message': final String s} => s,
+    {'detail': final Object? s} => _words(s),
+    _ => null,
+  };
+}

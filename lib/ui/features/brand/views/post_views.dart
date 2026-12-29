@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/services/sample_brand.dart';
-import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/brand.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
+import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
 import '../../campaigns/views/campaign_views.dart';
 import '../../setup/views/pickers.dart';
@@ -80,8 +80,12 @@ class PostCampaignView extends StatelessWidget {
   Widget _start(BuildContext context, BrandCampaign? c) =>
       ChangeNotifierProvider(
         key: ValueKey(Skeleton.of(context)),
-        create: (x) =>
-            PostViewModel(x.read(), Sample.azania, from: c, again: again),
+        create: (x) => PostViewModel(
+          x.read(),
+          x.read<ProfileRepository>().ownerProfile(Role.brand),
+          from: c,
+          again: again,
+        ),
         child: _PostSteps(c == null ? 1 : 6),
       );
 }
@@ -128,15 +132,15 @@ class _PostStepsState extends State<_PostSteps> {
       skip: n == 6 ? 'Save draft' : null,
       onSkip: n == 6
           ? () async {
-              await vm.save(draft: true);
-              if (context.mounted) context.go('/b/campaigns');
+              final done = await worked(vm.save(draft: true));
+              if (done && context.mounted) context.go('/b/campaigns');
             }
           : null,
       onNext: n < 6
           ? () => _to(n + 1)
           : () async {
-              await vm.save(draft: false);
-              if (context.mounted) {
+              final done = await worked(vm.save(draft: false));
+              if (done && context.mounted) {
                 context.go(
                   '/b/post/sent?title=${Uri.encodeComponent(vm.title)}',
                 );
@@ -365,7 +369,7 @@ class _PostStepsState extends State<_PostSteps> {
             CampaignCover(c, 'Preview', tone: Tone.quiet),
             KCard([
               Fact('Budget', 'TSH ${short(c.min)} – ${short(c.max)}'),
-              Fact('Deadline', c.deadline),
+              Fact('Deadline', c.lastDay),
               Fact('Creators needed', '${vm.places}'),
               Fact('Platforms', c.platforms.map((p) => p.label).join(', ')),
               Fact('Minimum followers', c.minFollowers),
@@ -412,8 +416,8 @@ class _PostStepsState extends State<_PostSteps> {
       Btn('Keep writing', () => Navigator.pop(sheet), kind: BtnKind.outline),
       Btn('Save and leave', () async {
         Navigator.pop(sheet);
-        await vm.save(draft: true);
-        if (context.mounted) context.go('/b/campaigns');
+        final done = await worked(vm.save(draft: true));
+        if (done && context.mounted) context.go('/b/campaigns');
       }, kind: BtnKind.dark),
     ]),
   );

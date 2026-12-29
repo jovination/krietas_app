@@ -5,11 +5,19 @@ import '../models/models.dart';
 abstract interface class EarnRepository {
   Future<List<EarnCampaign>> earnCampaigns();
   Future<EarnCampaign?> earnCampaign(String id);
-  Future<void> saveEarn(EarnCampaign campaign);
+
+  /// Returns the id, which a new campaign gets when it is saved.
+  Future<String> saveEarn(EarnCampaign campaign);
+
+  /// How many creators can join with these rules.
+  Future<int> earnMatches(EarnWho who, int followers, List<String> makes);
   Future<void> setEarnStage(String id, EarnStage stage, {String note = ''});
 
   Future<List<EarnVideo>> earnVideos({String? campaignId});
   Future<List<EarnVideo>> myEarnVideos();
+
+  /// One video with its views for each day.
+  Future<EarnVideo?> earnVideo(String id);
   Future<void> approveVideo(String id);
   Future<void> askVideoFix(
     String id,
@@ -25,7 +33,7 @@ abstract interface class EarnRepository {
   });
 
   /// Looks up the numbers behind a link.
-  Future<FoundVideo> findVideo(Platform platform, String link);
+  Future<FoundVideo> findVideo(EarnCampaign campaign, String link);
 
   /// Sends a video for review and returns its id. A video that needed a fix
   /// is replaced.

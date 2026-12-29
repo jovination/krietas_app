@@ -329,6 +329,7 @@ abstract final class SampleBrand {
     name: 'Azania Foods Limited',
     address: 'Mikocheni, Dar es Salaam',
     email: 'hello@azaniafoods.co.tz',
+    instagram: '@azaniafoods',
     phone: '+255 612 345 678',
     tin: '123-456-789',
     nida: '19851213-12345-00001-12',

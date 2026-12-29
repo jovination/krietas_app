@@ -279,7 +279,7 @@ void main() {
           await repo.release((await repo.delivery('ramadan-jovination'))!);
         }
       }
-      DemoPayment? payment;
+      PhonePayment? payment;
       if (const {'b_fconf', 'b_ffail', 'b_fdone'}.contains(name)) {
         payment = repo.mobileMoney.funding(
           SampleBrand.proposals[1],

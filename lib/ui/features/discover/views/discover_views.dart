@@ -37,20 +37,72 @@ class _DiscoverViewState extends State<DiscoverView> {
   };
   String _topic = 'Trending';
 
+  Future<_Found> Function() _load(
+    FeedRepository feed,
+    CampaignRepository campaigns,
+  ) =>
+      () async =>
+          (people: await feed.people(), campaigns: await campaigns.open());
+
+  /// Real campaigns and creators. Each opens its own page.
+  List<(String, String, String)> _real(_Found found) {
+    final topic = _topic == 'Trending' ? '' : _topic.toLowerCase();
+    final briefs = [
+      for (final c in found.campaigns)
+        if (c.photo.isNotEmpty && c.category.toLowerCase().contains(topic))
+          (c.photo, c.title, '/c/campaigns/${c.id}'),
+    ];
+    final people = [
+      for (final p in found.people)
+        if ((p.cover ?? p.photo).isNotEmpty &&
+            !p.isBrand &&
+            '${p.about} ${p.makes.join(' ')}'.toLowerCase().contains(topic))
+          (p.cover ?? p.photo, p.name, '/people/${p.id}'),
+    ];
+    return [
+      for (var i = 0; i < briefs.length || i < people.length; i++) ...[
+        if (i < briefs.length) briefs[i],
+        if (i < people.length) people[i],
+      ],
+    ].take(40).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!isSample(context)) {
+      return LoadPage<_Found>(
+        keep: true,
+        load: _load(context.read(), context.read()),
+        placeholder: (people: Sample.people, campaigns: Sample.campaigns),
+        builder: (context, found, loader) =>
+            _page(context, _real(found), loader.load),
+      );
+    }
     final home = context.read<Session>().home;
-    final photos = _topics[_topic]!;
+    return _page(context, [
+      for (final (i, p) in _topics[_topic]!.indexed)
+        (p, 'work ${i + 1}', '$home/work-full'),
+    ], null);
+  }
+
+  Widget _page(
+    BuildContext context,
+    List<(String, String, String)> tiles,
+    Future<void> Function()? refresh,
+  ) {
+    final home = context.read<Session>().home;
     Widget column(int from) => VStack(8, [
-      for (var i = from; i < photos.length; i += 2)
+      for (var i = from; i < tiles.length; i += 2)
         Tap(
-          label: 'Open work ${i + 1}',
+          label: 'Open ${tiles[i].$2}',
           onTap: () => context.push(
-            '$home/work-full',
-            extra: WorkSelection(Work(photos[i], '')),
+            tiles[i].$3,
+            extra: refresh == null
+                ? WorkSelection(Work(tiles[i].$1, ''))
+                : null,
           ),
           child: Photo(
-            photos[i],
+            tiles[i].$1,
             height: [240.0, 180.0, 200.0, 260.0, 220.0, 180.0][i % 6],
             radius: 30,
           ),
@@ -62,6 +114,7 @@ class _DiscoverViewState extends State<DiscoverView> {
       child: KPage(
         title: 'Discover',
         glow: true,
+        onRefresh: refresh,
         bottomSpace: Room.bar,
         children: [
           SearchField(
@@ -77,6 +130,12 @@ class _DiscoverViewState extends State<DiscoverView> {
             label: (s) => s,
             onChanged: (s) => setState(() => _topic = s),
           ),
+          if (tiles.isEmpty)
+            const EmptyState(
+              photos: [Photos.goldenHour, Photos.fourPhones, Photos.funkyPhone],
+              title: 'Nothing here yet',
+              sub: 'New campaigns and creators show here.',
+            ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
@@ -121,6 +180,9 @@ class _SearchViewState extends State<SearchView> {
   Widget build(BuildContext context) {
     final role = context.read<Session>().role;
     final home = context.read<Session>().home;
+    final me = role == Role.creator
+        ? context.read<ProfileRepository>().ownerProfile(Role.creator).id
+        : null;
     return LoadPage<_Found>(
       load: _load(context.read(), context.read()),
       placeholder: (people: Sample.people, campaigns: Sample.campaigns),
@@ -186,11 +248,14 @@ class _SearchViewState extends State<SearchView> {
                       p.name,
                       sub: p.isBrand
                           ? p.handle
-                          : '${p.stats.isEmpty ? p.handle : p.stats.first.$1} · ${p.about}',
+                          : dots([
+                              p.stats.firstOrNull?.$1 ?? p.handle,
+                              p.about,
+                            ]),
                       photo: p.photo,
                       size: 54,
                       verified: p.verified,
-                      onTap: () => p.id == 'jovination' && role == Role.creator
+                      onTap: () => role == Role.creator && p.id == me
                           ? context.go('/c/profile')
                           : context.push('/people/${p.id}'),
                     ),
@@ -217,10 +282,24 @@ class _WorkFullViewState extends State<WorkFullView> {
   bool _liked = true, _justLiked = false;
   int _fileIndex = 0;
 
+  /// Where the work can be seen outside the app, if anywhere.
+  String? _address(Work work) => work.link.isNotEmpty
+      ? work.link
+      : isWebFile(work.photo)
+      ? work.photo
+      : null;
+
+  void _original(Work? work) {
+    final address = work == null ? null : _address(work);
+    if (address != null) openPublicWebsite(context, address);
+  }
+
   @override
   Widget build(BuildContext context) {
     final selection = widget.selection;
-    final author = selection == null ? Sample.alice : selection.author;
+    final author = selection == null && isSample(context)
+        ? Sample.alice
+        : selection?.author;
     final work = selection?.work;
     Widget stat(
       KIcons icon,
@@ -278,10 +357,7 @@ class _WorkFullViewState extends State<WorkFullView> {
                     if (author != null)
                       RoundBtn(
                         KIcons.moreH,
-                        () => postOptions(
-                          context,
-                          profile: '/people/${author.id}',
-                        ),
+                        () => postOptions(context, author),
                         label: 'More',
                         onPhoto: true,
                       ),
@@ -300,37 +376,55 @@ class _WorkFullViewState extends State<WorkFullView> {
                       spacing: 18,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        stat(
-                          _liked ? KIcons.heartFill : KIcons.heart,
-                          work == null
-                              ? (_liked ? '2.4K' : '2,399')
-                              : (work.likes.isEmpty ? 'Like' : work.likes),
-                          'Like',
-                          () => setState(() => _justLiked = _liked = !_liked),
-                          color: _liked ? Brand.green : null,
-                        ),
-                        stat(
-                          KIcons.chatRoundDots,
-                          work == null
-                              ? '132'
-                              : (work.comments.isEmpty
-                                    ? 'Comments'
-                                    : work.comments),
-                          'Comments',
-                          () => toast(
-                            context,
-                            selection == null
-                                ? 'Comments open on Instagram'
-                                : 'Comments unavailable',
-                            icon: KIcons.instagram,
+                        // Likes and comments live on the platform, so they
+                        // are only shown when they are known.
+                        if (isSample(context) ||
+                            (work?.likes.isNotEmpty ?? false))
+                          stat(
+                            _liked ? KIcons.heartFill : KIcons.heart,
+                            work == null
+                                ? (_liked ? '2.4K' : '2,399')
+                                : (work.likes.isEmpty ? 'Like' : work.likes),
+                            'Like',
+                            () => isSample(context)
+                                ? setState(() => _justLiked = _liked = !_liked)
+                                : _original(work),
+                            color: _liked ? Brand.green : null,
                           ),
-                        ),
-                        stat(
-                          KIcons.send,
-                          'Share',
-                          'Share',
-                          () => shareSheet(context),
-                        ),
+                        if (isSample(context) ||
+                            (work?.comments.isNotEmpty ?? false))
+                          stat(
+                            KIcons.chatRoundDots,
+                            work == null
+                                ? '132'
+                                : (work.comments.isEmpty
+                                      ? 'Comments'
+                                      : work.comments),
+                            'Comments',
+                            () => isSample(context)
+                                ? toast(
+                                    context,
+                                    selection == null
+                                        ? 'Comments open on Instagram'
+                                        : 'Comments unavailable',
+                                    icon: KIcons.instagram,
+                                  )
+                                : _original(work),
+                          ),
+                        if (author != null)
+                          stat(
+                            KIcons.send,
+                            'Share',
+                            'Share',
+                            () => sharePerson(context, author),
+                          )
+                        else if (isSample(context))
+                          stat(
+                            KIcons.send,
+                            'Share',
+                            'Share',
+                            () => sharePerson(context, Sample.jovination),
+                          ),
                       ],
                     ),
                   ),
@@ -402,7 +496,14 @@ class _WorkFullViewState extends State<WorkFullView> {
                           m(16),
                           color: Colors.white,
                         ),
-                      if (selection == null || selection.platform != null)
+                      if (work != null && _address(work) != null)
+                        SmallBtn(
+                          work.link.isEmpty ? 'Open file' : 'See the post',
+                          () => _original(work),
+                          kind: BtnKind.glass,
+                        ),
+                      if (selection?.platform != null ||
+                          (selection == null && isSample(context)))
                         Row(
                           spacing: 6,
                           children: [
@@ -431,25 +532,65 @@ class _WorkFullViewState extends State<WorkFullView> {
 }
 
 /// What the green plus button offers a creator.
-class CreatorCreateSheet extends StatelessWidget {
+class CreatorCreateSheet extends StatefulWidget {
   const CreatorCreateSheet({super.key});
+
+  @override
+  State<CreatorCreateSheet> createState() => _CreatorCreateSheetState();
+}
+
+class _CreatorCreateSheetState extends State<CreatorCreateSheet> {
+  String _due = 'Due 12 Jan', _work = '/c/work/ramadan/submit';
+  String _open = '14 match your profile', _photo = Photos.reach;
+  String _title = 'Submit campaign work';
+
+  @override
+  void initState() {
+    super.initState();
+    if (isSample(context)) return;
+    _due = 'Everything you’re working on';
+    _title = 'My work';
+    _work = '/c/work';
+    _open = 'See what is open now';
+    _load();
+  }
+
+  Future<void> _load() async {
+    final work = context.read<WorkRepository>();
+    final campaigns = context.read<CampaignRepository>();
+    try {
+      final job = (await work.jobs())
+          .where(
+            (j) =>
+                j.status == JobStatus.accepted ||
+                j.status == JobStatus.revision,
+          )
+          .firstOrNull;
+      final open = (await campaigns.open()).length;
+      if (!mounted) return;
+      setState(() {
+        if (job != null) {
+          _title = 'Submit campaign work';
+          _due = job.campaign.title;
+          _work = '/c/work/${job.campaign.id}/submit';
+          if (job.campaign.photo.isNotEmpty) _photo = job.campaign.photo;
+        }
+        if (open > 0) _open = open == 1 ? '1 is open' : '$open are open';
+      });
+    } on Exception {
+      // The tiles still open the right pages.
+    }
+  }
 
   @override
   Widget build(BuildContext context) => KSheet(
     title: 'Create',
     child: VStack(10, [
-      const Row(
+      Row(
         spacing: 10,
         children: [
-          Expanded(
-            child: CreateTile(
-              Photos.reach,
-              'Submit campaign work',
-              'Due 12 Jan',
-              '/c/work/ramadan/submit',
-            ),
-          ),
-          Expanded(
+          Expanded(child: CreateTile(_photo, _title, _due, _work)),
+          const Expanded(
             child: CreateTile(
               Photos.limeCase,
               'Add to portfolio',
@@ -459,10 +600,10 @@ class CreatorCreateSheet extends StatelessWidget {
           ),
         ],
       ),
-      const CreateTile(
+      CreateTile(
         Photos.funkyPhone,
         'Find a campaign',
-        '14 match your profile',
+        _open,
         '/c/campaigns',
         height: 130,
       ),

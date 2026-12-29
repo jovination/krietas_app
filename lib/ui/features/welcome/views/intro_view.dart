@@ -352,12 +352,32 @@ class _IntroViewState extends State<IntroView> {
 
 /// Opened from an invitation link.
 class InvitedView extends StatelessWidget {
-  const InvitedView({super.key, this.inviterId = 'alice'});
+  const InvitedView({super.key, this.inviterId = ''});
   final String inviterId;
+
+  static const _krietas = Person(
+    id: '',
+    name: 'Krietas',
+    handle: '@krietas',
+    photo: Photos.krietasMark,
+  );
+
+  /// Anyone can join, also when the person who invited them is not found.
+  static Future<Person> _inviter(ProfileRepository people, String id) async {
+    if (id.isEmpty) return _krietas;
+    try {
+      return await people.person(id);
+    } on ApiException {
+      return _krietas;
+    }
+  }
 
   @override
   Widget build(BuildContext context) => LoadPage<Person>(
-    load: () => context.read<ProfileRepository>().person(inviterId),
+    load: () => _inviter(
+      context.read(),
+      inviterId.isEmpty && isSample(context) ? 'alice' : inviterId,
+    ),
     placeholder: Sample.alice,
     builder: (context, inviter, _) => Scaffold(
       body: Photo(

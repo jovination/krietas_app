@@ -8,8 +8,11 @@ import '../../../../domain/repositories/repositories.dart';
 /// Reads the current conversation from the same local store as the inbox.
 class ChatViewModel extends ChangeNotifier {
   ChatViewModel(this._chats, this.role, this.id) {
+    if (_chats.chat(role, id) == null && !_chats.loaded) _wait;
     _changes = _chats.changes.listen((_) => notifyListeners());
-    _chats.seen(role, id);
+    _chats
+      ..watch(id)
+      ..seen(role, id);
   }
 
   final ChatRepository _chats;
@@ -19,6 +22,14 @@ class ChatViewModel extends ChangeNotifier {
 
   Chat? get chat => _chats.chat(role, id);
   List<ChatMessage> get messages => chat?.messages ?? const [];
+
+  /// Whether the person may still come in.
+  bool get loading => chat == null && !_waited;
+  bool _waited = false;
+  late final _wait = Timer(const Duration(seconds: 8), () {
+    _waited = true;
+    notifyListeners();
+  });
 
   Future<void> send(ChatMessage message) => _chats.send(role, id, message);
 
@@ -37,6 +48,8 @@ class ChatViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _changes.cancel();
+    _wait.cancel();
+    _chats.watch(null);
     super.dispose();
   }
 }

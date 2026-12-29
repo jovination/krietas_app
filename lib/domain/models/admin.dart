@@ -21,17 +21,24 @@ class AdminUser {
     this.er = 0,
     this.bio = '',
     this.socials = const [],
+    this.username = '',
+    this.email = '',
+    this.phone = '',
+    this.reports = 0,
+    this.lastLogin = '',
   });
 
   final String id, name, photo, city, earned, balance, count, rate, bio;
+  final String username, email, phone, lastLogin;
   final bool brand, suspended, badge, featured;
   final Kyc kyc;
-  final int followers;
+  final int followers, reports;
   final double er;
   final List<(Platform, String)> socials;
 
   AdminUser copyWith({
     String? name,
+    String? username,
     String? bio,
     bool? suspended,
     bool? badge,
@@ -57,6 +64,11 @@ class AdminUser {
     er: er,
     bio: bio ?? this.bio,
     socials: socials ?? this.socials,
+    username: username ?? this.username,
+    email: email,
+    phone: phone,
+    reports: reports,
+    lastLogin: lastLogin,
   );
 }
 
@@ -77,14 +89,16 @@ class IdentityCheck {
     this.kyc = Kyc.review,
     this.reviewed = '',
     this.reason = '',
+    this.id = '',
   });
 
-  final String userId, name, photo, number, day, when, reviewed, reason;
+  final String id, userId, name, photo, number, day, when, reviewed, reason;
   final bool brand;
   final Kyc kyc;
   final List<(String, String)> files, identity, contact, socials;
 
   IdentityCheck decided(Kyc kyc, {String reason = ''}) => IdentityCheck(
+    id: id,
     userId: userId,
     name: name,
     photo: photo,
@@ -113,9 +127,10 @@ class AdminApplication {
     this.stage, {
     this.verified = true,
     this.today = false,
+    this.id = '',
   });
 
-  final String userId, name, photo, campaignId, campaign;
+  final String id, userId, name, photo, campaignId, campaign;
   final int price;
   final ProposalStage stage;
   final bool verified, today;
@@ -130,6 +145,7 @@ class AdminApplication {
     stage,
     verified: verified,
     today: today,
+    id: id,
   );
 }
 
@@ -151,10 +167,19 @@ class ProjectFund {
     this.submitted = '',
     this.work = JobStatus.accepted,
     this.decision = '',
+    this.creatorId = '',
+    this.fee,
+    this.closed = '',
   });
 
   final String id, title, photo, brand, brandPhoto, creator, creatorPhoto;
-  final String funded, submitted;
+  final String funded, submitted, creatorId;
+
+  /// When the money was paid out.
+  final String closed;
+
+  /// What Krietas keeps. Null counts today’s fee.
+  final int? fee;
 
   /// Why a disputed project was released.
   final String decision;
@@ -180,6 +205,9 @@ class ProjectFund {
     submitted: submitted,
     work: stage == FundStage.released ? JobStatus.approved : work,
     decision: decision ?? this.decision,
+    creatorId: creatorId,
+    fee: fee,
+    closed: closed,
   );
 }
 
@@ -196,11 +224,26 @@ class PayoutRequest {
     this.time = '',
     this.checked = 'Approved 16 Dec',
     this.status = MoveStatus.pending,
+    this.closed = '',
+    this.agreed = false,
+    this.canDecide = true,
   });
 
   final String id, name, photo, network, phone, day, time, checked;
-  final int amount, left;
+
+  /// When the money was sent.
+  final String closed;
+  final int amount;
+
+  /// What stays in the balance. Null when it is not known.
+  final int? left;
   final MoveStatus status;
+
+  /// Approved by the team, but not paid yet.
+  final bool agreed;
+
+  /// False while the payment provider is sending it.
+  final bool canDecide;
 
   PayoutRequest at(MoveStatus status) => PayoutRequest(
     id: id,
@@ -214,10 +257,13 @@ class PayoutRequest {
     time: time,
     checked: checked,
     status: status,
+    closed: closed,
+    agreed: agreed,
+    canDecide: canDecide,
   );
 }
 
-enum MoneyType { funding, payout, badge }
+enum MoneyType { funding, payout, badge, earn }
 
 class PlatformMove {
   const PlatformMove({
@@ -233,12 +279,14 @@ class PlatformMove {
     this.phone = '+255 612 345 678',
     this.status = MoveStatus.done,
     this.record = '',
+    this.at,
   });
 
   final String id, name, photo, network, day, date, campaign, phone;
 
   /// Address of the full record.
   final String record;
+  final DateTime? at;
   final MoneyType type;
   final int amount;
   final MoveStatus status;
@@ -247,6 +295,7 @@ class PlatformMove {
     MoneyType.funding => 'Project funds',
     MoneyType.payout => 'Withdrawal',
     MoneyType.badge => 'Verified badge',
+    MoneyType.earn => 'Create and earn',
   };
 }
 
@@ -301,13 +350,14 @@ class ContactNote {
     this.text,
     this.when, [
     this.stage = ContactStage.fresh,
+    this.id = '',
   ]);
 
-  final String name, email, text, when;
+  final String id, name, email, text, when;
   final ContactStage stage;
 
   ContactNote at(ContactStage stage) =>
-      ContactNote(name, email, text, when, stage);
+      ContactNote(name, email, text, when, stage, id);
 }
 
 enum LeadStage { toContact, emailed, interested, closed }
@@ -321,12 +371,21 @@ class Lead {
     required this.subject,
     required this.text,
     required this.stage,
+    this.email = '',
+    this.ready = true,
+    this.reply = '',
   });
 
-  final String id, name, about, website, subject, text;
+  final String id, name, about, website, subject, text, email;
+
+  /// What the business said when someone wrote it down.
+  final String reply;
+
+  /// An email is written and there is an address to send it to.
+  final bool ready;
   final LeadStage stage;
 
-  Lead copyWith({String? text, LeadStage? stage}) => Lead(
+  Lead copyWith({String? text, LeadStage? stage, String? reply}) => Lead(
     id: id,
     name: name,
     about: about,
@@ -334,6 +393,9 @@ class Lead {
     subject: subject,
     text: text ?? this.text,
     stage: stage ?? this.stage,
+    email: email,
+    ready: ready,
+    reply: reply ?? this.reply,
   );
 }
 
@@ -347,9 +409,13 @@ class MailThread {
     required this.text,
     required this.draft,
     this.sent = false,
+    this.revision = '',
   });
 
   final String id, name, photo, subject, when, text, draft;
+
+  /// Changes when a new message comes in.
+  final String revision;
 
   /// The team or FRIDAY has written the last message.
   final bool sent;
@@ -363,5 +429,6 @@ class MailThread {
     text: text,
     draft: draft ?? this.draft,
     sent: sent ?? this.sent,
+    revision: revision,
   );
 }

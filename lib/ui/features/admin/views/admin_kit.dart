@@ -1,7 +1,9 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domain/models/admin_numbers.dart';
 import '../../../core/kit.dart';
+import '../../account/views/two_step.dart';
 import '../../money/views/money_views.dart';
 import 'campaign_budget_filter.dart';
 
@@ -365,7 +367,7 @@ void askText(
   required String hint,
   required String action,
   void Function(String)? onDone,
-  void Function(String topic)? onTopic,
+  void Function(String topic, String text)? onAnswer,
   List<String> topics = const [],
   bool quiet = true,
   bool needed = true,
@@ -404,7 +406,7 @@ void askText(
                 () {
                   Navigator.pop(sheet);
                   onDone?.call(text.trim());
-                  onTopic?.call(topic ?? '');
+                  onAnswer?.call(topic ?? '', text.trim());
                 },
                 kind: quiet ? BtnKind.danger : BtnKind.primary,
                 enabled: !needed || text.trim().length > 2,
@@ -417,29 +419,41 @@ void askText(
   );
 }
 
-/// Asks for the passkey before money or keys change.
-Future<bool> confirmYou(BuildContext context) async =>
-    await showSheet<bool>(
-      context,
-      null,
-      (sheet) => VStack(18, [
-        const Center(
-          child: IconDot(
-            KIcons.lock,
-            size: 72,
-            iconSize: 30,
-            bg: Brand.green,
-            fg: Colors.black,
-          ),
-        ),
-        KText('Confirm it’s you', h(24), align: TextAlign.center),
-        KText(
-          'Use your passkey to continue.',
-          r(15),
-          color: sheet.k.muted,
-          align: TextAlign.center,
-        ),
-        Btn('Use passkey', () => Navigator.pop(sheet, true)),
-      ]),
-    ) ??
-    false;
+/// Asks who it is before money or keys change. Gives the code for the API,
+/// which the design replaces by a passkey, or null when the person stopped.
+Future<String?> confirmYou(BuildContext context) async => !isSample(context)
+    ? askTwoStep(context)
+    : await showSheet<bool>(
+            context,
+            null,
+            (sheet) => VStack(18, [
+              const Center(
+                child: IconDot(
+                  KIcons.lock,
+                  size: 72,
+                  iconSize: 30,
+                  bg: Brand.green,
+                  fg: Colors.black,
+                ),
+              ),
+              KText('Confirm it’s you', h(24), align: TextAlign.center),
+              KText(
+                'Use your passkey to continue.',
+                r(15),
+                color: sheet.k.muted,
+                align: TextAlign.center,
+              ),
+              Btn('Use passkey', () => Navigator.pop(sheet, true)),
+            ]),
+          ) ==
+          true
+    ? ''
+    : null;
+
+/// Heights from 0 to 1 for a chart.
+List<double> barHeights(List<Bar> bars) {
+  final top = bars.fold(0, (a, b) => b.$2 > a ? b.$2 : a);
+  return [for (final (_, n) in bars) top == 0 ? 0 : n / top];
+}
+
+int part(int some, int all) => all == 0 ? 0 : (some * 100 / all).round();

@@ -397,6 +397,54 @@ abstract final class SampleEarn {
     ),
   ];
 
+  static const creatorInvites = Invites(
+    link: 'krietas.com/c/jovination',
+    totals: [128, 14, 6, 2],
+    earned: 11500,
+    ready: 6000,
+    waiting: 5500,
+    reward: 5250,
+    days: [
+      [5, 7, 6, 9, 11, 13, 17, 19, 20, 21],
+      [0, 1, 0, 1, 1, 2, 2, 1, 3, 3],
+      [0, 0, 0, 1, 0, 1, 1, 0, 1, 2],
+      [0, 0, 0, 0, 0, 0, 1, 0, 0, 1],
+    ],
+    places: [
+      ('Instagram', 64, 8, 3),
+      ('WhatsApp', 41, 5, 3),
+      ('TikTok', 23, 1, 0),
+    ],
+    people: _invited,
+  );
+
+  static const brandInvites = Invites(
+    link: 'krietas.com/invite/azania',
+    totals: [54, 8, 3, 1],
+    earned: 5750,
+    ready: 5500,
+    waiting: 250,
+    reward: 5250,
+    days: [
+      [2, 3, 3, 4, 5, 6, 7, 7, 8, 9],
+      [0, 0, 1, 0, 1, 1, 1, 1, 1, 2],
+      [0, 0, 0, 0, 1, 0, 0, 1, 0, 1],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    ],
+    places: [
+      ('Instagram', 26, 4, 2),
+      ('WhatsApp', 19, 3, 1),
+      ('TikTok', 9, 1, 0),
+    ],
+    people: _invited,
+  );
+
+  static const _invited = [
+    ('Alice', 'Got the verified badge', 5250),
+    ('Jack', 'Verified', 250),
+    ('Ben', 'Joined, not verified yet', 0),
+  ];
+
   static const tips = [
     GrowthTip(
       Photos.joel,

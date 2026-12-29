@@ -8,6 +8,7 @@ import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
 import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
+import '../../earn/widgets/earn_parts.dart';
 import '../../setup/views/pickers.dart';
 import 'post_views.dart';
 
@@ -116,6 +117,13 @@ class ReviewWorkView extends StatelessWidget {
       action: RoundBtn(
         KIcons.download,
         () async {
+          if (!isSample(context)) {
+            for (final ref in d.files) {
+              if (!context.mounted) return;
+              await openStoredFile(context, ref);
+            }
+            return;
+          }
           final refs = d.files.where(isLocalAttachment);
           for (final ref in refs.isEmpty ? [d.photo] : refs) {
             if (!context.mounted) return;
@@ -148,7 +156,12 @@ class ReviewWorkView extends StatelessWidget {
         Tap(
           label: d.files.isEmpty ? 'Play the video' : 'View submitted file',
           onTap: () => d.files.isEmpty
-              ? VideoPreview.open(context, d.cover ?? d.photo)
+              ? playEarn(
+                  context,
+                  d.cover ?? d.photo,
+                  title: 'Video by $name',
+                  link: d.link,
+                )
               : openFile(context, d.files.first, poster: d.cover ?? d.photo),
           child: Photo(
             d.cover ?? d.photo,
@@ -213,7 +226,7 @@ class ReviewWorkView extends StatelessWidget {
                 d.link,
                 sub: 'Content link',
                 icon: KIcons.link,
-                onTap: () => toast(context, 'Opening link', icon: KIcons.link),
+                onTap: () => openPublicWebsite(context, d.link),
               ),
           ]),
         KCard([
@@ -269,13 +282,15 @@ class ReviewWorkView extends StatelessWidget {
           ]),
           Btn('Send request', () async {
             Navigator.pop(sheet);
-            await context.read<BrandRepository>().askRevision(
-              d,
-              note.trim(),
-              topics: topics.toList(),
-              photo: photo,
+            final done = await worked(
+              context.read<BrandRepository>().askRevision(
+                d,
+                note.trim(),
+                topics: topics.toList(),
+                photo: photo,
+              ),
             );
-            if (!context.mounted) return;
+            if (!done || !context.mounted) return;
             toast(context, 'Request sent');
             context.go('/b/deliverables');
           }, enabled: note.trim().length > 3),
@@ -315,7 +330,10 @@ class ReviewWorkView extends StatelessWidget {
         ),
         KCard([
           Fact('Project funds held', tsh(d.price)),
-          Fact('Platform fee, paid by creator (5%)', '− ${tsh(split.fee)}'),
+          Fact(
+            'Platform fee, paid by creator (${plainPercent(CreatorSplit.percent)})',
+            '− ${tsh(split.fee)}',
+          ),
           const HairLine(),
           Fact('$name receives', tsh(split.receives), big: true),
         ]),
@@ -337,8 +355,10 @@ class ReviewWorkView extends StatelessWidget {
             Expanded(
               child: Btn('Release', () async {
                 Navigator.pop(sheet);
-                await context.read<BrandRepository>().release(d);
-                if (context.mounted) {
+                final done = await worked(
+                  context.read<BrandRepository>().release(d),
+                );
+                if (done && context.mounted) {
                   context.pushReplacement('/b/deliverables/${d.id}/paid');
                 }
               }),
@@ -375,9 +395,14 @@ class PayoutReleasedView extends StatelessWidget {
       ticketTitle: tsh(split.receives),
       rows: [
         ('Project funds', tsh(d.price)),
-        ('Platform fee (5%)', '− ${tsh(split.fee)}'),
-        ('Date', '27 Dec 2026, 14:02'),
-        ('Reference', 'KRT-000413'),
+        (
+          'Platform fee (${plainPercent(CreatorSplit.percent)})',
+          '− ${tsh(split.fee)}',
+        ),
+        if (isSample(context)) ...[
+          ('Date', '27 Dec 2026, 14:02'),
+          ('Reference', 'KRT-000413'),
+        ],
       ],
       buttons: [
         Btn(
@@ -417,8 +442,17 @@ class _RateCreatorViewState extends State<RateCreatorView> {
       onBack: () => goBack(context, '/b/deliverables'),
       footer: [
         Btn('Send review', () async {
-          await context.read<BrandRepository>().rate(d, _stars, _text);
-          if (!context.mounted) return;
+          // The chips are part of the review.
+          final words = isSample(context)
+              ? _text
+              : [
+                  _text.trim(),
+                  _good.join(', '),
+                ].where((x) => x.isNotEmpty).join('\n');
+          final done = await worked(
+            context.read<BrandRepository>().rate(d, _stars, words),
+          );
+          if (!done || !context.mounted) return;
           toast(context, 'Review sent');
           context.go('/b/hired');
         }),
@@ -529,12 +563,7 @@ void inviteSheet(
                         again ? 'Hire ${p.name} again' : 'Invite ${p.name}',
                         h(24),
                       ),
-                      KText(
-                        sub ??
-                            '${p.stats.first.$1} followers · ${p.stats[1].$1} ER',
-                        r(14),
-                        color: sheet.k.muted,
-                      ),
+                      KText(sub ?? p.reach, r(14), color: sheet.k.muted),
                     ],
                   ),
                 ),
@@ -552,7 +581,7 @@ void inviteSheet(
                         Expanded(
                           child: TitleSub(
                             c.campaign.title,
-                            'TSH ${short(c.campaign.min)} – ${short(c.campaign.max)} · due ${c.campaign.closes}',
+                            'TSH ${short(c.campaign.min)} – ${short(c.campaign.max)} · ${c.campaign.dueText}',
                             subSize: 13,
                           ),
                         ),
@@ -562,9 +591,12 @@ void inviteSheet(
                   ),
               ]),
             if (open.isNotEmpty)
-              Btn('Send invite', () {
+              Btn('Send invite', () async {
                 Navigator.pop(sheet);
-                toast(context, 'Invite sent');
+                final done = await worked(
+                  context.read<BrandRepository>().invite(p, open[chosen]),
+                );
+                if (done && context.mounted) toast(context, 'Invite sent');
               }),
             Btn('Start a new campaign', () {
               Navigator.pop(sheet);
@@ -606,7 +638,9 @@ class _HiredViewState extends State<HiredView> {
           ),
           if (list.isEmpty)
             KText(
-              'No creator with that name yet.',
+              all.isEmpty
+                  ? 'Creators you hire show here.'
+                  : 'No creator with that name yet.',
               r(14),
               color: context.k.muted,
             ),
@@ -633,7 +667,7 @@ class _HiredViewState extends State<HiredView> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: KText(
-                          '${x.times} · ${x.rating}',
+                          '${x.times} · ${ratingText(x.rating)}',
                           m(12),
                           color: const Color(0xCCFFFFFF),
                         ),
@@ -645,7 +679,10 @@ class _HiredViewState extends State<HiredView> {
                           context,
                           x.person,
                           again: true,
-                          sub: '${x.times} together · rated ${x.rating}',
+                          sub: dots([
+                            '${x.times} together',
+                            if (x.rating > 0) 'rated ${x.rating}',
+                          ]),
                         ),
                         child: Glass.photo(
                           lens: true,

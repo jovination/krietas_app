@@ -66,8 +66,27 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
       : [for (final c in _earn) c.id == campaign.id ? campaign : c];
 
   @override
-  Future<void> saveEarn(EarnCampaign campaign) =>
-      change(() => putEarn(campaign));
+  Future<String> saveEarn(EarnCampaign campaign) => change(() {
+    putEarn(campaign);
+    return campaign.id;
+  });
+
+  @override
+  Future<int> earnMatches(EarnWho who, int followers, List<String> makes) =>
+      after(
+        () =>
+            (const {
+                  1000: 4800,
+                  10000: 1240,
+                  50000: 310,
+                  100000: 90,
+                }[followers] ??
+                1240) *
+            (who == EarnWho.everyone ? 3 : 2) ~/
+            2 *
+            (makes.isEmpty ? 3 : makes.length + 1) ~/
+            3,
+      );
 
   @override
   Future<void> setEarnStage(String id, EarnStage stage, {String note = ''}) =>
@@ -82,6 +101,10 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
         .where((v) => campaignId == null || v.campaignId == campaignId)
         .toList(),
   );
+
+  @override
+  Future<EarnVideo?> earnVideo(String id) =>
+      after(() => _videos.where((v) => v.id == id).firstOrNull);
 
   @override
   Future<List<EarnVideo>> myEarnVideos() => after(
@@ -134,7 +157,7 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
   );
 
   @override
-  Future<FoundVideo> findVideo(Platform platform, String link) => after(
+  Future<FoundVideo> findVideo(EarnCampaign campaign, String link) => after(
     () => const FoundVideo(
       views: 620,
       likes: 45,

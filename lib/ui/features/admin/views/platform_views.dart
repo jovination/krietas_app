@@ -20,9 +20,10 @@ class AdminSettingsView extends StatelessWidget {
       title: 'My settings',
       onBack: () => goBack(context, '/a'),
       children: [
-        const RowsCard([
-          LinkRow('Krietas team', sub: 'Owner', icon: KIcons.shieldTick),
-        ]),
+        if (isSample(context))
+          const RowsCard([
+            LinkRow('Krietas team', sub: 'Owner', icon: KIcons.shieldTick),
+          ]),
         ...commonSettings(
           context,
           a,
@@ -109,9 +110,12 @@ class _PlatformFormState extends State<PlatformForm> {
       onBack: () => goBack(context, widget.back),
       footer: [
         Btn(widget.save, () async {
-          if (!await confirmYou(context) || !context.mounted) return;
-          await _repo(context).savePlatform(_changes);
-          if (!context.mounted) return;
+          final code = await confirmYou(context);
+          if (code == null || !context.mounted) return;
+          final done = await worked(
+            _repo(context).savePlatform({..._changes}, code: code),
+          );
+          if (!done || !context.mounted) return;
           toast(context, 'Saved');
           goBack(context, widget.back);
         }, enabled: _changes.isNotEmpty),
@@ -239,7 +243,10 @@ class PlatformPart extends StatelessWidget {
     'join' => PlatformForm(
       title: 'New creators',
       builder: (context, v, set) {
-        final list = (v['categories']! as String).split(',');
+        final list = [
+          for (final x in '${v['categories']}'.split(','))
+            if (x.isNotEmpty) x,
+        ];
         return [
           KCard([
             _switch(
@@ -272,32 +279,53 @@ class PlatformPart extends StatelessWidget {
     'sync' => PlatformForm(
       title: 'Social data',
       builder: (context, v, set) => [
-        KText('Instagram data source', b(13), color: context.k.muted),
-        ChipRow(
-          items: const ['Automatic', 'Apify', 'Session'],
-          value: v['source']! as String,
-          label: (s) => s,
-          onChanged: (s) => set('source', s),
-        ),
+        if (isSample(context)) ...[
+          KText('Instagram data source', b(13), color: context.k.muted),
+          ChipRow(
+            items: const ['Automatic', 'Apify', 'Session'],
+            value: v['source']! as String,
+            label: (s) => s,
+            onChanged: (s) => set('source', s),
+          ),
+        ] else
+          // The server decides this one.
+          KCard([Fact('Instagram data source', v['source']! as String)]),
         if (v['source'] != 'Session')
-          Field(
-            'Apify token',
-            hint: 'Saved. Paste a new one to change it',
-            onChanged: (_) => set('token', true),
-          ),
-        RowsCard([
-          _switch(
-            'Random delays',
-            'Wait a little between requests',
-            'delays',
-            v,
-            set,
-          ),
-          _switch('Auto-retry failed jobs', 'Up to 5 times', 'retry', v, set),
-        ]),
+          if (isSample(context))
+            Field(
+              'Apify token',
+              hint: 'Saved. Paste a new one to change it',
+              onChanged: (_) => set('token', true),
+            )
+          else
+            RowsCard([
+              LinkRow(
+                'Apify token',
+                sub: v['apifyKey'] == true ? 'Saved' : 'Not added yet',
+                icon: KIcons.lock,
+                onTap: () => keySheet(
+                  context,
+                  'Apify token',
+                  'Reads public Instagram pages.',
+                  keys: const {'Token': 'apify_api_token'},
+                  saved: v['apifyKey'] == true,
+                ),
+              ),
+            ]),
+        if (isSample(context))
+          RowsCard([
+            _switch(
+              'Random delays',
+              'Wait a little between requests',
+              'delays',
+              v,
+              set,
+            ),
+            _switch('Auto-retry failed jobs', 'Up to 5 times', 'retry', v, set),
+          ]),
         Btn(
           'Test connection',
-          () => toast(context, 'Connection works'),
+          () => _test(context, 'Instagram'),
           kind: BtnKind.light,
         ),
       ],
@@ -357,54 +385,73 @@ class _AddCategoryState extends State<_AddCategory> {
   ]);
 }
 
+Future<void> _saveKeys(
+  BuildContext context,
+  Map<String, String> keys,
+  String done,
+) async {
+  final code = await confirmYou(context);
+  if (code == null || !context.mounted) return;
+  final ok = await worked(_repo(context).saveKeys(keys, code: code));
+  if (ok && context.mounted) toast(context, done);
+}
+
+Future<void> _test(BuildContext context, String name) async {
+  final ok = await worked(_repo(context).testService(name));
+  if (ok && context.mounted) toast(context, 'Connection works');
+}
+
 /// Paste, test or remove a saved key. The key itself is never shown again.
 void keySheet(
   BuildContext context,
   String name,
   String sub, {
-  List<String> labels = const ['API key'],
-  bool canTest = true,
+  Map<String, String> keys = const {'API key': 'api_key'},
+  String? test,
+  bool saved = true,
 }) {
-  final typed = <String>{};
-  final many = labels.length > 1;
+  final typed = <String, String>{};
+  final many = keys.length > 1;
   showSheet(
     context,
     name,
     (sheet) => StatefulBuilder(
       builder: (sheet, set) => VStack(18, [
         KText(sub, r(14), color: sheet.k.muted),
-        for (final l in labels)
+        for (final MapEntry(key: label, value: name) in keys.entries)
           Field(
-            l,
+            label,
             hint: 'Paste the new key',
-            onChanged: (v) =>
-                set(() => v.trim().isEmpty ? typed.remove(l) : typed.add(l)),
+            onChanged: (v) => set(
+              () => v.trim().isEmpty
+                  ? typed.remove(name)
+                  : typed[name] = v.trim(),
+            ),
           ),
         Btn(many ? 'Save keys' : 'Save key', () async {
           Navigator.pop(sheet);
-          if (await confirmYou(context) && context.mounted) {
-            toast(context, 'Saved');
-          }
+          await _saveKeys(context, typed, 'Saved');
         }, enabled: typed.isNotEmpty),
-        if (canTest)
+        if (test != null && saved)
           Btn('Test it', () {
             Navigator.pop(sheet);
-            toast(context, 'Connection works');
+            _test(context, test);
           }, kind: BtnKind.light),
-        Btn(many ? 'Remove saved keys' : 'Remove key', () async {
-          Navigator.pop(sheet);
-          final yes = await confirm(
-            context,
-            title: 'Remove this key?',
-            sub: 'What uses it stops until you add a new one.',
-            action: 'Remove',
-            quiet: true,
-          );
-          if (!yes || !context.mounted) return;
-          if (await confirmYou(context) && context.mounted) {
-            toast(context, 'Key removed');
-          }
-        }, kind: BtnKind.danger),
+        if (saved)
+          Btn(many ? 'Remove saved keys' : 'Remove key', () async {
+            Navigator.pop(sheet);
+            final yes = await confirm(
+              context,
+              title: 'Remove this key?',
+              sub: 'What uses it stops until you add a new one.',
+              action: 'Remove',
+              quiet: true,
+            );
+            if (!yes || !context.mounted) return;
+            await _saveKeys(context, {
+              for (final name in keys.values) name: '',
+            }, 'Key removed');
+          }, kind: BtnKind.danger),
       ]),
     ),
   );
@@ -420,9 +467,13 @@ class ProviderView extends StatelessWidget {
     builder: (context, v, set) => [
       KCard(gradient: Brand.money, [
         KText('Balance at Snippe', r(14), color: const Color(0xB3FFFFFF)),
-        const Align(
+        Align(
           alignment: Alignment.centerLeft,
-          child: MoneyText(2140000, size: 40),
+          child: switch (v['balance']) {
+            final int n when n >= 0 => MoneyText(n, size: 40),
+            // Snippe did not answer, or this admin may not see it.
+            _ => KText('Not available', h(28), color: Colors.white),
+          },
         ),
       ]),
       KCard([
@@ -438,24 +489,29 @@ class ProviderView extends StatelessWidget {
       RowsCard([
         LinkRow(
           'Snippe keys',
-          sub: 'API key and signing key saved',
+          sub: switch ((v['snippeKey'] == true, v['snippeSigning'] == true)) {
+            (true, true) => 'API key and signing key saved',
+            (true, _) => 'Signing key missing',
+            (_, true) => 'API key missing',
+            _ => 'Not added yet',
+          },
           icon: KIcons.lock,
           onTap: () => keySheet(
             context,
             'Snippe keys',
             'Copy them from your Snippe dashboard. We only show the last four characters after you save.',
-            labels: const ['API key', 'Webhook signing key'],
-            canTest: false,
+            keys: const {
+              'API key': 'snippe_api_key',
+              'Webhook signing key': 'snippe_webhook_secret',
+            },
+            saved: v['snippeKey'] == true || v['snippeSigning'] == true,
           ),
         ),
         LinkRow(
           'Webhook link',
           icon: KIcons.link,
-          onTap: () => copyText(
-            context,
-            'https://krietas.com/api/webhooks/snippe',
-            'Webhook link copied',
-          ),
+          onTap: () =>
+              copyText(context, '${v['webhook']}', 'Webhook link copied'),
         ),
       ]),
       KCard([
@@ -502,7 +558,20 @@ class _TestPaymentState extends State<_TestPayment> {
     ),
     Btn(
       'Send a test payment',
-      () => toast(context, 'Payment test sent'),
+      () async {
+        // It asks this phone for real money, so the amount is as low as it gets.
+        final yes =
+            isSample(context) ||
+            await confirm(
+              context,
+              title: 'Send a TSH 500 request?',
+              sub: 'This phone is asked to pay TSH 500 with a PIN. It is real money.',
+              action: 'Send it',
+            );
+        if (!yes || !context.mounted) return;
+        final done = await worked(_repo(context).testPayment(_phone, 500));
+        if (done && context.mounted) toast(context, 'Payment test sent');
+      },
       kind: BtnKind.outline,
       enabled: _phone.replaceAll(RegExp(r'\D'), '').length >= 9,
     ),
@@ -517,7 +586,8 @@ class AiSetupView extends StatelessWidget {
     load: _repo(context).platform,
     placeholder: SampleAdmin.platform,
     builder: (context, v, _) {
-      void set(String k, Object x) => _repo(context).savePlatform({k: x});
+      Future<void> set(String k, Object x) =>
+          worked(_repo(context).turnAgent(k, x == true));
       return KPage(
         title: 'AI setup',
         onBack: () => goBack(context, '/a/friday'),
@@ -539,38 +609,72 @@ class AiSetupView extends StatelessWidget {
             ),
           ]),
           SettingsGroup('Keys', [
-            for (final (icon, name, sub) in const [
-              (KIcons.chatRoundDots, 'Groq', 'Runs FRIDAY and the agents.'),
-              (KIcons.globe, 'Firecrawl', 'Reads public business websites.'),
-              (KIcons.send, 'Mailmoose', 'Sends emails that expect a reply.'),
+            for (final (icon, name, sub, key) in const [
+              (
+                KIcons.chatRoundDots,
+                'Groq',
+                'Runs FRIDAY and the agents.',
+                'api_key',
+              ),
+              (
+                KIcons.globe,
+                'Firecrawl',
+                'Reads public business websites.',
+                'firecrawl_api_key',
+              ),
+              (
+                KIcons.send,
+                'Mailmoose',
+                'Sends emails that expect a reply.',
+                'mailmoose_api_key',
+              ),
             ])
               LinkRow(
                 name,
                 icon: icon,
-                trailing: const CheckDot(),
-                onTap: () => keySheet(context, name, sub),
+                trailing: v[name] == true ? const CheckDot() : null,
+                onTap: () => keySheet(
+                  context,
+                  name,
+                  sub,
+                  keys: {'API key': key},
+                  test: name,
+                  saved: v[name] == true,
+                ),
               ),
           ]),
           SettingsGroup('Models', [
-            for (final (icon, name) in const [
-              (KIcons.homeSmile2, 'FRIDAY'),
-              (KIcons.search, 'Growth'),
-              (KIcons.shieldTick, 'Support'),
-            ])
+            if (!isSample(context))
+              // One model answers for FRIDAY and every agent.
               LinkRow(
-                name,
-                sub: v['model $name'] as String? ?? 'Groq',
-                icon: icon,
-                onTap: () => _model(context, name, v),
+                'FRIDAY and the agents',
+                sub: v['model'] == 'auto'
+                    ? 'Groq · picked for you'
+                    : 'Groq · ${v['model']}',
+                icon: KIcons.homeSmile2,
+                onTap: () => _model(context, 'FRIDAY', v),
+              )
+            else
+              for (final (icon, name) in const [
+                (KIcons.homeSmile2, 'FRIDAY'),
+                (KIcons.search, 'Growth'),
+                (KIcons.shieldTick, 'Support'),
+              ])
+                LinkRow(
+                  name,
+                  sub: v['model $name'] as String? ?? 'Groq',
+                  icon: icon,
+                  onTap: () => _model(context, name, v),
+                ),
+          ]),
+          if (isSample(context))
+            SettingsGroup('Email', [
+              LinkRow(
+                'Email details',
+                icon: KIcons.documentText,
+                onTap: () => context.push('/a/platform/email'),
               ),
-          ]),
-          SettingsGroup('Email', [
-            LinkRow(
-              'Email details',
-              icon: KIcons.documentText,
-              onTap: () => context.push('/a/platform/email'),
-            ),
-          ]),
+            ]),
         ],
       );
     },
@@ -585,25 +689,32 @@ class AiSetupView extends StatelessWidget {
       (sheet) => StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
           KText(
-            'Pick who answers and which model.',
+            isSample(context) ? 'Pick who answers and which model.' : 'Write the name of a Groq model, or auto to let Krietas pick.',
             r(14),
             color: sheet.k.muted,
           ),
-          KText('Provider', b(13), color: sheet.k.muted),
-          ChipWrap(
-            const ['Groq', 'Other'],
-            (x) => x == provider,
-            (x) => set(() => provider = x),
-          ),
+          if (isSample(context)) ...[
+            KText('Provider', b(13), color: sheet.k.muted),
+            ChipWrap(
+              const ['Groq', 'Other'],
+              (x) => x == provider,
+              (x) => set(() => provider = x),
+            ),
+          ],
           Field(
             'Model ID',
             hint: 'Choose a model',
             onChanged: (t) => set(() => model = t.trim()),
           ),
-          const Field('Reason for the change', hint: 'Faster answers'),
+          if (isSample(context))
+            const Field('Reason for the change', hint: 'Faster answers'),
           Btn('Save', () async {
             Navigator.pop(sheet);
-            if (!await confirmYou(context) || !context.mounted) return;
+            if (!isSample(context)) {
+              await _saveKeys(context, {'model': model}, 'Saved');
+              return;
+            }
+            if (await confirmYou(context) == null || !context.mounted) return;
             await _repo(context).savePlatform({'model $name': provider});
             if (context.mounted) toast(context, 'Saved');
           }, enabled: model.isNotEmpty),
@@ -630,17 +741,17 @@ class _AdminInvitesViewState extends State<AdminInvitesView> {
     super.dispose();
   }
 
-  /// Saved as "email,role" lines.
-  static List<(String, String)> _read(PlatformValues v) => [
-    for (final line in (v['invited']! as String).split('\n'))
-      if (line.contains(',')) (line.split(',')[0], line.split(',')[1]),
+  /// Saved as "email,role,days left" lines.
+  static List<(String, String, int)> _read(PlatformValues v) => [
+    for (final line in '${v['invited'] ?? ''}'.split('\n'))
+      if (line.split(',') case [final email, final role, final days, ...])
+        (email, role, int.tryParse(days) ?? 0),
   ];
 
-  Future<void> _write(List<(String, String)> list, String done) async {
-    await _repo(
-      context,
-    ).savePlatform({'invited': list.map((x) => '${x.$1},${x.$2}').join('\n')});
-    if (mounted) toast(context, done);
+  Future<bool> _run(Future<void> work, String done) async {
+    final ok = await worked(work);
+    if (ok && mounted) toast(context, done);
+    return ok;
   }
 
   @override
@@ -658,12 +769,15 @@ class _AdminInvitesViewState extends State<AdminInvitesView> {
             builder: (context, _) {
               final e = _email.text.trim();
               return Btn('Send invitation', () async {
-                if (!await confirmYou(context)) return;
-                _email.clear();
-                await _write([
-                  (e, _role),
-                  ...waiting.where((x) => x.$1 != e),
-                ], 'Invitation sent');
+                if (isSample(context) && await confirmYou(context) == null) {
+                  return;
+                }
+                if (!context.mounted) return;
+                final sent = await _run(
+                  _repo(context).inviteAdmin(e, _role),
+                  'Invitation sent',
+                );
+                if (sent && mounted) _email.clear();
               }, enabled: RegExp(r'^[^@\s,]+@[^@\s,]+\.[^@\s,]+$').hasMatch(e));
             },
           ),
@@ -704,10 +818,11 @@ class _AdminInvitesViewState extends State<AdminInvitesView> {
               for (final x in waiting)
                 LinkRow(
                   x.$1,
-                  sub:
-                      '${x.$2} · expires in ${x.$1.startsWith('asha') ? 5 : 7} days',
+                  sub: x.$3 < 1
+                      ? '${x.$2} · expires today'
+                      : '${x.$2} · expires in ${x.$3} ${x.$3 == 1 ? 'day' : 'days'}',
                   icon: KIcons.userAdd,
-                  onTap: () => _open(context, x, waiting),
+                  onTap: () => _open(context, x),
                 ),
             ]),
         ],
@@ -715,18 +830,14 @@ class _AdminInvitesViewState extends State<AdminInvitesView> {
     },
   );
 
-  void _open(
-    BuildContext context,
-    (String, String) x,
-    List<(String, String)> all,
-  ) => showSheet(
+  void _open(BuildContext context, (String, String, int) x) => showSheet(
     context,
     x.$1,
     (sheet) => VStack(18, [
       KText('Invited as ${x.$2}', r(14), color: sheet.k.muted),
       Btn('Cancel invitation', () {
         Navigator.pop(sheet);
-        _write(all.where((y) => y != x).toList(), 'Invitation cancelled');
+        _run(_repo(context).cancelAdminInvite(x.$1), 'Invitation cancelled');
       }, kind: BtnKind.danger),
       Btn('Keep it', () => Navigator.pop(sheet), kind: BtnKind.light),
     ]),

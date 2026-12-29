@@ -93,9 +93,11 @@ void accountFlows() {
     Role.creator,
     '/c/settings/delete',
     (r) async {
-      await r.tap('Delete permanently');
-      r.sees('This can’t be undone');
+      await r.tap('Send me a code');
+      r.sees('Send me a code');
       await r.type('designer@jovinshija.tech');
+      await r.tap('Send me a code');
+      r.sees('Delete permanently');
       await r.type('1234', field: 1);
       await r.tap('Delete permanently');
       r.misses('This can’t be undone');

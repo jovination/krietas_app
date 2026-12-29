@@ -45,6 +45,7 @@ abstract final class Sample {
 
   static const jovination = Person(
     priceRange: (200000, 700000),
+    makes: ['Food', 'Tech', 'Fashion'],
     id: 'jovination',
     name: 'Jovination',
     handle: '@jovination',

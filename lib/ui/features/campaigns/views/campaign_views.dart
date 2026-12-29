@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../guest/views/guest_views.dart';
 import '../view_models/apply_view_model.dart';
@@ -164,7 +165,7 @@ void campaignOptions(BuildContext context, Campaign c) => showSheet(
       icon: KIcons.flag,
       onTap: () {
         Navigator.pop(sheet);
-        reportSheet(context);
+        reportSheet(context, c.id, campaign: true);
       },
     ),
   ]),
@@ -172,7 +173,9 @@ void campaignOptions(BuildContext context, Campaign c) => showSheet(
 
 void shareCampaign(BuildContext context, Campaign c) => shareSheet(
   context,
-  link: 'krietas.com/campaigns/${c.id}',
+  link: isSample(context)
+      ? 'krietas.com/campaigns/${c.id}'
+      : 'krietas.com/creator/campaigns/${c.id}',
   sub: c.title,
   photo: c.photo,
 );
@@ -335,11 +338,14 @@ class CampaignDetailView extends StatelessWidget {
           VStack(10, [
             StatRow([
               ('TSH ${short(c.min)} – ${short(c.max)}', 'Budget'),
-              (c.deadline, 'Deadline'),
+              (c.lastDay, 'Deadline'),
             ], size: 16),
             StatRow([
               ('${c.creators}', 'Creators needed'),
-              (c.minFollowers, 'Minimum followers'),
+              (
+                c.minFollowers.isEmpty ? 'Any' : c.minFollowers,
+                'Minimum followers',
+              ),
             ], size: 16),
           ]),
           KCard([
@@ -352,7 +358,11 @@ class CampaignDetailView extends StatelessWidget {
           KCard(padding: const EdgeInsets.all(16), [
             LinkRow(
               c.brand.name,
-              sub: '${c.brand.handle} · ${c.brand.stats.first.$1} campaigns',
+              sub: dots([
+                c.brand.handle,
+                if (c.brand.stats.firstOrNull case final s?)
+                  '${s.$1} campaigns',
+              ]),
               photo: c.brand.photo,
               onTap: () => guest
                   ? joinSheet(context)
@@ -391,19 +401,34 @@ class _ApplyViewState extends State<ApplyView> {
         ? CampaignDetailView(widget.id)
         : ChangeNotifierProvider(
             key: ValueKey(Skeleton.of(context)),
-            create: (context) =>
-                ApplyViewModel(context.read(), record.campaign),
+            create: (context) => newProposal(context, record.campaign),
             child: const _ApplySteps(),
           ),
   );
 }
 
-/// Work a creator can add to a proposal.
-const pastWork = [
-  (Photos.goldenHour, 'Golden hour'),
-  (Photos.reach, 'One take'),
-  (Photos.limeCase, 'Funky'),
-];
+/// A proposal with the work this creator can add to it.
+ApplyViewModel newProposal(BuildContext context, Campaign c) {
+  final work = context.read<WorkRepository>();
+  if (isSample(context)) {
+    return ApplyViewModel(
+      work,
+      c,
+      const [
+        (Photos.goldenHour, 'Golden hour', 'Golden hour'),
+        (Photos.reach, 'One take', 'One take'),
+        (Photos.limeCase, 'Funky', 'Funky'),
+      ],
+      past: {'Golden hour', 'One take'},
+    );
+  }
+  final mine = context.read<ProfileRepository>().ownerProfile(Role.creator);
+  return ApplyViewModel(work, c, [
+    for (final (i, w) in mine.portfolio.take(6).indexed)
+      if (w.photo.isNotEmpty)
+        (w.photo, w.title.isEmpty ? 'Work ${i + 1}' : w.title, w.photo),
+  ]);
+}
 
 class _ApplySteps extends StatefulWidget {
   const _ApplySteps();
@@ -483,13 +508,19 @@ class _ApplyStepsState extends State<_ApplySteps> {
               hint: 'My mum and I film breakfast every weekend…',
               onChanged: vm.setIdea,
             ),
-            VStack(10, [
-              KText('Show past work', m(15)),
-              TileRow([
-                for (final (p, n) in pastWork)
-                  PhotoTile(p, n, vm.past.contains(n), () => vm.togglePast(n)),
+            if (vm.choices.isNotEmpty)
+              VStack(10, [
+                KText('Show past work', m(15)),
+                TileRow([
+                  for (final (p, n, key) in vm.choices)
+                    PhotoTile(
+                      p,
+                      n,
+                      vm.past.contains(key),
+                      () => vm.togglePast(key),
+                    ),
+                ]),
               ]),
-            ]),
           ],
         ),
         _ => StepPage(
@@ -509,6 +540,10 @@ class _ApplyStepsState extends State<_ApplySteps> {
                 toast(context, 'You have already applied');
                 context.go('/c/campaigns/${c.id}');
               }
+              return;
+            } on ApiException {
+              return;
+            } on OfflineException {
               return;
             }
             if (context.mounted) {
@@ -570,7 +605,10 @@ class _Split extends StatelessWidget {
   Widget build(BuildContext context) =>
       KCard(padding: const EdgeInsets.all(18), [
         Fact('Your price', 'TSH ${MoneyText.group(vm.price)}'),
-        Fact('Platform fee (5%)', '− TSH ${MoneyText.group(vm.split.fee)}'),
+        Fact(
+          'Platform fee (${plainPercent(CreatorSplit.percent)})',
+          '− TSH ${MoneyText.group(vm.split.fee)}',
+        ),
         const HairLine(),
         Fact(
           'You receive',

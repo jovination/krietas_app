@@ -1,10 +1,16 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../app/public_website.dart';
 import '../../../../data/services/sample_admin.dart';
+import '../../../../data/services/sample_admin_numbers.dart';
 import '../../../../data/services/sample_earn.dart';
 import '../../../../domain/models/admin.dart';
+import '../../../../domain/models/admin_numbers.dart';
 import '../../../../domain/models/brand.dart';
 import '../../../../domain/models/earn.dart';
 import '../../../../domain/models/models.dart';
@@ -16,6 +22,7 @@ import '../../brand/views/manage_views.dart';
 import '../../earn/views/earn_campaign_views.dart';
 import '../../earn/widgets/earn_parts.dart';
 import 'admin_kit.dart';
+import 'admin_numbers_views.dart';
 
 AdminRepository _repo(BuildContext c) => c.read<AdminRepository>();
 
@@ -26,20 +33,37 @@ typedef _Board = ({
   List<PayoutRequest> payouts,
   List<Report> reports,
   EarnBoard earn,
+  PlatformNumbers numbers,
 });
 
 class AdminHomeView extends StatelessWidget {
   const AdminHomeView({super.key});
 
   Future<_Board> Function() _load(AdminRepository r0, EarnRepository earn) =>
-      () async => (
-        checks: await r0.checks(),
-        campaigns: await r0.allCampaigns(),
-        funds: await r0.funds(),
-        payouts: await r0.payouts(),
-        reports: await r0.reports(),
-        earn: await earnBoard(earn)(),
-      );
+      () async {
+        final checks = r0.checks(), campaigns = r0.allCampaigns();
+        final funds = r0.funds(), payouts = r0.payouts();
+        final reports = r0.reports(), board = earnBoard(earn)();
+        final numbers = r0.numbers();
+        await Future.wait<Object>([
+          checks,
+          campaigns,
+          funds,
+          payouts,
+          reports,
+          board,
+          numbers,
+        ]);
+        return (
+          checks: await checks,
+          campaigns: await campaigns,
+          funds: await funds,
+          payouts: await payouts,
+          reports: await reports,
+          earn: await board,
+          numbers: await numbers,
+        );
+      };
 
   @override
   Widget build(BuildContext context) => TabPage(
@@ -55,8 +79,10 @@ class AdminHomeView extends StatelessWidget {
         payouts: SampleAdmin.payouts,
         reports: SampleAdmin.reports,
         earn: (campaigns: SampleEarn.campaigns, videos: SampleEarn.videos),
+        numbers: SampleNumbers.platform,
       ),
       builder: (context, v, loader) {
+        final n = v.numbers;
         final checks = v.checks.where((c) => c.kyc == Kyc.review).toList();
         final campaigns = v.campaigns
             .where((c) => c.stage == CampaignStage.review)
@@ -127,7 +153,10 @@ class AdminHomeView extends StatelessWidget {
                             r(14),
                             color: const Color(0xE6FFFFFF),
                           ),
-                          const ShortMoney(1385000, currencyOpacity: .8),
+                          ShortMoney(
+                            n.earned.lastOrNull?.$2 ?? 0,
+                            currencyOpacity: .8,
+                          ),
                         ],
                       ),
                     ),
@@ -138,24 +167,17 @@ class AdminHomeView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   spacing: 8,
                   children: [
-                    for (final (i, (label, height)) in const [
-                      ('Jul', 14.0),
-                      ('Aug', 20.0),
-                      ('Sep', 24.0),
-                      ('Oct', 28.0),
-                      ('Nov', 36.0),
-                      ('Dec', 54.0),
-                    ].indexed)
+                    for (final (i, (label, _)) in n.earned.indexed)
                       Expanded(
                         child: Column(
                           spacing: 6,
                           children: [
                             Container(
-                              height: height,
+                              height: math.max(6, barHeights(n.earned)[i] * 54),
                               decoration: BoxDecoration(
                                 color: Skeleton.of(context)
                                     ? context.k.quiet
-                                    : i == 5
+                                    : i == n.earned.length - 1
                                     ? Brand.green
                                     : const Color(0x808FF466),
                                 borderRadius: BorderRadius.circular(8),
@@ -163,8 +185,8 @@ class AdminHomeView extends StatelessWidget {
                             ),
                             KText(
                               label,
-                              i == 5 ? b(12) : r(12),
-                              color: i == 5
+                              i == n.earned.length - 1 ? b(12) : r(12),
+                              color: i == n.earned.length - 1
                                   ? Colors.white
                                   : const Color(0xCCFFFFFF),
                             ),
@@ -217,30 +239,23 @@ class AdminHomeView extends StatelessWidget {
                             m(14),
                             color: Colors.black,
                           ),
-                          const ShortMoney(
-                            8400000,
-                            size: 40,
-                            color: Colors.black,
-                          ),
+                          ShortMoney(n.held, size: 40, color: Colors.black),
                         ],
                       ),
                     ),
                     const GoDot(dark: true),
                   ],
                 ),
-                const CurveChart(
-                  [
-                    ('Jul', .22),
-                    ('Aug', .36),
-                    ('Sep', .3),
-                    ('Oct', .5),
-                    ('Nov', .62),
-                    ('Dec', .9),
-                  ],
-                  '8.4M',
-                  height: 90,
-                  labels: false,
-                ),
+                if (n.heldAt.length > 1)
+                  CurveChart(
+                    [
+                      for (final (i, (month, _)) in n.heldAt.indexed)
+                        (month, barHeights(n.heldAt)[i] * .9),
+                    ],
+                    short(n.heldAt.last.$2),
+                    height: 90,
+                    labels: false,
+                  ),
               ],
             ),
             Row(
@@ -263,11 +278,11 @@ class AdminHomeView extends StatelessWidget {
                                 color: context.k.muted,
                               ),
                             ),
-                            const Faces([Photos.jovination, Photos.joyce]),
+                            Faces(n.faces),
                           ],
                         ),
                       ),
-                      KText('2,418', h(32)),
+                      KText(groupDigits(n.users), h(32)),
                     ],
                   ),
                 ),
@@ -288,7 +303,7 @@ class AdminHomeView extends StatelessWidget {
                           ),
                         ),
                       ),
-                      KText('36', h(32)),
+                      KText('${n.openCampaigns}', h(32)),
                     ],
                   ),
                 ),
@@ -310,7 +325,7 @@ class AdminHomeView extends StatelessWidget {
                             r(14),
                             color: const Color(0xB3FFFFFF),
                           ),
-                          const ShortMoney(21000000),
+                          ShortMoney(n.paidOut),
                         ],
                       ),
                     ),
@@ -345,7 +360,7 @@ class UsersView extends StatelessWidget {
     load: _repo(context).users,
     placeholder: SampleAdmin.users,
     hint: 'Name, email or phone',
-    text: (u) => u.name,
+    text: (u) => '${u.name} ${u.username} ${u.email} ${u.phone}',
     chips: {
       'All': (_) => true,
       'Creators': (u) => !u.brand,
@@ -392,14 +407,16 @@ class UserView extends StatefulWidget {
 
 class _UserViewState extends State<UserView> {
   int _tab = 0;
+  Future<List<LogEntry>>? _log;
 
   @override
   Widget build(BuildContext context) => AdminOne<AdminUser>(
-    load: _repo(context).users,
+    load: () async => [?await _repo(context).user(widget.id)],
     placeholder: SampleAdmin.users.first,
     find: (u) => u.id == widget.id,
     builder: (context, u, _) => KPage(
       title: 'User',
+      onBack: () => goBack(context, '/a/users'),
       footer: [
         Row(
           spacing: 10,
@@ -425,7 +442,10 @@ class _UserViewState extends State<UserView> {
         KCard(padding: const EdgeInsets.all(18), [
           LinkRow(
             u.name,
-            sub: '${u.brand ? 'Brand' : 'Creator'} · ${u.city}',
+            sub: [
+              u.brand ? 'Brand' : 'Creator',
+              if (u.city.isNotEmpty) u.city,
+            ].join(' · '),
             photo: u.photo,
             size: 50,
             trailing: u.suspended
@@ -448,7 +468,9 @@ class _UserViewState extends State<UserView> {
               ]),
               StatRow([
                 (u.count, u.brand ? 'Campaigns' : 'Finished gigs'),
-                (u.rate, u.brand ? 'Paid on time' : 'Success rate'),
+                // Nobody keeps track of when brands pay.
+                if (!u.brand || isSample(context))
+                  (u.rate, u.brand ? 'Paid on time' : 'Success rate'),
               ]),
               KCard([
                 KText('Compliance and trust', b(16)),
@@ -459,8 +481,20 @@ class _UserViewState extends State<UserView> {
                   Kyc.none => 'Not started',
                 }),
                 Fact('Verified badge', u.badge ? 'Active' : 'Not active'),
-                Fact('Risk flags', u.suspended ? '1 report' : 'None'),
-                const Fact('Last login', 'Today, 08:51'),
+                Fact('Risk flags', switch (isSample(context)
+                    ? (u.suspended ? 1 : 0)
+                    : u.reports) {
+                  0 => 'None',
+                  1 => '1 report',
+                  final n => '$n reports',
+                }),
+                if (isSample(context))
+                  const Fact('Last login', 'Today, 08:51')
+                else
+                  Fact(
+                    'Last login',
+                    u.lastLogin.isEmpty ? 'Never' : u.lastLogin,
+                  ),
               ]),
               if (!u.brand)
                 Btn(
@@ -468,7 +502,7 @@ class _UserViewState extends State<UserView> {
                   () => context.push('/a/users/${u.id}/public-profile'),
                   kind: BtnKind.outline,
                 )
-              else if (u.id == 'azania')
+              else if (u.id == 'azania' || !isSample(context))
                 RowsCard([
                   LinkRow(
                     'View public profile',
@@ -479,24 +513,30 @@ class _UserViewState extends State<UserView> {
                 ]),
             ],
             1 => [
-              RowsCard([
-                const LinkRow(
-                  'Signed in',
-                  sub: 'Today, 08:51',
-                  icon: KIcons.lock,
-                ),
-                LinkRow(
-                  u.brand ? 'Funded a project' : 'Sent work',
-                  sub: '27 Dec, 14:02',
-                  icon: u.brand ? KIcons.wallet : KIcons.folder,
-                ),
-                LinkRow(
-                  'Sent identity details',
-                  sub: '16 Dec, 10:40',
-                  icon: KIcons.shieldTick,
-                  onTap: () => context.push('/a/reviews/${u.id}'),
-                ),
-              ]),
+              FutureBuilder(
+                future: _log ??= Skeleton.of(context)
+                    ? null
+                    : _repo(context).userLog(u),
+                builder: (context, log) => switch (log) {
+                  AsyncSnapshot(hasError: true) => KCard([
+                    KText('We couldn’t load this. Please try again.', r(14)),
+                  ]),
+                  AsyncSnapshot(data: []) => KCard(
+                    padding: const EdgeInsets.symmetric(vertical: 56),
+                    [Center(child: KText('Nothing yet', b(18)))],
+                  ),
+                  AsyncSnapshot(:final data?) => RowsCard([
+                    for (final e in data) logRow(context, e),
+                  ]),
+                  _ => const Skeleton(
+                    active: true,
+                    child: RowsCard([
+                      LinkRow('Signed in', sub: 'Today, 08:51'),
+                      LinkRow('Sent work', sub: 'Today, 08:51'),
+                    ]),
+                  ),
+                },
+              ),
             ],
             _ => [
               if (u.socials.isEmpty)
@@ -508,7 +548,7 @@ class _UserViewState extends State<UserView> {
                   for (final (p, n) in u.socials)
                     LinkRow(
                       p.label,
-                      sub: '@${u.id} · $n',
+                      sub: isSample(context) ? '@${u.id} · $n' : n,
                       icon: p.icon,
                       onTap: () => _social(context, u, p, n),
                     ),
@@ -522,11 +562,8 @@ class _UserViewState extends State<UserView> {
 }
 
 void userActions(BuildContext context, AdminUser u) {
-  final repo = _repo(context);
-  Future<void> save(AdminUser next, String done) async {
-    await repo.saveUser(next);
-    if (context.mounted) toast(context, done);
-  }
+  Future<void> save(AdminUser Function(AdminUser) next, String done) =>
+      _change(context, u, next, done);
 
   showActions(context, u.name, [
     if (!u.brand)
@@ -535,7 +572,7 @@ void userActions(BuildContext context, AdminUser u) {
         u.featured ? 'Remove from Discover' : 'Feature on Discover',
         u.featured ? 'Back to the normal place' : 'Shown higher in search',
         () => save(
-          u.copyWith(featured: !u.featured),
+          (x) => x.copyWith(featured: !u.featured),
           u.featured ? 'No longer featured' : 'Featured',
         ),
       ),
@@ -566,7 +603,10 @@ void userActions(BuildContext context, AdminUser u) {
             action: 'Activate',
           );
           if (yes) {
-            await save(u.copyWith(suspended: false), "User is active again");
+            await save(
+              (x) => x.copyWith(suspended: false),
+              'User is active again',
+            );
           }
         },
       )
@@ -590,13 +630,29 @@ void userActions(BuildContext context, AdminUser u) {
           quiet: true,
         );
         if (!yes) return;
-        await repo.deleteUser(u.id);
         if (!context.mounted) return;
+        final done = await worked(_repo(context).deleteUser(u.id));
+        if (!done || !context.mounted) return;
         toast(context, 'User deleted');
         context.go('/a/users');
       },
     ),
   ]);
+}
+
+/// Changes the newest copy of an account. A list may hold only a part of it.
+Future<bool> _change(
+  BuildContext context,
+  AdminUser u,
+  AdminUser Function(AdminUser) next,
+  String done,
+) async {
+  final repo = _repo(context);
+  final ok = await worked(() async {
+    await repo.saveUser(next(await repo.user(u.id) ?? u));
+  }());
+  if (ok && context.mounted) toast(context, done);
+  return ok;
 }
 
 Future<void> suspendUser(BuildContext context, AdminUser u) async {
@@ -608,8 +664,12 @@ Future<void> suspendUser(BuildContext context, AdminUser u) async {
     quiet: true,
   );
   if (!yes || !context.mounted) return;
-  await _repo(context).saveUser(u.copyWith(suspended: true));
-  if (context.mounted) toast(context, 'User suspended');
+  await _change(
+    context,
+    u,
+    (u) => u.copyWith(suspended: true),
+    'User suspended',
+  );
 }
 
 void _badge(BuildContext context, AdminUser u) {
@@ -620,9 +680,13 @@ void _badge(BuildContext context, AdminUser u) {
     (sheet) => StatefulBuilder(
       builder: (sheet, set) => VStack(18, [
         KText(
-          u.badge
-              ? '${u.name} paid for the badge on 18 Dec.'
-              : '${u.name} has not paid for the badge.',
+          isSample(context)
+              ? u.badge
+                    ? '${u.name} paid for the badge on 18 Dec.'
+                    : '${u.name} has not paid for the badge.'
+              : u.badge
+              ? '${u.name} has the badge.'
+              : '${u.name} does not have the badge.',
           r(14),
           color: sheet.k.muted,
         ),
@@ -648,8 +712,7 @@ void _badge(BuildContext context, AdminUser u) {
         ]),
         Btn('Save', () async {
           Navigator.pop(sheet);
-          await _repo(context).saveUser(u.copyWith(badge: on));
-          if (context.mounted) toast(context, 'Saved');
+          await _change(context, u, (u) => u.copyWith(badge: on), 'Saved');
         }),
       ]),
     ),
@@ -661,13 +724,15 @@ void _social(BuildContext context, AdminUser u, Platform p, String n) =>
       var count = n.split(' ').first;
       Future<void> done(List<(Platform, String)> socials, String text) async {
         Navigator.pop(sheet);
-        await _repo(context).saveUser(u.copyWith(socials: socials));
-        if (context.mounted) toast(context, text);
+        await _change(context, u, (u) => u.copyWith(socials: socials), text);
       }
 
       return VStack(18, [
-        KText('@${u.id} · $n · synced 2 h ago', r(14), color: sheet.k.muted),
-        Field('Username', value: u.id),
+        if (isSample(context)) ...[
+          KText('@${u.id} · $n · synced 2 h ago', r(14), color: sheet.k.muted),
+          Field('Username', value: u.id),
+        ] else
+          KText(n, r(14), color: sheet.k.muted),
         Field('Followers', value: count, onChanged: (v) => count = v),
         Btn(
           'Save changes',
@@ -675,11 +740,11 @@ void _social(BuildContext context, AdminUser u, Platform p, String n) =>
             for (final s in u.socials) s.$1 == p ? (p, '$count followers') : s,
           ], 'Saved'),
         ),
-        Btn(
-          'Refresh now',
-          () => done(u.socials, 'Account refreshed'),
-          kind: BtnKind.light,
-        ),
+        Btn('Refresh now', () async {
+          Navigator.pop(sheet);
+          final ok = await worked(_repo(context).syncSocial(u, p));
+          if (ok && context.mounted) toast(context, 'Account refreshed');
+        }, kind: BtnKind.light),
         Btn(
           'Disconnect',
           () => done(
@@ -698,28 +763,32 @@ class EditUserView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdminOne<AdminUser>(
-    load: _repo(context).users,
+    load: () async => [?await _repo(context).user(id)],
     placeholder: SampleAdmin.users.first,
     find: (u) => u.id == id,
     builder: (context, u, _) {
       var name = u.name, bio = u.bio, followers = groupDigits(u.followers);
+      var username = u.username.isEmpty ? u.id : u.username;
       return KPage(
         key: ValueKey(Skeleton.of(context)),
         title: 'Edit user',
         footer: [
           Btn('Save changes', () async {
             if (name.trim().isEmpty) return;
-            await _repo(context).saveUser(
-              u.copyWith(
+            final done = await _change(
+              context,
+              u,
+              (u) => u.copyWith(
                 name: name.trim(),
+                username: username.trim(),
                 bio: bio.trim(),
                 followers: int.tryParse(
                   followers.replaceAll(RegExp(r'\D'), ''),
                 ),
               ),
+              'Saved',
             );
-            if (!context.mounted) return;
-            toast(context, 'Saved');
+            if (!done || !context.mounted) return;
             goBack(context, '/a/users/$id');
           }),
         ],
@@ -732,9 +801,11 @@ class EditUserView extends StatelessWidget {
             align: TextAlign.center,
           ),
           Field('Display name', value: name, onChanged: (v) => name = v),
-          Field('Username', value: u.id),
+          if (!u.brand || isSample(context))
+            Field('Username', value: username, onChanged: (v) => username = v),
           Field('Bio', value: bio, onChanged: (v) => bio = v),
-          if (!u.brand) ...[
+          // The API counts followers for each social account.
+          if (!u.brand && isSample(context)) ...[
             Field(
               'Followers',
               value: followers,
@@ -811,7 +882,20 @@ class ChecksView extends StatelessWidget {
             ),
           ],
         ),
-        const NumberCards([('Verified', '1,846'), ('Rejected', '92')]),
+        NumberCards([
+          (
+            'Verified',
+            isSample(context)
+                ? '1,846'
+                : groupDigits(all.where((c) => c.kyc == Kyc.approved).length),
+          ),
+          (
+            'Rejected',
+            isSample(context)
+                ? '92'
+                : groupDigits(all.where((c) => c.kyc == Kyc.declined).length),
+          ),
+        ]),
       ];
     },
     row: (context, c) => LinkRow(
@@ -911,7 +995,9 @@ class _CheckViewState extends State<CheckView> {
           KCard(padding: const EdgeInsets.all(18), [
             LinkRow(
               c.name,
-              sub: '$kind · sent ${open ? 'today, ${c.when}' : c.when}',
+              sub: isSample(context)
+                  ? '$kind · sent ${open ? 'today, ${c.when}' : c.when}'
+                  : '$kind · sent ${c.day.toLowerCase()}, ${c.when}',
               photo: c.photo,
               size: 50,
               trailing: _checkBadge(c.kyc),
@@ -972,7 +1058,7 @@ class _CheckViewState extends State<CheckView> {
               Fact('Submitted', c.when),
               Fact('Reviewed', c.reviewed),
               if (c.reason.isNotEmpty) Fact('Reason', c.reason),
-              const Fact('Reviewer', 'Krietas team'),
+              if (isSample(context)) const Fact('Reviewer', 'Krietas team'),
             ]),
         ],
       );
@@ -993,8 +1079,8 @@ class _CheckViewState extends State<CheckView> {
       action: 'Approve',
     );
     if (!yes || !context.mounted) return;
-    await _repo(context).decideCheck(c, approve: true);
-    if (!context.mounted) return;
+    final done = await worked(_repo(context).decideCheck(c, approve: true));
+    if (!done || !context.mounted) return;
     final left = all.where((x) => x.kyc == Kyc.review).length - 1;
     await showDone(
       context,
@@ -1019,8 +1105,10 @@ class _CheckViewState extends State<CheckView> {
     hint: 'The photo of your NIDA card is blurry. Please take it again in good light.',
     action: 'Reject',
     onDone: (reason) async {
-      await _repo(context).decideCheck(c, approve: false, reason: reason);
-      if (!context.mounted) return;
+      final done = await worked(
+        _repo(context).decideCheck(c, approve: false, reason: reason),
+      );
+      if (!done || !context.mounted) return;
       toast(context, 'Verification rejected');
       context.go('/a/reviews');
     },
@@ -1050,8 +1138,8 @@ class _CheckViewState extends State<CheckView> {
           quiet: true,
         );
         if (!yes || !context.mounted) return;
-        await _repo(context).deleteCheck(c);
-        if (!context.mounted) return;
+        final done = await worked(_repo(context).deleteCheck(c));
+        if (!done || !context.mounted) return;
         toast(context, 'Submission deleted');
         context.go('/a/reviews');
       },
@@ -1226,7 +1314,7 @@ class CampaignReviewView extends StatelessWidget {
           CampaignCover(x, label, tone: tone),
           KCard([
             Fact('Budget', 'TSH ${short(x.min)} – ${short(x.max)}'),
-            Fact('Deadline', x.deadline),
+            Fact('Deadline', x.lastDay),
             Fact('Creators needed', '${c.places}'),
           ]),
           if (c.stage == CampaignStage.changes && c.note.isNotEmpty)
@@ -1253,8 +1341,10 @@ Future<void> closeCampaign(BuildContext context, BrandCampaign c) async {
     quiet: true,
   );
   if (!yes || !context.mounted) return;
-  await _repo(context).decideCampaign(c, CampaignStage.closed);
-  if (context.mounted) toast(context, 'Campaign closed');
+  final done = await worked(
+    _repo(context).decideCampaign(c, CampaignStage.closed),
+  );
+  if (done && context.mounted) toast(context, 'Campaign closed');
 }
 
 class AdminApplicationsView extends StatelessWidget {
@@ -1308,8 +1398,8 @@ class AdminApplicationsView extends StatelessWidget {
 
   void _actions(BuildContext context, AdminApplication a) {
     Future<void> set(ProposalStage s, String done) async {
-      await _repo(context).saveApplication(a.at(s));
-      if (context.mounted) toast(context, done);
+      final ok = await worked(_repo(context).saveApplication(a.at(s)));
+      if (ok && context.mounted) toast(context, done);
     }
 
     showActions(context, a.name, [
@@ -1476,15 +1566,16 @@ class ReportView extends StatelessWidget {
           KCard([KText(x.reason, b(16)), KText(x.words, r(14))]),
           if (x.outcome.isNotEmpty)
             KCard([KText('Outcome', b(16)), KText(x.outcome, r(14))]),
-          KText('Evidence', b(18)),
-          TileRow(columns: 2, [
-            for (final p in x.evidence)
-              Tap(
-                label: 'Open photo',
-                onTap: () => VideoPreview.open(context, p),
-                child: Photo(p, height: 170, radius: 28),
-              ),
-          ]),
+          if (x.evidence.isNotEmpty) KText('Evidence', b(18)),
+          if (x.evidence.isNotEmpty)
+            TileRow(columns: 2, [
+              for (final p in x.evidence)
+                Tap(
+                  label: 'Open photo',
+                  onTap: () => VideoPreview.open(context, p),
+                  child: Photo(p, height: 170, radius: 28),
+                ),
+            ]),
         ],
       );
     },
@@ -1519,7 +1610,7 @@ class ReportView extends StatelessWidget {
       return StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
           KText(
-            'Record the outcome for this local report.',
+            'Write down what you found. Only the team sees it.',
             r(14),
             color: sheet.k.muted,
           ),
@@ -1555,8 +1646,10 @@ class ReportView extends StatelessWidget {
       return;
     }
     if (!context.mounted) return;
-    await _repo(context).saveReport(x.at(stage, outcome: text.trim()));
-    if (!context.mounted) return;
+    final done = await worked(
+      _repo(context).saveReport(x.at(stage, outcome: text.trim())),
+    );
+    if (!done || !context.mounted) return;
     toast(
       context,
       stage == ReportStage.resolved ? 'Report closed' : 'Report dismissed',
@@ -1606,8 +1699,30 @@ class ContactNotesView extends StatelessWidget {
     ]),
   );
 
-  void _reply(BuildContext context, ContactNote n) =>
+  /// People who write from the website may have no account, so the reply goes
+  /// out from this phone's own mail app.
+  Future<void> _reply(BuildContext context, ContactNote n) async {
+    if (isSample(context)) {
       context.push('/a/email/new?to=${Uri.encodeComponent(n.name)}');
+      return;
+    }
+    final open = context.read<OpenWebsite>();
+    var opened = false;
+    try {
+      opened = await open(
+        Uri(
+          scheme: 'mailto',
+          path: n.email,
+          query: 'subject=${Uri.encodeComponent('Your message to Krietas')}',
+        ),
+      );
+    } on PlatformException {
+      // Copies the address below.
+    }
+    if (!opened && context.mounted) {
+      copyText(context, n.email, 'No mail app here. Email address copied');
+    }
+  }
 
   Future<void> _set(
     BuildContext context,
@@ -1615,8 +1730,8 @@ class ContactNotesView extends StatelessWidget {
     ContactStage s,
     String done,
   ) async {
-    await _repo(context).saveContactNote(n.at(s));
-    if (context.mounted) toast(context, done);
+    final ok = await worked(_repo(context).saveContactNote(n.at(s)));
+    if (ok && context.mounted) toast(context, done);
   }
 
   void _open(BuildContext context, ContactNote n) => showSheet(
@@ -1628,7 +1743,11 @@ class ContactNotesView extends StatelessWidget {
         run();
       }, kind: kind);
       return VStack(14, [
-        KText('${n.email} · ${n.when} ago', r(14), color: sheet.k.muted),
+        KText(
+          '${n.email} · ${n.when}${isSample(context) ? ' ago' : ''}',
+          r(14),
+          color: sheet.k.muted,
+        ),
         KCard(radius: 24, [KText(n.text, r(15))]),
         act('Reply', BtnKind.primary, () => _reply(context, n)),
         if (n.stage == ContactStage.fresh)
@@ -1711,7 +1830,7 @@ class _AdminDiscoverViewState extends State<AdminDiscoverView> {
                       const Spacer(),
                       KText(u.name, b(17), color: Colors.white),
                       KText(
-                        '${readable(u.followers)} · ${u.er}%',
+                        dots([readable(u.followers), if (u.er > 0) '${u.er}%']),
                         m(12),
                         color: const Color(0xCCFFFFFF),
                       ),

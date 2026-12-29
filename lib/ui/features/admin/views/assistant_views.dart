@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/services/sample_admin.dart';
+import '../../../../data/services/sample_admin_numbers.dart';
 import '../../../../domain/models/admin.dart';
+import '../../../../domain/models/admin_numbers.dart';
 import '../../../../domain/repositories/admin_repository.dart';
 import '../../../core/kit.dart';
 import '../../money/views/money_views.dart';
@@ -22,13 +24,16 @@ class FridayView extends StatefulWidget {
 class _FridayViewState extends State<FridayView> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
-  final _talk = [
-    ('Who should I follow up with?', true),
-    (
-      'Case Bar. Their payment failed twice yesterday and they have two creators waiting.',
-      false,
-    ),
+  late final _talk = [
+    if (isSample(context)) ...[
+      ('Who should I follow up with?', true),
+      (
+        'Case Bar. Their payment failed twice yesterday and they have two creators waiting.',
+        false,
+      ),
+    ],
   ];
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -37,16 +42,31 @@ class _FridayViewState extends State<FridayView> {
     super.dispose();
   }
 
-  void _ask() {
+  Future<void> _ask() async {
     final t = _text.text.trim();
-    if (t.isEmpty) return;
+    if (t.isEmpty || _busy) return;
+    final before = _talk.where((x) => x.$2).lastOrNull?.$1;
     _text.clear();
-    setState(
-      () => _talk
-        ..add((t, true))
-        ..add(('I’m working on it. The answer shows here.', false)),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _toEnd());
+    void say(String text, {bool mine = false}) {
+      setState(() => _talk.add((text, mine)));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _toEnd());
+    }
+
+    _busy = true;
+    say(t, mine: true);
+    var answer = '';
+    final ok = await worked(() async {
+      answer = await _repo(context).ask(t, before: before);
+    }());
+    _busy = false;
+    if (!mounted) return;
+    if (ok) {
+      say(answer.isEmpty ? 'I found nothing about that.' : answer);
+    } else {
+      // Nothing is lost when the answer did not come.
+      setState(() => _talk.removeLast());
+      _text.text = t;
+    }
   }
 
   /// The list learns its real length while it scrolls, so look again at the end.
@@ -64,10 +84,22 @@ class _FridayViewState extends State<FridayView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LoadPage<Assistant>(
+    load: _repo(context).assistant,
+    placeholder: const Assistant(
+      calls: 214,
+      cost: .41,
+      reports: SampleNumbers.reports,
+    ),
+    builder: _page,
+  );
+
+  Widget _page(BuildContext context, Assistant a, Loader<Assistant> loader) {
     final k = context.k;
+    final report = a.reports.firstOrNull;
     return KPage(
       controller: _scroll,
+      onRefresh: loader.load,
       top: SizedBox(
         height: 48,
         child: Row(
@@ -92,7 +124,9 @@ class _FridayViewState extends State<FridayView> {
             Expanded(
               child: TitleSub(
                 'FRIDAY',
-                'Agents on schedule',
+                a.on || Skeleton.of(context)
+                    ? 'Agents on schedule'
+                    : 'Agents are off',
                 subSize: 12,
                 subColor: k.tintText,
               ),
@@ -144,24 +178,28 @@ class _FridayViewState extends State<FridayView> {
         ),
       ],
       children: [
-        const StatRow(size: 16, [
-          ('214', 'Model calls today'),
-          (r'$0.41', 'Est. cost today'),
+        StatRow(size: 16, [
+          (groupDigits(a.calls), 'Model calls today'),
+          if (a.cost case final cost?)
+            ('\$${cost.toStringAsFixed(2)}', 'Est. cost today')
+          else
+            (readable(a.tokens), 'Tokens today'),
         ]),
-        KCard([
-          KText('Today’s report', b(16)),
-          KText(
-            'Two brands funded projects. One withdrawal waits for approval because the phone number changed.',
-            r(14),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SmallBtn(
-              'Read the report',
-              () => _report(context, 'December so far'),
+        if (report != null)
+          KCard([
+            KText(
+              isSample(context) ? 'Today’s report' : 'Latest report',
+              b(16),
             ),
-          ),
-        ]),
+            KText(report.summary, r(14)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SmallBtn(
+                'Read the report',
+                () => _report(context, report),
+              ),
+            ),
+          ]),
         RowsCard([
           LinkRow(
             'Leads',
@@ -197,6 +235,8 @@ class _FridayViewState extends State<FridayView> {
               child: KText(text, r(16), color: mine ? k.onInk : null),
             ),
           ),
+        if (_busy && !isSample(context))
+          KText('FRIDAY is thinking…', r(14), color: k.muted),
       ],
     );
   }
@@ -212,98 +252,96 @@ class AgentsView extends StatefulWidget {
 class _AgentsViewState extends State<AgentsView> {
   String _show = 'Routines';
 
-  static const _routines = [
-    ('Brand outreach', 'Next run 15:00'),
-    ('Payout checks', 'Every 10 minutes'),
-    ('Campaign matching', 'Every hour'),
-    ('Lead research', 'Every day, 08:00'),
-  ];
-
   @override
-  Widget build(BuildContext context) => LoadPage(
-    load: _repo(context).platform,
-    placeholder: SampleAdmin.platform,
-    builder: (context, p, _) => KPage(
-      title: 'AI operations',
-      onBack: () => goBack(context, '/a/friday'),
-      children: [
-        ChipRow(
-          items: const ['Routines', 'Workflows', 'Growth', 'Usage'],
-          value: _show,
-          label: (s) => s,
-          onChanged: (s) => setState(() => _show = s),
-        ),
-        ...switch (_show) {
-          'Workflows' => [
-            const RowsCard([
-              LinkRow(
-                'Match creators to campaigns',
-                sub: 'Ran 14:00 · 6 matches',
-                icon: KIcons.check,
-              ),
-              LinkRow(
-                'Follow up with brands',
-                sub: 'Ran 13:30 · 3 emails',
-                icon: KIcons.check,
-              ),
-            ]),
-            RowsCard([
-              LinkRow(
-                'Lead research stopped',
-                sub: 'Firecrawl ran out of credits at 11:20',
-                icon: KIcons.flag,
-                onTap: () => _failed(context),
-              ),
-            ]),
-          ],
-          'Growth' => [
-            const KCard([
-              Fact('Brands contacted', '42'),
-              Fact('Replies', '9'),
-              Fact('Joined this month', '5'),
-              Fact('First campaigns', '3'),
-            ]),
-          ],
-          'Usage' => [
-            const KCard([
-              Fact('Model calls', '214'),
-              Fact('Cost today', r'$0.41'),
-              Fact('Tokens today', '412K'),
-              Fact('Emails left today', '61 of 100'),
-            ]),
-          ],
-          _ => [
-            RowsCard([
-              for (final (name, next) in _routines)
-                SwitchLine(
-                  name,
-                  p[name] == true ? next : 'Paused',
-                  p[name] == true,
-                  (v) => _repo(context).savePlatform({name: v}),
-                ),
-            ]),
-            const KCard([
-              Fact('Tokens today', '412K'),
-              Fact('Emails left today', '61 of 100'),
-            ]),
-          ],
-        },
+  Widget build(BuildContext context) => LoadPage<Assistant>(
+    load: _repo(context).assistant,
+    placeholder: Assistant(
+      routines: [
+        for (final (name, next) in SampleNumbers.routines)
+          Routine(name, name, next, true),
       ],
+      runs: SampleNumbers.runs,
+      growth: SampleNumbers.growth,
     ),
+    builder: (context, a, loader) {
+      final fine = a.runs.where((r) => !r.failed).toList();
+      final failed = a.runs.where((r) => r.failed).toList();
+      return KPage(
+        title: 'AI operations',
+        onBack: () => goBack(context, '/a/friday'),
+        onRefresh: loader.load,
+        children: [
+          ChipRow(
+            items: const ['Routines', 'Workflows', 'Growth', 'Usage'],
+            value: _show,
+            label: (s) => s,
+            onChanged: (s) => setState(() => _show = s),
+          ),
+          ...switch (_show) {
+            'Workflows' => [
+              if (a.runs.isEmpty) const NothingCard('Workflows'),
+              if (fine.isNotEmpty)
+                RowsCard([
+                  for (final r in fine)
+                    LinkRow(r.title, sub: r.sub, icon: KIcons.check),
+                ]),
+              if (failed.isNotEmpty)
+                RowsCard([
+                  for (final r in failed)
+                    LinkRow(
+                      r.title,
+                      sub: r.sub,
+                      icon: KIcons.flag,
+                      onTap: () => _failed(context, r),
+                    ),
+                ]),
+            ],
+            'Growth' => [
+              KCard([for (final (name, value) in a.growth) Fact(name, value)]),
+            ],
+            'Usage' => [
+              KCard([
+                Fact('Model calls', groupDigits(a.calls)),
+                if (a.cost case final cost?)
+                  Fact('Cost today', '\$${cost.toStringAsFixed(2)}'),
+                ..._used(a),
+              ]),
+            ],
+            _ => [
+              if (a.routines.isNotEmpty)
+                RowsCard([
+                  for (final x in a.routines)
+                    SwitchLine(
+                      x.name,
+                      x.on ? x.next : 'Paused',
+                      x.on,
+                      (v) => worked(_repo(context).turnAgent(x.id, v)),
+                    ),
+                ]),
+              KCard(_used(a)),
+            ],
+          },
+        ],
+      );
+    },
   );
 
-  void _failed(BuildContext context) => showSheet(
+  static List<Widget> _used(Assistant a) => [
+    Fact('Tokens today', readable(a.tokens)),
+    if (a.emailsLeft.isNotEmpty) Fact('Emails today', a.emailsLeft),
+  ];
+
+  void _failed(BuildContext context, AgentRun run) => showSheet(
     context,
-    'Lead research stopped',
+    run.title,
     (sheet) => VStack(18, [
-      KText(
-        'Firecrawl ran out of credits at 11:20.',
-        r(14),
-        color: sheet.k.muted,
-      ),
-      Btn('Try again', () {
+      KText('${run.sub}.', r(14), color: sheet.k.muted),
+      Btn('Try again', () async {
         Navigator.pop(sheet);
-        toast(context, 'Trying again', icon: KIcons.refresh);
+        final ok = await worked(_repo(context).retryAgent(run.agent));
+        if (ok && context.mounted) {
+          toast(context, 'Trying again', icon: KIcons.refresh);
+        }
       }),
       Btn('Open service budgets', () {
         Navigator.pop(sheet);
@@ -332,63 +370,76 @@ class SwitchLine extends StatelessWidget {
   );
 }
 
-void _report(BuildContext context, String title) =>
-    showSheet(context, title, (sheet) {
-      Btn act(String label, String done, [BtnKind kind = BtnKind.primary]) =>
-          Btn(label, () {
-            Navigator.pop(sheet);
-            toast(context, done);
-          }, kind: kind);
-      return VStack(18, [
-        KText(
-          'Two brands funded projects. One withdrawal waits for you.',
-          r(14),
-          color: sheet.k.muted,
-        ),
-        const RowsCard([
-          LinkRow(
-            'Good news',
-            sub: 'Funded projects are up from 5 to 7',
-            icon: KIcons.check,
-          ),
-          LinkRow(
-            'Needs attention',
-            sub: 'Case Bar’s payment failed twice',
-            icon: KIcons.flag,
-          ),
+void _report(BuildContext context, AiReport report) => showSheet(
+  context,
+  report.title,
+  (sheet) {
+    final repo = _repo(context);
+    Btn act(
+      String label,
+      Future<void> Function() run,
+      String done, [
+      BtnKind kind = BtnKind.primary,
+    ]) => Btn(label, () async {
+      Navigator.pop(sheet);
+      final ok = await worked(run());
+      if (ok && context.mounted) toast(context, done);
+    }, kind: kind);
+    return VStack(18, [
+      KText(report.summary, r(14), color: sheet.k.muted),
+      if (report.points.isNotEmpty)
+        RowsCard([
+          for (final (title, words, bad) in report.points)
+            LinkRow(title, sub: words, icon: bad ? KIcons.flag : KIcons.check),
         ]),
-        act('Send to all admins', 'Report sent to all admins'),
-        act('Mark as reviewed', 'Report marked as reviewed', BtnKind.light),
-      ]);
-    });
+      act(
+        'Send to all admins',
+        () => repo.sendAiReport(report.id),
+        'Report sent to all admins',
+      ),
+      if (!report.reviewed)
+        act(
+          'Mark as reviewed',
+          () => repo.reviewAiReport(report.id),
+          'Report marked as reviewed',
+          BtnKind.light,
+        ),
+    ]);
+  },
+);
 
 class AiReportsView extends StatelessWidget {
   const AiReportsView({super.key});
 
   @override
-  Widget build(BuildContext context) => KPage(
-    title: 'AI reports',
-    onBack: () => goBack(context, '/a/friday'),
-    footer: [
-      Btn(
-        'Ask for a report',
-        () => toast(context, 'FRIDAY is working on it', icon: KIcons.star),
-      ),
-    ],
-    children: [
-      RowsCard([
-        for (final (t, s) in const [
-          ('December so far', 'Today · to review'),
-          ('Payments this week', 'Friday · reviewed'),
-        ])
-          LinkRow(
-            t,
-            sub: s,
-            icon: KIcons.chartBar,
-            onTap: () => _report(context, t),
-          ),
-      ]),
-    ],
+  Widget build(BuildContext context) => LoadPage<Assistant>(
+    load: _repo(context).assistant,
+    placeholder: const Assistant(reports: SampleNumbers.reports),
+    builder: (context, a, loader) => KPage(
+      title: 'AI reports',
+      onBack: () => goBack(context, '/a/friday'),
+      onRefresh: loader.load,
+      footer: [
+        Btn('Ask for a report', () async {
+          toast(context, 'FRIDAY is working on it', icon: KIcons.star);
+          await worked(_repo(context).newAiReport());
+        }),
+      ],
+      children: [
+        if (a.reports.isEmpty)
+          const NothingCard('Reports')
+        else
+          RowsCard([
+            for (final x in a.reports)
+              LinkRow(
+                x.title,
+                sub: '${x.when} · ${x.reviewed ? 'reviewed' : 'to review'}',
+                icon: KIcons.chartBar,
+                onTap: () => _report(context, x),
+              ),
+          ]),
+      ],
+    ),
   );
 }
 
@@ -396,69 +447,78 @@ class KnowledgeView extends StatelessWidget {
   const KnowledgeView({super.key});
 
   @override
-  Widget build(BuildContext context) => LoadPage(
-    load: _repo(context).platform,
-    placeholder: SampleAdmin.platform,
-    builder: (context, p, _) => KPage(
+  Widget build(BuildContext context) => LoadPage<List<Learned>>(
+    load: _repo(context).knowledge,
+    placeholder: SampleNumbers.knowledge,
+    builder: (context, all, loader) => KPage(
       title: 'Knowledge',
       onBack: () => goBack(context, '/a/friday'),
+      onRefresh: loader.load,
       children: [
-        RowsCard([
-          for (final (t, who, level) in const [
-            ('Food brands reply fastest on Tuesdays', 'Growth', 'High'),
-            (
-              'Creators with 3 or more posts get hired more',
-              'Matching',
-              'High',
-            ),
-            (
-              'Payment problems mostly come from low balance',
-              'Support',
-              'Medium',
-            ),
-          ])
-            LinkRow(
-              t,
-              sub: p['off $t'] == true
-                  ? '$who · not used'
-                  : '$who · ${level.toLowerCase()} confidence',
-              icon: KIcons.bookmark,
-              onTap: () => _open(context, t, who, level, p['off $t'] == true),
-            ),
-        ]),
+        if (all.isEmpty)
+          const NothingCard('Lessons')
+        else
+          RowsCard([
+            for (final x in all)
+              LinkRow(
+                x.text,
+                sub: x.used
+                    ? '${x.who} · ${x.level.toLowerCase()} confidence'
+                    : '${x.who} · not used',
+                icon: KIcons.bookmark,
+                onTap: () => _open(context, x),
+              ),
+          ]),
       ],
     ),
   );
 
-  void _open(
-    BuildContext context,
-    String title,
-    String who,
-    String level,
-    bool off,
-  ) => showSheet(
-    context,
-    title,
-    (sheet) => VStack(18, [
-      KText('Learned by $who from 38 emails.', r(14), color: sheet.k.muted),
-      RowsCard([
-        LinkRow('Confidence', sub: level, icon: KIcons.star),
-        const LinkRow(
-          'Source',
-          sub: 'Outreach results, December',
-          icon: KIcons.documentText,
-        ),
-      ]),
-      const Field('Reason', hint: 'Based on old emails'),
-      Btn(off ? 'Restore' : 'Retire, stop using this', () async {
-        Navigator.pop(sheet);
-        await _repo(context).savePlatform({'off $title': !off});
-        if (context.mounted) {
-          toast(context, off ? 'Knowledge restored' : 'Knowledge retired');
-        }
-      }, kind: off ? BtnKind.primary : BtnKind.danger),
-    ]),
-  );
+  void _open(BuildContext context, Learned x) {
+    var reason = '';
+    showSheet(
+      context,
+      x.text,
+      (sheet) => StatefulBuilder(
+        builder: (sheet, set) => VStack(18, [
+          KText(
+            isSample(context)
+                ? 'Learned by ${x.who} from 38 emails.'
+                : 'Learned by ${x.who}. ${x.proof}.',
+            r(14),
+            color: sheet.k.muted,
+          ),
+          RowsCard([
+            LinkRow('Confidence', sub: x.level, icon: KIcons.star),
+            if (x.source.isNotEmpty)
+              LinkRow('Source', sub: x.source, icon: KIcons.documentText),
+          ]),
+          if (x.used)
+            Field(
+              'Reason',
+              hint: 'Based on old emails',
+              onChanged: (v) => set(() => reason = v),
+            ),
+          Btn(
+            x.used ? 'Retire, stop using this' : 'Restore',
+            () async {
+              Navigator.pop(sheet);
+              final ok = await worked(
+                _repo(context).useKnowledge(x, !x.used, reason),
+              );
+              if (ok && context.mounted) {
+                toast(
+                  context,
+                  x.used ? 'Knowledge retired' : 'Knowledge restored',
+                );
+              }
+            },
+            kind: x.used ? BtnKind.danger : BtnKind.primary,
+            enabled: !x.used || isSample(context) || reason.trim().length > 2,
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 StatusBadge _leadBadge(LeadStage s) => switch (s) {
@@ -484,8 +544,20 @@ class LeadsView extends StatelessWidget {
       'Interested': (l) => l.stage == LeadStage.interested,
     },
     group: (_) => 'Found by Growth',
-    header: (_, _) => const [
-      NumberCards([('Found this week', '24'), ('Joined Krietas', '3')]),
+    header: (context, all) => [
+      NumberCards(
+        isSample(context)
+            ? const [('Found this week', '24'), ('Joined Krietas', '3')]
+            : [
+                ('Businesses', groupDigits(all.length)),
+                (
+                  'Interested',
+                  groupDigits(
+                    all.where((l) => l.stage == LeadStage.interested).length,
+                  ),
+                ),
+              ],
+      ),
     ],
     footer: [Btn('Find businesses', () => _find(context))],
     row: (context, l) => LinkRow(
@@ -498,14 +570,15 @@ class LeadsView extends StatelessWidget {
   );
 
   void _find(BuildContext context) {
-    var country = 'Tanzania';
+    var country = 'Tanzania', category = '', website = '';
+    final sample = isSample(context);
     showSheet(
       context,
       'Find businesses',
       (sheet) => StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
           KText(
-            'Growth reads public websites and saves what it finds.',
+            sample ? 'Growth reads public websites and saves what it finds.' : 'Growth reads this website and saves what it finds. It also looks for new businesses on its own.',
             r(14),
             color: sheet.k.muted,
           ),
@@ -515,16 +588,26 @@ class LeadsView extends StatelessWidget {
             (x) => x == country,
             (x) => set(() => country = x),
           ),
-          const Field('Category (optional)', hint: 'Food'),
-          const Field(
-            'Business website (optional)',
+          Field(
+            'Category (optional)',
+            hint: 'Food',
+            onChanged: (v) => category = v,
+          ),
+          Field(
+            sample ? 'Business website (optional)' : 'Business website',
             hint: 'https://',
             keyboard: TextInputType.url,
+            onChanged: (v) => set(() => website = v.trim()),
           ),
-          Btn('Start search', () {
+          Btn('Start search', () async {
             Navigator.pop(sheet);
-            toast(context, 'Lead search started', icon: KIcons.search);
-          }),
+            final ok = await worked(
+              _repo(context).findBusiness(website, country, category),
+            );
+            if (ok && context.mounted) {
+              toast(context, 'Lead search started', icon: KIcons.search);
+            }
+          }, enabled: sample || website.contains('.')),
         ]),
       ),
     );
@@ -566,19 +649,26 @@ class LeadView extends StatelessWidget {
       title: 'Lead',
       onBack: () => goBack(context, '/a/leads'),
       footer: [
-        Btn(
-          l.stage == LeadStage.toContact ? 'Send email' : 'Send again',
-          () async {
-            await _repo(context).saveLead(
-              l.stage == LeadStage.toContact
-                  ? l.copyWith(stage: LeadStage.emailed)
-                  : l,
-            );
-            if (context.mounted) {
-              toast(context, 'Email sent', icon: KIcons.send);
-            }
-          },
-        ),
+        if (isSample(context) || l.ready)
+          Btn(
+            l.stage == LeadStage.toContact ? 'Send email' : 'Send again',
+            () => _do(
+              context,
+              _repo(context).contactLead(l),
+              'Email sent',
+              KIcons.send,
+            ),
+          )
+        else if (l.stage == LeadStage.toContact)
+          Btn(
+            'Write the email',
+            () => _do(
+              context,
+              _repo(context).draftLead(l),
+              'The email is written',
+              KIcons.edit2,
+            ),
+          ),
       ],
       children: [
         KCard([
@@ -594,25 +684,52 @@ class LeadView extends StatelessWidget {
             ],
           ),
           Fact('Website', l.website),
-          Fact('Email', 'hello@${l.website}'),
-        ]),
-        KText('Outreach email', b(13), color: context.k.muted),
-        KCard([KText(l.subject, b(16)), KText(l.text, r(15))]),
-        RowsCard([
-          LinkRow(
-            'Edit the email',
-            icon: KIcons.edit2,
-            onTap: () => editDraft(
-              context,
-              l.text,
-              (t) => _repo(context).saveLead(l.copyWith(text: t)),
-            ),
+          Fact(
+            'Email',
+            isSample(context)
+                ? 'hello@${l.website}'
+                : l.email.isEmpty
+                ? 'Not found yet'
+                : l.email,
           ),
+        ]),
+        if (l.text.isNotEmpty) ...[
+          KText('Outreach email', b(13), color: context.k.muted),
+          KCard([KText(l.subject, b(16)), KText(l.text, r(15))]),
+        ],
+        RowsCard([
+          if (isSample(context))
+            LinkRow(
+              'Edit the email',
+              icon: KIcons.edit2,
+              onTap: () => editDraft(
+                context,
+                l.text,
+                (t) => _repo(context).saveLead(l.copyWith(text: t)),
+              ),
+            )
+          else if (l.text.isNotEmpty && l.stage == LeadStage.toContact)
+            LinkRow(
+              'Write it again',
+              sub: 'Growth writes a new email',
+              icon: KIcons.edit2,
+              onTap: () => _do(
+                context,
+                _repo(context).draftLead(l),
+                'The email is written again',
+                KIcons.edit2,
+              ),
+            ),
           LinkRow(
             'Read the website again',
             sub: 'Finds new contacts',
             icon: KIcons.refresh,
-            onTap: () => toast(context, 'Contacts found'),
+            onTap: () => _do(
+              context,
+              _repo(context).readLeadAgain(l),
+              isSample(context) ? 'Contacts found' : 'Growth reads it again',
+              KIcons.refresh,
+            ),
           ),
           LinkRow(
             'Record a reply',
@@ -625,6 +742,16 @@ class LeadView extends StatelessWidget {
     ),
   );
 
+  Future<void> _do(
+    BuildContext context,
+    Future<void> work,
+    String done,
+    KIcons icon,
+  ) async {
+    final ok = await worked(work);
+    if (ok && context.mounted) toast(context, done, icon: icon);
+  }
+
   void _reply(BuildContext context, Lead l) => askText(
     context,
     title: 'What did they say?',
@@ -635,13 +762,21 @@ class LeadView extends StatelessWidget {
     action: 'Save reply',
     quiet: false,
     needed: false,
-    onTopic: (t) async {
-      await _repo(context).saveLead(
-        l.copyWith(
-          stage: t == 'Interested' ? LeadStage.interested : LeadStage.closed,
+    onAnswer: (topic, words) async {
+      final ok = await worked(
+        _repo(context).saveLead(
+          l.copyWith(
+            reply: words,
+            stage: switch (topic) {
+              'Interested' => LeadStage.interested,
+              // The API writes "Later" down as someone to ask again.
+              'Later' when !isSample(context) => LeadStage.emailed,
+              _ => LeadStage.closed,
+            },
+          ),
         ),
       );
-      if (context.mounted) toast(context, 'Reply recorded');
+      if (ok && context.mounted) toast(context, 'Reply recorded');
     },
   );
 }
@@ -656,37 +791,54 @@ class EmailCentreView extends StatefulWidget {
 class _EmailCentreViewState extends State<EmailCentreView> {
   String _show = 'Inbox';
 
-  static const _tasks = [
-    ('Welcome new brands', '3 brands', 'today', '15:00'),
-    ('Follow up with Case Bar', '1 brand', 'tomorrow', '09:00'),
-  ];
-
-  Future<(Map<String, Object>, List<MailThread>)> Function() _load(
-    AdminRepository repo,
-  ) =>
-      () async => (await repo.platform(), await repo.mail());
+  Future<(MailBox, List<MailThread>)> Function() _load(AdminRepository repo) =>
+      () async {
+        final box = repo.mailBox(), mail = repo.mail();
+        await Future.wait<Object>([box, mail]);
+        return (await box, await mail);
+      };
 
   @override
   Widget build(BuildContext context) => LoadPage(
     load: _load(_repo(context)),
-    placeholder: (SampleAdmin.platform, SampleAdmin.mail),
+    placeholder: (
+      const MailBox(
+        sent: SampleNumbers.mailSent,
+        tasks: SampleNumbers.mailTasks,
+      ),
+      SampleAdmin.mail,
+    ),
     builder: (context, v, loader) {
-      final (p, mail) = v;
-      final tasks = _tasks.where((t) => p['off ${t.$1}'] != true).toList();
+      final (box, mail) = v;
+      final tasks = box.tasks;
+      // Emails sent from here, and answers in the shared inbox.
+      final sent = isSample(context)
+          ? mail.where((t) => t.sent)
+          : const <MailThread>[];
       return KPage(
         title: 'Email centre',
         onBack: () => goBack(context, '/a'),
         onRefresh: loader.load,
         footer: [Btn('Write an email', () => context.push('/a/email/new'))],
         children: [
-          KCard([
-            SwitchLine(
-              'FRIDAY answers simple emails',
-              'You can change any answer first',
-              p['simpleMail'] == true,
-              (v) => _repo(context).savePlatform({'simpleMail': v}),
-            ),
-          ]),
+          if (box.connected)
+            KCard([
+              SwitchLine(
+                'FRIDAY answers simple emails',
+                isSample(context)
+                    ? 'You can change any answer first'
+                    : 'The rest waits for you',
+                box.auto,
+                (v) => worked(_repo(context).setAutoMail(v)),
+              ),
+            ])
+          else
+            KCard([
+              KText(
+                'The shared inbox is connected to another admin, so only the emails you sent show here.',
+                r(14),
+              ),
+            ]),
           ChipRow(
             items: const ['Inbox', 'Sent', 'Tasks'],
             value: _show,
@@ -694,46 +846,51 @@ class _EmailCentreViewState extends State<EmailCentreView> {
             onChanged: (s) => setState(() => _show = s),
           ),
           switch (_show) {
-            'Sent' => RowsCard([
-              for (final t in mail.where((t) => t.sent))
-                LinkRow(
-                  t.name,
-                  sub: t.subject,
-                  photo: t.photo,
-                  size: 50,
-                  onTap: () => context.push('/a/email/${t.id}'),
-                ),
-              const LinkRow(
-                'Case Bar',
-                sub: 'Help finishing your payment',
-                photo: Photos.limeCase,
-                size: 50,
-              ),
-              const LinkRow(
-                'Azania Foods',
-                sub: 'Your campaign is live',
-                photo: Photos.krietasMark,
-                size: 50,
-              ),
-            ]),
+            'Sent' =>
+              sent.isEmpty && box.sent.isEmpty
+                  ? const NothingCard('Emails')
+                  : RowsCard([
+                      for (final t in sent)
+                        LinkRow(
+                          t.name,
+                          sub: t.subject,
+                          photo: t.photo,
+                          size: 50,
+                          onTap: () => context.push('/a/email/${t.id}'),
+                        ),
+                      for (final t in box.sent)
+                        if (isSample(context))
+                          LinkRow(
+                            t.sub,
+                            sub: t.title,
+                            photo: t.sub == 'Case Bar'
+                                ? Photos.limeCase
+                                : Photos.krietasMark,
+                            size: 50,
+                          )
+                        else
+                          LinkRow(t.title, sub: t.sub, icon: KIcons.send),
+                    ]),
             'Tasks' =>
               tasks.isEmpty
                   ? const NothingCard('Tasks')
                   : RowsCard([
-                      for (final (t, who, day, time) in tasks)
+                      for (final t in tasks)
                         LinkRow(
-                          t,
-                          sub: '$who · $day, $time',
-                          icon: KIcons.clock,
-                          onTap: () => _task(context, t, who, day, time),
+                          t.title,
+                          sub: t.sub,
+                          icon: t.isDraft ? KIcons.edit2 : KIcons.clock,
+                          onTap: () => _task(context, t),
                         ),
                     ]),
+            _ when mail.isEmpty => const NothingCard('Emails'),
             _ => RowsCard([
               for (final t in mail)
                 LinkRow(
                   t.name,
                   sub: t.subject,
-                  photo: t.photo,
+                  icon: t.photo.isEmpty ? KIcons.send : null,
+                  photo: t.photo.isEmpty ? null : t.photo,
                   size: 50,
                   trailing: t.sent
                       ? const CheckDot()
@@ -747,75 +904,120 @@ class _EmailCentreViewState extends State<EmailCentreView> {
     },
   );
 
-  void _task(
-    BuildContext context,
-    String t,
-    String who,
-    String day,
-    String time,
-  ) => showSheet(
-    context,
-    t,
-    (sheet) => VStack(18, [
-      KText('Goes to $who $day at $time.', r(14), color: sheet.k.muted),
-      Btn('Cancel this task', () async {
-        Navigator.pop(sheet);
-        await _repo(context).savePlatform({'off $t': true});
-        if (context.mounted) toast(context, 'Email task cancelled');
-      }, kind: BtnKind.danger),
-      Btn('Keep it', () => Navigator.pop(sheet), kind: BtnKind.light),
-    ]),
-  );
+  void _task(BuildContext context, MailTask t) =>
+      showSheet(context, t.title, (sheet) {
+        final repo = _repo(context);
+        Btn act(
+          String label,
+          Future<void> Function() run,
+          String done,
+          BtnKind kind,
+        ) => Btn(label, () async {
+          Navigator.pop(sheet);
+          final ok = await worked(run());
+          if (ok && context.mounted) toast(context, done);
+        }, kind: kind);
+        final who = t.sub.split(' · ');
+        return VStack(18, [
+          KText(
+            isSample(context) && who.length == 2
+                ? 'Goes to ${who[0]} ${who[1].replaceFirst(',', ' at')}.'
+                : t.sub,
+            r(14),
+            color: sheet.k.muted,
+          ),
+          if (t.isDraft) ...[
+            KCard([KText(t.text, r(15))]),
+            act(
+              'Send',
+              () => repo.writeMail(
+                t.to!,
+                subject: t.title,
+                message: t.text,
+                draft: t.id,
+              ),
+              'Email sent',
+              BtnKind.primary,
+            ),
+          ],
+          act(
+            t.isDraft ? 'Delete this draft' : 'Cancel this task',
+            () => repo.cancelMailTask(t.id),
+            t.isDraft ? 'Draft deleted' : 'Email task cancelled',
+            BtnKind.danger,
+          ),
+          Btn('Keep it', () => Navigator.pop(sheet), kind: BtnKind.light),
+        ]);
+      });
 }
 
-class MailView extends StatelessWidget {
+class MailView extends StatefulWidget {
   const MailView(this.id, {super.key});
 
   final String id;
 
   @override
+  State<MailView> createState() => _MailViewState();
+}
+
+class _MailViewState extends State<MailView> {
+  /// The answer as it was changed here. It goes out when it is sent.
+  String? _draft;
+
+  @override
   Widget build(BuildContext context) => AdminOne<MailThread>(
     load: _repo(context).mail,
     placeholder: SampleAdmin.mail.first,
-    find: (t) => t.id == id,
-    builder: (context, t, _) => KPage(
-      title: t.name,
-      onBack: () => goBack(context, '/a/email'),
-      footer: [
-        if (!t.sent) ...[
-          Btn('Send this answer', () async {
-            await _repo(context).saveMail(t.copyWith(sent: true));
-            if (!context.mounted) return;
-            toast(context, 'Reply sent', icon: KIcons.send);
-            goBack(context, '/a/email');
-          }),
-          Btn(
-            'Edit answer',
-            () => editDraft(
-              context,
-              t.draft,
-              (d) => _repo(context).saveMail(t.copyWith(draft: d)),
+    find: (t) => t.id == widget.id,
+    builder: (context, x, _) {
+      final t = x.copyWith(draft: _draft);
+      return KPage(
+        title: t.name,
+        onBack: () => goBack(context, '/a/email'),
+        footer: [
+          if (!t.sent) ...[
+            Btn(
+              'Send this answer',
+              enabled: t.draft.trim().isNotEmpty,
+              () async {
+                final ok = await worked(
+                  _repo(context).saveMail(t.copyWith(sent: true)),
+                );
+                if (!ok || !context.mounted) return;
+                toast(context, 'Reply sent', icon: KIcons.send);
+                goBack(context, '/a/email');
+              },
             ),
-            kind: BtnKind.light,
-          ),
+            Btn(
+              t.draft.isEmpty ? 'Write an answer' : 'Edit answer',
+              () => editDraft(context, t.draft, (d) {
+                setState(() => _draft = d);
+                if (isSample(context)) {
+                  _repo(context).saveMail(t.copyWith(draft: d));
+                }
+              }),
+              kind: BtnKind.light,
+            ),
+          ],
         ],
-      ],
-      children: [
-        KText(t.subject, h(20)),
-        KCard([
-          KText('${t.name} · ${t.when}', r(13), color: context.k.muted),
-          KText(t.text, r(15)),
-        ]),
-        KCard(color: context.k.tint, [
-          KText(
-            t.sent ? 'Krietas · sent' : 'FRIDAY · draft answer',
-            r(13),
-            color: context.k.tintText,
-          ),
-          KText(t.draft, r(15), color: context.k.tintText),
-        ]),
-      ],
-    ),
+        children: [
+          KText(t.subject, h(20)),
+          KCard([
+            KText('${t.name} · ${t.when}', r(13), color: context.k.muted),
+            KText(t.text, r(15)),
+          ]),
+          if (t.draft.isNotEmpty)
+            KCard(color: context.k.tint, [
+              KText(
+                t.sent ? 'Krietas · sent' : 'FRIDAY · draft answer',
+                r(13),
+                color: context.k.tintText,
+              ),
+              KText(t.draft, r(15), color: context.k.tintText),
+            ]),
+        ],
+      );
+    },
   );
 }
 
@@ -829,72 +1031,134 @@ class NewMailView extends StatefulWidget {
 }
 
 class _NewMailViewState extends State<NewMailView> {
-  static const _people = [
-    'Case Bar',
-    'Azania Foods',
-    'Zanzibar Stays',
-    'Kariakoo Mobile',
-  ];
-  late String _to = widget.to ?? _people.first;
-  String _draft =
+  static const _first =
       'Your payment for Lime case unboxing didn’t go through yesterday. No money was taken. You can try again from the campaign page.';
+  static const _answer =
+      'Thank you for writing to us. We looked at your question and here is what we found.';
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.to != null) {
-      _draft = 'Thank you for writing to us. We looked at your question and here is what we found.';
+  late MailTarget? _to = !isSample(context)
+      ? null
+      : widget.to == null
+      ? SampleNumbers.targets.first
+      : MailTarget('', widget.to!);
+  late String _draft = !isSample(context)
+      ? ''
+      : widget.to == null
+      ? _first
+      : _answer;
+  String _brief = '', _subject = '';
+  bool _busy = false;
+
+  Future<void> _pick() async {
+    var all = <MailTarget>[];
+    final ok = await worked(() async {
+      all = await _repo(context).mailTargets('');
+    }());
+    if (!ok || !mounted) return;
+    if (all.isEmpty) {
+      toast(context, 'Nobody has an email address yet');
+      return;
     }
+    final names = [
+      if (isSample(context) && widget.to != null) MailTarget('', widget.to!),
+      ...all,
+    ];
+    final x = await pickOne(
+      context,
+      'Send to',
+      names,
+      (t) => t.name,
+      _to ?? names.first,
+    );
+    if (x != null) setState(() => _to = x);
+  }
+
+  Future<void> _send({required bool draft}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final ok = await worked(
+      _repo(context).writeMail(
+        _to!,
+        subject: _subject,
+        message: draft ? '' : _draft,
+        brief: draft ? _brief : '',
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) return;
+    toast(
+      context,
+      draft ? 'FRIDAY is writing. Look in Tasks' : 'Email sent',
+      icon: draft ? KIcons.star : KIcons.send,
+    );
+    goBack(context, '/a/email');
   }
 
   @override
-  Widget build(BuildContext context) => KPage(
-    title: 'New email',
-    onBack: () => goBack(context, '/a/email'),
-    footer: [
-      Row(
-        spacing: 10,
-        children: [
-          Expanded(
-            child: Btn(
-              'Edit draft',
-              () =>
-                  editDraft(context, _draft, (t) => setState(() => _draft = t)),
-              kind: BtnKind.outline,
+  Widget build(BuildContext context) {
+    final sample = isSample(context);
+    final ready =
+        !_busy &&
+        _to != null &&
+        (sample || _draft.isNotEmpty && _subject.trim().length > 2);
+    return KPage(
+      title: 'New email',
+      onBack: () => goBack(context, '/a/email'),
+      footer: [
+        Row(
+          spacing: 10,
+          children: [
+            Expanded(
+              child: Btn(
+                _draft.isEmpty ? 'Write it' : 'Edit draft',
+                () => editDraft(
+                  context,
+                  _draft,
+                  (t) => setState(() => _draft = t),
+                  title: _draft.isEmpty ? 'Your email' : 'Edit draft',
+                ),
+                kind: BtnKind.outline,
+              ),
             ),
+            Expanded(
+              child: !sample && _draft.isEmpty
+                  ? Btn(
+                      'Ask FRIDAY',
+                      () => _send(draft: true),
+                      enabled:
+                          !_busy && _to != null && _brief.trim().length > 9,
+                    )
+                  : Btn('Send', () => _send(draft: false), enabled: ready),
+            ),
+          ],
+        ),
+      ],
+      children: [
+        Field(
+          'To',
+          key: ValueKey(_to?.name),
+          value: _to?.name,
+          hint: 'Choose a brand or creator',
+          icon: KIcons.userAdd,
+          onTap: _pick,
+        ),
+        if (!sample)
+          Field(
+            'Subject',
+            hint: 'Help finishing your payment',
+            onChanged: (v) => setState(() => _subject = v),
           ),
-          Expanded(
-            child: Btn('Send', () {
-              toast(context, 'Email sent', icon: KIcons.send);
-              goBack(context, '/a/email');
-            }),
+        if (sample || _draft.isEmpty)
+          Field(
+            'Tell the agent what to write',
+            lines: 4,
+            hint: 'Ask if they need help finishing the payment.',
+            onChanged: (v) => setState(() => _brief = v),
           ),
-        ],
-      ),
-    ],
-    children: [
-      Field(
-        'To',
-        key: ValueKey(_to),
-        value: _to,
-        icon: KIcons.userAdd,
-        onTap: () async {
-          final x = await pickOne(
-            context,
-            'Send to',
-            [if (widget.to != null) widget.to!, ..._people],
-            (s) => s,
-            _to,
-          );
-          if (x != null) setState(() => _to = x);
-        },
-      ),
-      const Field(
-        'Tell the agent what to write',
-        lines: 4,
-        hint: 'Ask if they need help finishing the payment.',
-      ),
-      KCard([KText('Draft', b(16)), KText(_draft, r(14))]),
-    ],
-  );
+        if (_draft.isNotEmpty)
+          KCard([KText('Draft', b(16)), KText(_draft, r(14))]),
+      ],
+    );
+  }
 }

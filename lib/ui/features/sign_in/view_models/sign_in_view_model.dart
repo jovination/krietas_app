@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../../domain/repositories/repositories.dart';
+import '../../../core/answers.dart';
 
 /// Email first, then a 4-digit code. Shared by sign up and log in.
 class SignInViewModel extends ChangeNotifier {
-  SignInViewModel(this._auth);
+  SignInViewModel(this._auth, {this.isNew = false});
+
+  /// A new account sends its name along.
+  final bool isNew;
 
   final AuthRepository _auth;
 
@@ -38,7 +42,9 @@ class SignInViewModel extends ChangeNotifier {
 
   Future<void> send() async {
     _set(() => busy = true);
-    await _auth.sendCode(email.trim());
+    if (!await worked(_auth.sendCode(email.trim(), name: _name))) {
+      return _set(() => busy = false);
+    }
     _set(() {
       busy = false;
       codeSent = true;
@@ -52,14 +58,21 @@ class SignInViewModel extends ChangeNotifier {
     });
   }
 
-  Future<bool> check() async {
+  String? get _name => isNew ? name.trim() : null;
+
+  /// Null when the code could not be checked.
+  Future<SignInStep?> check() async {
+    if (busy) return null;
     _set(() => busy = true);
-    final ok = await _auth.checkCode(email.trim(), code);
+    SignInStep? step;
+    await worked(() async {
+      step = await _auth.checkCode(email.trim(), code, name: _name);
+    }());
     _set(() {
       busy = false;
-      wrongCode = !ok;
+      wrongCode = step is WrongCode;
     });
-    return ok;
+    return step;
   }
 
   bool _gone = false;

@@ -2,7 +2,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../data/services/sample_admin.dart';
+import '../../../../data/services/sample_admin_numbers.dart';
+import '../../../../domain/models/admin_numbers.dart';
+import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/admin_repository.dart';
 import '../../../core/kit.dart';
 import 'admin_kit.dart';
@@ -19,25 +21,26 @@ class _ReferralsViewState extends State<ReferralsView> {
   int _trend = 0, _place = 0;
 
   static const _trends = [
-    ('Link visits, last 30 days', '2,940', '400', .55),
-    ('Joined, last 30 days', '318', '44', .45),
-    ('Verified, last 30 days', '141', '21', .4),
-    ('Verified badge, last 30 days', '75', '12', .3),
-  ];
-  static const _places = [
-    ('2,940', 'visits', [42, 33, 16, 9]),
-    ('318', 'joined', [43, 35, 15, 7]),
-    ('141', 'verified', [43, 38, 13, 6]),
+    'Link visits, last 30 days',
+    'Joined, last 30 days',
+    'Verified, last 30 days',
+    'Verified badge, last 30 days',
   ];
 
   @override
-  Widget build(BuildContext context) => LoadPage(
-    load: context.read<AdminRepository>().platform,
-    placeholder: SampleAdmin.platform,
-    builder: (context, p, loader) {
+  Widget build(BuildContext context) => LoadPage<ReferralNumbers>(
+    load: context.read<AdminRepository>().referralNumbers,
+    placeholder: SampleNumbers.referrals,
+    builder: (context, n, loader) {
       final k = context.k;
-      final (name, total, tip, start) = _trends[_trend];
-      final (sum, what, parts) = _places[_place];
+      final bars = n.trends[_trend];
+      final what = const ['visits', 'joined', 'verified'][_place];
+      final sum = [n.visits, n.joined, n.verified][_place];
+      final counts = [
+        for (final p in n.places) [p.visits, p.joined, p.verified][_place],
+      ];
+      final all = counts.fold(0, (a, b) => a + b);
+      final used = part(n.earned, n.budget);
       final dark = Theme.brightnessOf(context) == Brightness.dark;
       final colors = [
         k.inkFill,
@@ -56,17 +59,17 @@ class _ReferralsViewState extends State<ReferralsView> {
               r(14),
               color: const Color(0xB3FFFFFF),
             ),
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
-              child: MoneyText(410250, size: 40),
+              child: MoneyText(n.earned, size: 40),
             ),
             Row(
               spacing: 8,
               children: [
-                for (final (v, l) in const [
-                  ('2,940', 'Clicks'),
-                  ('318', 'Joined'),
-                  ('141', 'Verified'),
+                for (final (v, l) in [
+                  (groupDigits(n.visits), 'Clicks'),
+                  (groupDigits(n.joined), 'Joined'),
+                  (groupDigits(n.verified), 'Verified'),
                 ])
                   Expanded(
                     child: Container(
@@ -91,21 +94,25 @@ class _ReferralsViewState extends State<ReferralsView> {
             Row(
               children: [
                 Expanded(child: KText('Monthly budget', b(16))),
-                KText('TSH 589,750 left', m(14)),
+                KText(
+                  '${tsh((n.budget - n.earned).clamp(0, n.budget))} left',
+                  m(14),
+                ),
               ],
             ),
-            const Track(.41, height: 10),
-            KText('41% of TSH 1,000,000 used', r(13), color: k.muted),
+            Track((used / 100).clamp(0, 1), height: 10),
+            KText('$used% of ${tsh(n.budget)} used', r(13), color: k.muted),
           ]),
           BarsCard(
-            name,
-            KText(total, h(32), color: Colors.black),
-            [
-              for (var i = 0; i < 10; i++)
-                start + (1 - start) * (i / 9) * (i.isOdd ? 1 : .94),
-            ],
-            tip,
-            '28 Nov',
+            _trends[_trend],
+            KText(
+              groupDigits([n.visits, n.joined, n.verified, n.badges][_trend]),
+              h(32),
+              color: Colors.black,
+            ),
+            barHeights(bars),
+            groupDigits(bars.lastOrNull?.$2 ?? 0),
+            bars.firstOrNull?.$1 ?? '',
             below: Pills(
               const ['Visits', 'Joined', 'Verified', 'Badge'],
               _trend,
@@ -117,147 +124,140 @@ class _ReferralsViewState extends State<ReferralsView> {
             ),
           ),
           KCard(title: 'Conversion this month', radius: 28, gap: 18, [
-            TrackRow('Link visits', '2,940', 1, color: k.inkFill),
+            TrackRow('Link visits', groupDigits(n.visits), 1, color: k.inkFill),
             TrackRow(
               'Joined',
-              '318',
-              .11,
-              sub: '11% of visits',
+              groupDigits(n.joined),
+              part(n.joined, n.visits) / 100,
+              sub: '${part(n.joined, n.visits)}% of visits',
               color: dark ? const Color(0xFF689854) : Brand.leaf,
             ),
-            const TrackRow(
+            TrackRow(
               'Verified',
-              '141',
-              .05,
-              sub: '44% of people who joined',
+              groupDigits(n.verified),
+              part(n.verified, n.visits) / 100,
+              sub: '${part(n.verified, n.joined)}% of people who joined',
             ),
             TrackRow(
               'Verified badge',
-              '75',
-              .04,
-              sub: '53% of verified people',
+              groupDigits(n.badges),
+              part(n.badges, n.visits) / 100,
+              sub: '${part(n.badges, n.verified)}% of verified people',
               color: dark ? k.tintText : k.tintStrong,
             ),
           ]),
-          KCard(title: 'Which places work best', radius: 28, gap: 18, [
-            Pills(
-              const ['Visits', 'Joined', 'Verified'],
-              _place,
-              (i) => setState(() => _place = i),
-            ),
-            Center(
-              child: Donut(
-                [for (final (i, x) in parts.indexed) (x.toDouble(), colors[i])],
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    KText(sum, h(32)),
-                    KText(what, r(13), color: k.muted),
+          if (n.places.isNotEmpty)
+            KCard(title: 'Which places work best', radius: 28, gap: 18, [
+              Pills(
+                const ['Visits', 'Joined', 'Verified'],
+                _place,
+                (i) => setState(() => _place = i),
+              ),
+              Center(
+                child: Donut(
+                  [
+                    for (final (i, x) in counts.indexed)
+                      (
+                        all == 0 ? 1.0 : x.toDouble(),
+                        colors[i % colors.length],
+                      ),
                   ],
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      KText(groupDigits(sum), h(32)),
+                      KText(what, r(13), color: k.muted),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            for (final (i, (name, icon, sub)) in const [
-              ('Instagram', KIcons.instagram, '138 joined · 61 verified'),
-              ('WhatsApp', KIcons.whatsapp, '112 joined · 54 verified'),
-              ('TikTok', KIcons.tiktok, '46 joined · 18 verified'),
-              ('Direct', KIcons.link, '22 joined · 8 verified'),
-            ].indexed)
-              Row(
-                spacing: 12,
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors[i],
-                    ),
+              for (final (i, (name, icon, sub)) in [
+                for (final p in n.places)
+                  (
+                    p.name,
+                    _icon(p.name),
+                    '${p.joined} joined · ${p.verified} verified',
                   ),
-                  RowIcon(icon, height: 36),
-                  Expanded(child: TitleSub(name, sub, subSize: 13)),
-                  KText('${parts[i]}%', b(16)),
+              ].indexed)
+                Row(
+                  spacing: 12,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colors[i % colors.length],
+                      ),
+                    ),
+                    RowIcon(icon, height: 36),
+                    Expanded(child: TitleSub(name, sub, subSize: 13)),
+                    KText('${part(counts[i], all)}%', b(16)),
+                  ],
+                ),
+            ]),
+          if (n.top.isNotEmpty)
+            KCard(title: 'Top inviters this month', [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 10,
+                children: [
+                  for (final (i, (id, name, photo, value))
+                      in n.top.take(2).indexed)
+                    Expanded(
+                      child: Tap(
+                        label: name,
+                        onTap: () => context.push('/a/users/$id'),
+                        child: Column(
+                          spacing: 8,
+                          children: [
+                            Photo.round(photo, 64),
+                            KText(name, b(14)),
+                            Container(
+                              height: i == 0 ? 110 : 88,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Skeleton.of(context)
+                                    ? k.quiet
+                                    : i == 0
+                                    ? Brand.green
+                                    : k.inkFill,
+                                borderRadius: BorderRadius.circular(22),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  KText(
+                                    groupDigits(value),
+                                    b(16),
+                                    color: i == 0 ? Colors.black : k.onInk,
+                                  ),
+                                  if (isSample(context))
+                                    KText(
+                                      i == 0 ? '14 joined' : '11 joined',
+                                      r(12),
+                                      color: i == 0 ? Colors.black : k.onInk,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
-          ]),
-          KCard(title: 'Top inviters this month', [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              spacing: 10,
-              children: [
-                for (final (photo, name, value, joined, height, first)
-                    in const [
-                      (
-                        Photos.jovination,
-                        'Jovination',
-                        '11,500',
-                        '14 joined',
-                        110.0,
-                        true,
-                      ),
-                      (
-                        Photos.alice,
-                        'Alice',
-                        '10,750',
-                        '11 joined',
-                        88.0,
-                        false,
-                      ),
-                    ])
-                  Expanded(
-                    child: Tap(
-                      label: name,
-                      onTap: () =>
-                          context.push('/a/users/${name.toLowerCase()}'),
-                      child: Column(
-                        spacing: 8,
-                        children: [
-                          Photo.round(photo, 64),
-                          KText(name, b(14)),
-                          Container(
-                            height: height,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Skeleton.of(context)
-                                  ? k.quiet
-                                  : first
-                                  ? Brand.green
-                                  : k.inkFill,
-                              borderRadius: BorderRadius.circular(22),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                KText(
-                                  value,
-                                  b(16),
-                                  color: first ? Colors.black : k.onInk,
-                                ),
-                                KText(
-                                  joined,
-                                  r(12),
-                                  color: first ? Colors.black : k.onInk,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ]),
-          if (p['reward'] == 'held')
-            KCard(onTap: () => _decide(context), [
-              const Row(
+            ]),
+          for (final reward in n.held)
+            KCard(onTap: () => _decide(context, reward), [
+              Row(
                 spacing: 14,
                 children: [
-                  IconDot(KIcons.check, iconSize: 22),
+                  const IconDot(KIcons.check, iconSize: 22),
                   Expanded(
                     child: TitleSub(
                       '1 reward held for review',
-                      'TSH 5,000 for Jovination. Tap to decide.',
+                      '${tsh(reward.amount)} for ${reward.inviter}. Tap to decide.',
                       subSize: 13,
                     ),
                   ),
@@ -281,42 +281,75 @@ class _ReferralsViewState extends State<ReferralsView> {
     },
   );
 
-  void _decide(
-    BuildContext context,
-  ) => showSheet(context, 'TSH 5,000 for Jovination', (sheet) {
-    Btn end(String label, String done, BtnKind kind) => Btn(label, () async {
-      Navigator.pop(sheet);
-      await context.read<AdminRepository>().savePlatform({'reward': done});
-      if (context.mounted) toast(context, 'Reward $done');
-    }, kind: kind);
-    return VStack(18, [
-      KText(
-        'Held: two accounts were made on the same phone.',
-        r(14),
-        color: sheet.k.muted,
+  void _decide(BuildContext context, HeldReward x) {
+    var reason = '';
+    showSheet(
+      context,
+      '${tsh(x.amount)} for ${x.inviter}',
+      (sheet) => StatefulBuilder(
+        builder: (sheet, set) {
+          Btn end(String label, bool approve, BtnKind kind) => Btn(
+            label,
+            () async {
+              Navigator.pop(sheet);
+              final done = await worked(
+                context.read<AdminRepository>().decideReward(
+                  x,
+                  approve: approve,
+                  reason: reason.trim(),
+                ),
+              );
+              if (done && context.mounted) {
+                toast(context, 'Reward ${approve ? 'approved' : 'rejected'}');
+              }
+            },
+            kind: kind,
+            enabled: reason.trim().length > 2,
+          );
+          return VStack(18, [
+            KText('Held: ${x.why}', r(14), color: sheet.k.muted),
+            RowsCard([
+              LinkRow('Invited', sub: x.invited, icon: KIcons.userAdd),
+              LinkRow('Reached', sub: x.reached, icon: KIcons.verified),
+            ]),
+            Field(
+              'Reason',
+              lines: 3,
+              hint: 'Checked both accounts. They are different people.',
+              onChanged: (v) => set(() => reason = v),
+            ),
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(child: end('Reject', false, BtnKind.danger)),
+                Expanded(child: end('Approve', true, BtnKind.primary)),
+              ],
+            ),
+          ]);
+        },
       ),
-      const RowsCard([
-        LinkRow('Invited', sub: 'Zuhura · joined 24 Dec', icon: KIcons.userAdd),
-        LinkRow(
-          'Reached',
-          sub: 'Got the verified badge',
-          icon: KIcons.verified,
-        ),
-      ]),
-      const Field(
-        'Reason',
-        lines: 3,
-        hint: 'Checked both accounts. They are different people.',
-      ),
-      Row(
-        spacing: 10,
-        children: [
-          Expanded(child: end('Reject', 'rejected', BtnKind.danger)),
-          Expanded(child: end('Approve', 'approved', BtnKind.primary)),
-        ],
-      ),
-    ]);
-  });
+    );
+  }
+}
+
+/// The icon of an app or website people came from.
+KIcons _icon(String place) {
+  final p = place.toLowerCase();
+  for (final (name, icon) in const [
+    ('instagram', KIcons.instagram),
+    ('whatsapp', KIcons.whatsapp),
+    ('tiktok', KIcons.tiktok),
+    ('youtube', KIcons.youtube),
+    ('invit', KIcons.userAdd),
+    ('social', KIcons.heart),
+    ('search', KIcons.search),
+    ('direct', KIcons.link),
+    ('phone', KIcons.mobile),
+    ('computer', KIcons.mobile),
+  ]) {
+    if (p.contains(name)) return icon;
+  }
+  return KIcons.globe;
 }
 
 class SourcesView extends StatefulWidget {
@@ -329,11 +362,7 @@ class SourcesView extends StatefulWidget {
 class _SourcesViewState extends State<SourcesView> {
   int _i = 1;
 
-  static const _periods = [
-    ('New accounts, last 7 days', '132', '24', '21 Dec', .6),
-    ('New accounts, last 30 days', '540', '74', '28 Nov', .5),
-    ('New accounts, last 90 days', '1,406', '182', '28 Sep', .3),
-  ];
+  static const _days = [7, 30, 90];
 
   Widget _group(
     BuildContext context,
@@ -350,64 +379,91 @@ class _SourcesViewState extends State<SourcesView> {
 
   @override
   Widget build(BuildContext context) {
-    final (name, total, tip, from, start) = _periods[_i];
-    return KPage(
-      title: 'Where people come from',
-      onBack: () => goBack(context, '/a/referrals'),
-      children: [
-        Pills(
-          const ['7 days', '30 days', '90 days'],
-          _i,
-          (i) => setState(() => _i = i),
-          offBg: context.k.card,
-        ),
-        BarsCard(
-          name,
-          KText(total, h(32), color: Colors.black),
-          [for (var i = 0; i < 10; i++) start + (1 - start) * i / 9],
-          tip,
-          from,
-        ),
-        _group(context, 'How they found Krietas', month: false, const [
-          (KIcons.userAdd, 'Invitations', '59% of new accounts', '318'),
-          (KIcons.heart, 'Social media', '18% of new accounts', '96'),
-          (KIcons.search, 'Search', '11% of new accounts', '62'),
-          (KIcons.link, 'Direct', '9% of new accounts', '48'),
-          (KIcons.globe, 'Other websites', '3% of new accounts', '16'),
-        ]),
-        _group(context, 'Invitation links', const [
-          (KIcons.link, 'Clicks', '2,310 different people', '2,940'),
-          (
-            KIcons.refresh,
-            'Repeat clicks',
-            'Same person, same link, same day',
-            '410',
-          ),
-          (
-            KIcons.globe,
-            'Link previews left out',
-            'WhatsApp, Facebook and other bots',
-            '186',
-          ),
-        ]),
-        _group(context, 'Best invitation links', const [
-          (KIcons.instagram, 'Jovination', 'Instagram bio · 8 joined', '64'),
-          (KIcons.whatsapp, 'Alice', 'WhatsApp group · 7 joined', '58'),
-          (KIcons.instagram, 'Azania Foods', 'Instagram bio · 4 joined', '26'),
-        ]),
-        _group(context, 'Sites people clicked from', const [
-          (KIcons.instagram, 'instagram.com', '138 joined', '1,180'),
-          (KIcons.whatsapp, 'whatsapp.com', '112 joined', '940'),
-          (KIcons.tiktok, 'tiktok.com', '46 joined', '452'),
-        ]),
-        _group(context, 'Country and device', const [
-          (KIcons.location, 'Tanzania', '86% of new accounts', '462'),
-          (KIcons.location, 'Kenya', '10% of new accounts', '54'),
-          (KIcons.location, 'Uganda', '4% of new accounts', '24'),
-          (KIcons.mobile, 'Phone', '92% of new accounts', '498'),
-          (KIcons.mobile, 'Computer', '8% of new accounts', '42'),
-        ]),
-      ],
+    final days = _days[_i];
+    return LoadPage<SourceNumbers>(
+      key: ValueKey(days),
+      load: () => context.read<AdminRepository>().sources(days),
+      placeholder: SampleNumbers.sources(days),
+      builder: (context, n, loader) {
+        final total = n.accounts.fold(0, (a, b) => a + b.$2);
+        String of(int x, List<(String, int)> all) =>
+            '${part(x, all.fold(0, (a, b) => a + b.$2))}% of new accounts';
+        return KPage(
+          title: 'Where people come from',
+          onBack: () => goBack(context, '/a/referrals'),
+          onRefresh: loader.load,
+          children: [
+            Pills(
+              const ['7 days', '30 days', '90 days'],
+              _i,
+              (i) => setState(() => _i = i),
+              offBg: context.k.card,
+            ),
+            BarsCard(
+              'New accounts, last $days days',
+              KText(
+                isSample(context)
+                    ? const ['132', '540', '1,406'][_i]
+                    : groupDigits(total),
+                h(32),
+                color: Colors.black,
+              ),
+              barHeights(n.accounts),
+              groupDigits(n.accounts.lastOrNull?.$2 ?? 0),
+              isSample(context)
+                  ? const ['21 Dec', '28 Nov', '28 Sep'][_i]
+                  : n.accounts.firstOrNull?.$1 ?? '',
+            ),
+            if (n.channels.isNotEmpty)
+              _group(context, 'How they found Krietas', month: false, [
+                for (final (name, x) in n.channels)
+                  (_icon(name), name, of(x, n.channels), groupDigits(x)),
+              ]),
+            _group(context, 'Invitation links', [
+              (
+                KIcons.link,
+                'Clicks',
+                '${groupDigits(n.visitors)} different people',
+                groupDigits(n.clicks),
+              ),
+              (
+                KIcons.refresh,
+                'Repeat clicks',
+                'Same person, same link, same day',
+                groupDigits(n.repeats),
+              ),
+              (
+                KIcons.globe,
+                'Link previews left out',
+                'WhatsApp, Facebook and other bots',
+                groupDigits(n.bots),
+              ),
+            ]),
+            if (n.links.isNotEmpty)
+              _group(context, 'Best invitation links', [
+                for (final (who, place, clicks, joined) in n.links)
+                  (
+                    _icon(place),
+                    who,
+                    '$place · $joined joined',
+                    groupDigits(clicks),
+                  ),
+              ]),
+            if (n.sites.isNotEmpty)
+              _group(context, 'Sites people clicked from', [
+                for (final (site, clicks, joined) in n.sites)
+                  (_icon(site), site, '$joined joined', groupDigits(clicks)),
+              ]),
+            if (n.countries.isNotEmpty || n.devices.isNotEmpty)
+              _group(context, 'Country and device', [
+                for (final (name, x) in n.countries)
+                  (KIcons.location, name, of(x, n.countries), groupDigits(x)),
+                for (final (name, x) in n.devices)
+                  (KIcons.mobile, name, of(x, n.devices), groupDigits(x)),
+              ]),
+          ],
+        );
+      },
     );
   }
 }
@@ -422,44 +478,39 @@ class PlatformNumbersView extends StatefulWidget {
 class _PlatformNumbersViewState extends State<PlatformNumbersView> {
   String _show = 'Platform', _period = '6 months';
 
-  String _bucket = 'Dec';
-
-  // The sample provides display heights for every bucket, but exact amounts
-  // only for December and its final week. Heights are never money amounts.
-  static const _amounts = {'Dec': 8400000, 'Wk 4': 2600000};
-  static const _periods = {
-    '6 months': (
-      31000000,
-      [
-        ('Jul', .3),
-        ('Aug', .42),
-        ('Sep', .38),
-        ('Oct', .6),
-        ('Nov', .74),
-        ('Dec', 1.0),
-      ],
-    ),
-    '3 months': (19700000, [('Oct', .6), ('Nov', .74), ('Dec', 1.0)]),
-    'This month': (
-      8400000,
-      [('Wk 1', .5), ('Wk 2', .7), ('Wk 3', .8), ('Wk 4', 1.0)],
-    ),
-  };
+  String? _bucket;
 
   Widget _top(String title, List<(String, double)> rows) =>
       KCard(title: title, gap: 18, [
         for (final (name, v) in rows)
-          TrackRow(name, '${(v * 100).round()}%', v / rows.first.$2),
+          TrackRow(
+            name,
+            '${(v * 100).round()}%',
+            rows.first.$2 == 0 ? 0 : v / rows.first.$2,
+          ),
       ]);
 
   @override
-  Widget build(BuildContext context) {
-    final (total, bars) = _periods[_period]!;
-    final selected = bars.indexWhere((bar) => bar.$1 == _bucket);
-    final amount = _amounts[_bucket];
+  Widget build(BuildContext context) => LoadPage<PlatformNumbers>(
+    load: context.read<AdminRepository>().numbers,
+    placeholder: SampleNumbers.platform,
+    builder: _page,
+  );
+
+  Widget _page(
+    BuildContext context,
+    PlatformNumbers n,
+    Loader<PlatformNumbers> loader,
+  ) {
+    final bars = n.funded[_period] ?? const <Bar>[];
+    final total = bars.fold(0, (a, b) => a + b.$2);
+    final heights = barHeights(bars);
+    final at = bars.indexWhere((bar) => bar.$1 == _bucket);
+    final selected = at < 0 ? bars.length - 1 : at;
     return KPage(
       title: 'Analytics',
       onBack: () => goBack(context, '/a'),
+      onRefresh: loader.load,
       children: [
         ChipRow(
           items: const ['Platform', 'Creators', 'Brands'],
@@ -469,25 +520,23 @@ class _PlatformNumbersViewState extends State<PlatformNumbersView> {
         ),
         ...switch (_show) {
           'Creators' => [
-            const StatRow([('2,106', 'Creators'), ('312', 'Verified')]),
-            _top('Top categories', const [
-              ('Food', .28),
-              ('Beauty', .23),
-              ('Tech', .17),
+            StatRow([
+              (groupDigits(n.creators), 'Creators'),
+              (groupDigits(n.verifiedCreators), 'Verified'),
             ]),
+            if (n.categories.isNotEmpty) _top('Top categories', n.categories),
           ],
           'Brands' => [
-            const StatRow([('312', 'Brands'), ('148', 'Paying brands')]),
-            _top('Top industries', const [
-              ('Food & Beverage', .31),
-              ('Travel', .19),
-              ('Electronics', .14),
+            StatRow([
+              (groupDigits(n.brands), 'Brands'),
+              (groupDigits(n.payingBrands), 'Paying brands'),
             ]),
+            if (n.industries.isNotEmpty) _top('Top industries', n.industries),
           ],
           _ => [
-            const StatRow([
-              ('TSH 8.4M', 'Funds held'),
-              ('TSH 31M', 'Brand spending'),
+            StatRow([
+              ('TSH ${short(n.held + n.heldEarn)}', 'Funds held'),
+              ('TSH ${short(n.spent)}', 'Brand spending'),
             ]),
             KCard(color: Brand.green, [
               Row(
@@ -504,7 +553,7 @@ class _PlatformNumbersViewState extends State<PlatformNumbersView> {
                     final p = await pickOne(
                       context,
                       'Period',
-                      _periods.keys.toList(),
+                      n.funded.keys.toList(),
                       (s) => s,
                       _period,
                       unselectedRadioBorder:
@@ -515,37 +564,24 @@ class _PlatformNumbersViewState extends State<PlatformNumbersView> {
                     if (p == null || !mounted) return;
                     setState(() {
                       _period = p;
-                      final buckets = _periods[p]!.$2;
-                      if (!buckets.any((b) => b.$1 == _bucket)) {
-                        _bucket = buckets.last.$1;
-                      }
                     });
                   }),
                 ],
               ),
-              BarsChart(
-                bars,
-                amount == null ? 'No data' : short(amount),
-                selectedIndex: selected,
-                valueLabels: [
-                  for (final bar in bars)
-                    if (_amounts[bar.$1] case final value?)
-                      tsh(value)
-                    else
-                      'No amount available',
-                ],
-                onSelected: (i) => setState(() => _bucket = bars[i].$1),
-              ),
+              if (bars.isNotEmpty)
+                BarsChart(
+                  [for (final (i, bar) in bars.indexed) (bar.$1, heights[i])],
+                  short(bars[selected].$2),
+                  selectedIndex: selected,
+                  valueLabels: [for (final bar in bars) tsh(bar.$2)],
+                  onSelected: (i) => setState(() => _bucket = bars[i].$1),
+                ),
             ]),
-            KCard(
-              title: 'Fees',
-              onTap: () => context.push('/a/earnings'),
-              const [
-                Fact('Project funding fees', 'TSH 3.1M'),
-                Fact('Platform fees collected', 'TSH 1.05M'),
-                Fact('Platform fees pending', 'TSH 420,000'),
-              ],
-            ),
+            KCard(title: 'Fees', onTap: () => context.push('/a/earnings'), [
+              Fact('Project funding fees', 'TSH ${short(n.fundingFees)}'),
+              Fact('Platform fees collected', 'TSH ${short(n.platformFees)}'),
+              Fact('Platform fees pending', tsh(n.pendingFees)),
+            ]),
           ],
         },
       ],
@@ -557,20 +593,35 @@ class SocialNumbersView extends StatelessWidget {
   const SocialNumbersView({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LoadPage<SocialNumbers>(
+    load: context.read<AdminRepository>().socialNumbers,
+    placeholder: SampleNumbers.social,
+    builder: _page,
+  );
+
+  Widget _page(
+    BuildContext context,
+    SocialNumbers n,
+    Loader<SocialNumbers> loader,
+  ) {
     final k = context.k;
+    final counts = n.platforms.entries.toList()
+      ..sort((a, z) => z.value.compareTo(a.value));
+    final all = counts.fold(0, (a, x) => a + x.value);
     return KPage(
+      onRefresh: loader.load,
       title: 'Insights',
       onBack: () => goBack(context, '/a'),
       children: [
         KCard(gradient: Brand.money, [
           KText('Verified followers', r(14), color: const Color(0xB3FFFFFF)),
-          KText('18.6M', h(46), color: Colors.white),
-          const Row(
+          KText(short(n.followers), h(46), color: Colors.white),
+          Row(
             spacing: 8,
             children: [
-              WalletTile(KIcons.link, '1,204', 'Accounts'),
-              WalletTile(KIcons.chartBar, '5.9%', 'ER'),
+              WalletTile(KIcons.link, groupDigits(n.accounts), 'Accounts'),
+              if (n.er case final er?)
+                WalletTile(KIcons.chartBar, plainPercent(er), 'ER'),
             ],
           ),
         ]),
@@ -578,7 +629,11 @@ class SocialNumbersView extends StatelessWidget {
           Row(
             children: [
               Expanded(child: KText('By platform', b(18))),
-              KText('312 verified creators', r(13), color: k.muted),
+              KText(
+                '${groupDigits(n.verified)} verified creators',
+                r(13),
+                color: k.muted,
+              ),
             ],
           ),
           AspectRatio(
@@ -617,27 +672,22 @@ class SocialNumbersView extends StatelessWidget {
                 );
                 return Stack(
                   children: [
-                    bubble(
-                      0,
-                      0,
-                      196,
-                      Brand.green,
-                      Colors.black,
-                      '59%',
-                      'Instagram',
-                      '712',
-                    ),
-                    bubble(
-                      172,
-                      112,
-                      146,
-                      k.inkFill,
-                      k.onInk,
-                      '32%',
-                      'TikTok',
-                      '388',
-                    ),
-                    bubble(96, 200, 84, k.quiet, k.ink, '9%', 'YouTube', ''),
+                    for (final (i, (x, y, d, bg, fg)) in [
+                      (0.0, 0.0, 196.0, Brand.green, Colors.black),
+                      (172.0, 112.0, 146.0, k.inkFill, k.onInk),
+                      (96.0, 200.0, 84.0, k.quiet, k.ink),
+                    ].indexed)
+                      if (i < counts.length && counts[i].value > 0)
+                        bubble(
+                          x,
+                          y,
+                          d,
+                          bg,
+                          fg,
+                          '${part(counts[i].value, all)}%',
+                          counts[i].key.label,
+                          i < 2 ? groupDigits(counts[i].value) : '',
+                        ),
                   ],
                 );
               },
@@ -649,109 +699,92 @@ class SocialNumbersView extends StatelessWidget {
   }
 }
 
-typedef _Event = (KIcons, String, String, String, String, String?);
-
 class ActivityLogView extends StatelessWidget {
   const ActivityLogView({super.key});
 
-  static const _events = <_Event>[
-    (
-      KIcons.wallet,
-      'Project funded',
-      'Azania Foods · 14:02',
-      '502,425',
-      'Financial',
-      '/a/funds/ramadan',
-    ),
-    (
-      KIcons.shieldTick,
-      'Verification approved',
-      'Jack, by Krietas team · 13:40',
-      '',
-      'Security',
-      '/a/reviews/jack',
-    ),
-    (
-      KIcons.lock,
-      'Admin signed in',
-      '2-step used · 08:51',
-      '',
-      'Security',
-      null,
-    ),
-    (
-      KIcons.moneySend,
-      'Withdrawal requested',
-      'Jovination · 09:12',
-      '200,000',
-      'Financial',
-      '/a/withdrawals/jovination',
-    ),
-  ];
-
   @override
-  Widget build(BuildContext context) => AdminList<_Event>(
+  Widget build(BuildContext context) => AdminList<LogEntry>(
     title: 'Activity log',
     what: 'Activity',
-    load: () async => _events,
-    placeholder: _events,
+    load: context.read<AdminRepository>().activityLog,
+    placeholder: SampleNumbers.log,
     chips: {
       'All': (_) => true,
-      for (final x in const ['Security', 'Financial', 'Campaigns'])
-        x: (e) => e.$5 == x,
+      'Security': (e) => e.kind == LogKind.security,
+      'Financial': (e) => e.kind == LogKind.money,
+      'Campaigns': (e) => e.kind == LogKind.campaigns,
     },
-    row: (context, e) => LinkRow(
-      e.$2,
-      sub: e.$3,
-      icon: e.$1,
-      trailing: e.$4.isEmpty ? null : KText(e.$4, b(14)),
-      onTap: e.$6 == null ? null : () => context.push(e.$6!),
-    ),
+    row: logRow,
   );
 }
+
+LinkRow logRow(BuildContext context, LogEntry e) => LinkRow(
+  e.title,
+  sub: e.sub,
+  icon: switch (e.kind) {
+    LogKind.money when e.title.startsWith('Withdraw') => KIcons.moneySend,
+    LogKind.money => KIcons.wallet,
+    LogKind.security when e.title.toLowerCase().contains('sign') => KIcons.lock,
+    LogKind.security => KIcons.shieldTick,
+    LogKind.campaigns => KIcons.briefcase,
+    LogKind.other => KIcons.documentText,
+  },
+  trailing: e.amount == 0 ? null : KText(groupDigits(e.amount), b(14)),
+  onTap: e.route == null ? null : () => context.push(e.route!),
+);
 
 class BudgetsView extends StatelessWidget {
   const BudgetsView({super.key});
 
   @override
-  Widget build(BuildContext context) => KPage(
-    title: 'Service budgets',
-    onBack: () => goBack(context, '/a/platform'),
-    children: [
-      KText(
-        'What each service has used so far.',
-        r(14),
-        color: context.k.muted,
-      ),
-      TileRow(columns: 2, [
-        for (final (name, part, used, span) in const [
-          ('Email', .39, '39 of 100', 'today'),
-          ('Web research', .42, '210 of 500', 'this month'),
-          ('AI', .21, r'$0.41 of $2.00', 'today'),
-          ('Instagram data', .62, r'$3.10 of $5.00', 'this month'),
-        ])
-          KCard(radius: 30, gap: 12, [
-            Center(
-              child: Donut(
-                [
-                  (part, part > .6 ? context.k.inkFill : Brand.green),
-                  (1 - part, context.darkTrack ?? context.k.quiet),
+  Widget build(BuildContext context) => LoadPage<List<ServiceUse>>(
+    load: context.read<AdminRepository>().budgets,
+    placeholder: SampleNumbers.budgets,
+    builder: (context, all, loader) => KPage(
+      title: 'Service budgets',
+      onBack: () => goBack(context, '/a/platform'),
+      onRefresh: loader.load,
+      children: [
+        KText(
+          'What each service has used so far.',
+          r(14),
+          color: context.k.muted,
+        ),
+        TileRow(columns: 2, [
+          for (final x in all)
+            KCard(radius: 30, gap: 12, [
+              Center(child: _ring(context, x)),
+              Column(
+                spacing: 2,
+                children: [
+                  KText(x.name, b(16)),
+                  if (x.part != null) KText(x.used, m(13)),
+                  KText(x.span, r(12), color: context.k.muted),
                 ],
-                size: 108,
-                stroke: 12,
-                child: KText('${(part * 100).round()}%', b(20)),
               ),
-            ),
-            Column(
-              spacing: 2,
-              children: [
-                KText(name, b(16)),
-                KText(used, m(13)),
-                KText(span, r(12), color: context.k.muted),
-              ],
-            ),
-          ]),
-      ]),
-    ],
+            ]),
+        ]),
+      ],
+    ),
   );
+
+  /// Without a limit there is only the amount to show.
+  Widget _ring(BuildContext context, ServiceUse x) {
+    final part = (x.part ?? 0).clamp(0.0, 1.0);
+    return Donut(
+      [
+        if (part > 0) (part, part > .6 ? context.k.inkFill : Brand.green),
+        if (part < 1) (1 - part, context.darkTrack ?? context.k.quiet),
+      ],
+      size: 108,
+      stroke: 12,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: KText(
+          x.part == null ? x.used : '${(part * 100).round()}%',
+          b(x.part == null ? 15 : 20),
+        ),
+      ),
+    );
+  }
 }

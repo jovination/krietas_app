@@ -25,6 +25,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         files = AttachmentPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        Secrets(this).register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "krietas/browser")
             .setMethodCallHandler { call, result ->
                 if (call.method != "open") {
@@ -32,7 +33,8 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 val uri = (call.arguments as? String)?.let(Uri::parse)
-                if (uri == null || uri.scheme !in listOf("https", "http") || uri.host.isNullOrEmpty()) {
+                val web = uri?.scheme in listOf("https", "http") && !uri?.host.isNullOrEmpty()
+                if (uri == null || !web && uri.scheme != "mailto") {
                     result.success(false)
                     return@setMethodCallHandler
                 }

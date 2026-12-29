@@ -9,6 +9,7 @@ import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
 import '../../profile/views/profile_views.dart';
 import '../../sign_in/views/sign_in_view.dart';
+import 'two_step.dart';
 
 /// Loads the account and gives pages a way to save it.
 class AccountPage extends StatelessWidget {
@@ -68,7 +69,8 @@ List<Widget> commonSettings(
       icon: KIcons.shieldTick,
       onTap: () => context.push('$home/settings/passkeys'),
     ),
-    if (!mine)
+    // Assistants are linked on krietas.com.
+    if (!mine && isSample(context))
       LinkRow(
         'Connected apps',
         sub: a.apps.isEmpty ? 'ChatGPT and Claude' : a.apps.join(' and '),
@@ -119,15 +121,16 @@ class CreatorSettingsView extends StatelessWidget {
   const CreatorSettingsView({super.key});
 
   @override
-  Widget build(BuildContext context) => AccountPage(
-    (context, a, _) => KPage(
+  Widget build(BuildContext context) => AccountPage((context, a, _) {
+    final me = context.read<ProfileRepository>().ownerProfile(Role.creator);
+    return KPage(
       title: 'Settings',
       children: [
         RowsCard([
           LinkRow(
-            'Jovination',
-            sub: '@jovination',
-            photo: Photos.jovination,
+            me.name,
+            sub: me.handle,
+            photo: me.photo,
             size: 56,
             onTap: () => context.go('/c/profile'),
           ),
@@ -140,7 +143,9 @@ class CreatorSettingsView extends StatelessWidget {
           ),
           LinkRow(
             'Social accounts',
-            sub: 'Instagram and TikTok connected',
+            sub: isSample(context)
+                ? 'Instagram and TikTok connected'
+                : 'Instagram, TikTok and YouTube',
             icon: KIcons.link,
             onTap: () => context.push('/c/socials'),
           ),
@@ -165,7 +170,9 @@ class CreatorSettingsView extends StatelessWidget {
           ),
           LinkRow(
             'Withdrawals',
-            sub: 'M-Pesa · ${a.phone}',
+            sub: isSample(context)
+                ? 'M-Pesa · ${a.phone}'
+                : 'Where your money goes',
             icon: KIcons.moneySend,
             onTap: () => context.push('/c/withdrawals'),
           ),
@@ -177,8 +184,8 @@ class CreatorSettingsView extends StatelessWidget {
           kind: BtnKind.danger,
         ),
       ],
-    ),
-  );
+    );
+  });
 
   void _deleteWithBalance(BuildContext context) => showSheet(
     context,
@@ -209,9 +216,9 @@ class CreatorSettingsView extends StatelessWidget {
 }
 
 class NameView extends StatefulWidget {
-  const NameView({super.key, required this.name, required this.onLegalName});
+  const NameView(this.role, {super.key, required this.onLegalName});
 
-  final String name;
+  final Role role;
   final void Function(BuildContext, String) onLegalName;
 
   @override
@@ -219,7 +226,11 @@ class NameView extends StatefulWidget {
 }
 
 class _NameViewState extends State<NameView> {
-  late String _name = widget.name;
+  late String _name = context
+      .read<ProfileRepository>()
+      .ownerProfile(widget.role)
+      .name;
+  bool _busy = false;
 
   @override
   Widget build(BuildContext context) => AccountPage(
@@ -227,10 +238,25 @@ class _NameViewState extends State<NameView> {
       title: 'Your name',
       gap: 20,
       footer: [
-        Btn('Save name', () {
-          toast(context, 'Saved');
-          goBack(context);
-        }, enabled: _name.trim().isNotEmpty),
+        Btn(
+          'Save name',
+          () async {
+            setState(() => _busy = true);
+            final done = await worked(
+              context.read<AccountRepository>().rename(
+                widget.role,
+                _name.trim(),
+              ),
+            );
+            if (!mounted) return;
+            setState(() => _busy = false);
+            if (!done || !context.mounted) return;
+            toast(context, 'Saved');
+            goBack(context);
+          },
+          enabled: _name.trim().isNotEmpty,
+          busy: _busy,
+        ),
       ],
       children: [
         Field(
@@ -239,29 +265,30 @@ class _NameViewState extends State<NameView> {
           value: _name,
           onChanged: (v) => setState(() => _name = v),
         ),
-        KCard([
-          Row(
-            children: [
-              Expanded(child: KText('Legal name', b(16))),
-              if (a.kyc == Kyc.approved)
-                const StatusBadge('Verified', Tone.good),
-            ],
-          ),
-          KText(a.legalName, m(16)),
-          KText(
-            'It must match your NIDA. You stay verified while we check a new name.',
-            r(14),
-            color: context.k.muted,
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SmallBtn(
-              'Update legal name',
-              () => widget.onLegalName(context, a.legalName),
-              kind: BtnKind.light,
+        if (widget.role != Role.admin || isSample(context))
+          KCard([
+            Row(
+              children: [
+                Expanded(child: KText('Legal name', b(16))),
+                if (a.kyc == Kyc.approved)
+                  const StatusBadge('Verified', Tone.good),
+              ],
             ),
-          ),
-        ]),
+            KText(a.legalName, m(16)),
+            KText(
+              'It must match your NIDA. You stay verified while we check a new name.',
+              r(14),
+              color: context.k.muted,
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SmallBtn(
+                'Update legal name',
+                () => widget.onLegalName(context, a.legalName),
+                kind: BtnKind.light,
+              ),
+            ),
+          ]),
       ],
     ),
   );
@@ -276,19 +303,31 @@ class EmailView extends StatefulWidget {
 
 class _EmailViewState extends State<EmailView> {
   String _next = '';
+  bool _busy = false;
+
+  Future<void> _send(BuildContext context) async {
+    setState(() => _busy = true);
+    final sent = await worked(
+      context.read<AccountRepository>().sendEmailCode(_next),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (sent && context.mounted) _confirm(context);
+  }
 
   bool get _ok => RegExp(r'^\S+@\S+\.\S+$').hasMatch(_next);
 
   @override
   Widget build(BuildContext context) => AccountPage(
-    (context, a, save) => KPage(
+    (context, a, _) => KPage(
       title: 'Email',
       gap: 20,
       footer: [
         Btn(
           'Send verification code',
-          () => _confirm(context, a, save),
+          () => _send(context),
           enabled: _ok,
+          busy: _busy,
         ),
       ],
       children: [
@@ -321,11 +360,7 @@ class _EmailViewState extends State<EmailView> {
     ),
   );
 
-  void _confirm(
-    BuildContext context,
-    Account a,
-    Future<void> Function(Account) save,
-  ) {
+  void _confirm(BuildContext context) {
     final email = _next;
     var code = '';
     showSheet(
@@ -340,15 +375,25 @@ class _EmailViewState extends State<EmailView> {
           ),
           CodeBoxes(4, code, onWhite: false, (v) => set(() => code = v)),
           Btn('Confirm email', () async {
-            Navigator.pop(sheet);
-            await save(a.copyWith(email: email));
+            final twoStep = await askTwoStep(context);
+            if (twoStep == null || !context.mounted) return;
+            final done = await worked(
+              context.read<AccountRepository>().changeEmail(
+                email,
+                code,
+                twoStep: twoStep,
+              ),
+            );
+            if (!done) return;
+            if (sheet.mounted) Navigator.pop(sheet);
             if (context.mounted) toast(context, 'Email changed');
           }, enabled: code.length == 4),
-          Btn(
-            'Send a new code',
-            () => toast(sheet, 'New code sent'),
-            kind: BtnKind.light,
-          ),
+          Btn('Send a new code', () async {
+            final sent = await worked(
+              context.read<AccountRepository>().sendEmailCode(email),
+            );
+            if (sent && sheet.mounted) toast(sheet, 'New code sent');
+          }, kind: BtnKind.light),
         ]),
       ),
     );
@@ -360,15 +405,11 @@ class TwoStepView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AccountPage(
-    (context, a, save) => KPage(
+    (context, a, _) => KPage(
       title: '2-step verification',
       footer: [
-        Btn('Open authenticator app', () => _turnOn(context, a, save)),
-        Btn(
-          'Copy setup key',
-          () => copyText(context, 'KRIETAS-SETUP-KEY', 'Key copied'),
-          kind: BtnKind.outline,
-        ),
+        if (!a.twoStep || isSample(context))
+          Btn('Copy setup key', () => _start(context)),
       ],
       children: [
         const MarkHero(
@@ -379,10 +420,7 @@ class TwoStepView extends StatelessWidget {
         KCard([
           for (final (i, (t, s)) in const [
             ('Install an authenticator app', 'Google Authenticator or Authy'),
-            (
-              'Add Krietas with the setup key',
-              'It takes one tap on this phone',
-            ),
+            ('Copy the setup key', 'Then add it in the app'),
             ('Enter the 6-digit code', 'Then save your backup codes'),
           ].indexed)
             Row(
@@ -408,50 +446,81 @@ class TwoStepView extends StatelessWidget {
               'New backup codes',
               sub: 'If you lost the old ones',
               icon: KIcons.documentText,
-              onTap: () => context.push(
-                '${context.read<Session>().home}/settings/backup-codes',
-              ),
+              onTap: () => _newCodes(context),
             ),
             LinkRow(
               'Turn off',
               sub: 'You need a code to do this',
               icon: KIcons.lock,
-              onTap: () => _turnOff(context, a, save),
+              onTap: () => _turnOff(context),
             ),
           ]),
       ],
     ),
   );
 
-  void _turnOn(
-    BuildContext context,
-    Account a,
-    Future<void> Function(Account) save,
-  ) {
-    final home = context.read<Session>().home;
+  static void _show(BuildContext context, List<String> codes) => context.push(
+    '${context.read<Session>().home}/settings/backup-codes',
+    extra: codes,
+  );
+
+  Future<void> _start(BuildContext context) async {
+    String? key;
+    await worked(() async {
+      key = await context.read<AccountRepository>().setupKey();
+    }());
+    if (key == null || !context.mounted) return;
+    copyText(context, key!, 'Key copied');
+    _turnOn(context, key!);
+  }
+
+  Future<void> _newCodes(BuildContext context) async {
+    final code = isSample(context) ? '' : await askCode(context);
+    if (code == null || !context.mounted) return;
+    List<String>? codes;
+    await worked(() async {
+      codes = await context.read<AccountRepository>().newBackupCodes(code);
+    }());
+    if (codes != null && context.mounted) _show(context, codes!);
+  }
+
+  void _turnOn(BuildContext context, String key) {
     var code = '';
     showSheet(
       context,
       'Enter the 6-digit code',
       (sheet) => StatefulBuilder(
         builder: (sheet, set) => VStack(18, [
-          KText('From your authenticator app.', r(14), color: sheet.k.muted),
+          KText(
+            'Add this key in your authenticator app, then enter the code it shows.',
+            r(14),
+            color: sheet.k.muted,
+          ),
+          Tap(
+            label: 'Copy setup key',
+            onTap: () => copyText(sheet, key, 'Key copied'),
+            child: KCard(padding: const EdgeInsets.all(16), [
+              KText(key, b(15)),
+            ]),
+          ),
           CodeBoxes(6, code, onWhite: false, (v) => set(() => code = v)),
-          Btn('Turn on', () {
-            Navigator.pop(sheet);
-            save(a.copyWith(twoStep: true));
-            context.push('$home/settings/backup-codes');
+          Btn('Turn on', () async {
+            List<String>? codes;
+            await worked(() async {
+              codes = await context.read<AccountRepository>().turnOnTwoStep(
+                code,
+              );
+            }());
+            if (codes == null) return;
+            if (sheet.mounted) Navigator.pop(sheet);
+            if (context.mounted) _show(context, codes!);
           }, enabled: code.length == 6),
         ]),
       ),
     );
   }
 
-  void _turnOff(
-    BuildContext context,
-    Account a,
-    Future<void> Function(Account) save,
-  ) {
+  void _turnOff(BuildContext context) {
     var code = '';
     showSheet(
       context,
@@ -466,16 +535,20 @@ class TwoStepView extends StatelessWidget {
           Field(
             'Authenticator or backup code',
             hint: '000000',
-            keyboard: TextInputType.number,
+            keyboard: TextInputType.visiblePassword,
             onChanged: (v) => set(() => code = v.trim()),
           ),
           Btn('Keep it on', () => Navigator.pop(sheet), kind: BtnKind.light),
           Btn(
             'Turn off',
-            () {
+            () async {
               Navigator.pop(sheet);
-              save(a.copyWith(twoStep: false));
-              toast(context, '2-step verification is off');
+              final done = await worked(
+                context.read<AccountRepository>().turnOffTwoStep(code),
+              );
+              if (done && context.mounted) {
+                toast(context, '2-step verification is off');
+              }
             },
             kind: BtnKind.danger,
             enabled: code.length >= 6,
@@ -486,23 +559,33 @@ class TwoStepView extends StatelessWidget {
   }
 }
 
+/// Shown once, right after they were made.
 class BackupCodesView extends StatelessWidget {
-  const BackupCodesView({super.key});
+  const BackupCodesView(this.codes, {super.key});
+
+  final List<String> codes;
 
   @override
   Widget build(BuildContext context) => KPage(
     title: 'Backup codes',
     footer: [
-      Btn('Download codes', () {
-        // The server makes these codes and there is none yet, so nothing may
-        // claim that they were kept.
-        toast(
-          context,
-          'Your codes aren’t ready yet. Nothing was saved.',
-          icon: KIcons.lock,
-        );
-      }),
-      Btn('I saved them', () => goBack(context), kind: BtnKind.light),
+      if (codes.isNotEmpty)
+        Btn(
+          'Download codes',
+          () => savePdf(
+            context,
+            file: 'krietas-backup-codes.pdf',
+            title: 'Backup codes',
+            subtitle: 'Each code works once.',
+            rows: [for (final (i, c) in codes.indexed) ('Code ${i + 1}', c)],
+            done: 'Codes saved',
+          ),
+        ),
+      Btn(
+        codes.isEmpty ? 'Go back' : 'I saved them',
+        () => goBack(context),
+        kind: BtnKind.light,
+      ),
     ],
     children: [
       KCard(
@@ -514,24 +597,27 @@ class BackupCodesView extends StatelessWidget {
           Center(child: KText('Keep these safe', h(32), color: Colors.white)),
           Center(
             child: KText(
-              'Each code works once if you lose your phone.',
+              codes.isEmpty
+                  ? 'Codes are shown only once. Make new ones in 2-step verification.'
+                  : 'Each code works once if you lose your phone.',
               r(15),
               color: const Color(0xB3FFFFFF),
               align: TextAlign.center,
             ),
           ),
-          TileRow(columns: 2, [
-            for (var i = 0; i < 8; i++)
-              Container(
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: const Color(0x1AFFFFFF),
-                  borderRadius: BorderRadius.circular(18),
+          if (codes.isNotEmpty)
+            TileRow(columns: 2, [
+              for (final code in codes)
+                Container(
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: const Color(0x1AFFFFFF),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: KText(code, m(16), color: Colors.white),
                 ),
-                child: KText('•••• ••••', m(16), color: Colors.white),
-              ),
-          ]),
+            ]),
         ],
       ),
     ],
@@ -546,14 +632,15 @@ class PasskeysView extends StatelessWidget {
     (context, a, save) => KPage(
       title: 'Passkeys',
       footer: [
-        Btn('Add a passkey', () {
-          save(
-            a.copyWith(
-              passkeys: [...a.passkeys, ('New passkey', '27 Dec 2026')],
-            ),
-          );
-          toast(context, 'Passkey added');
-        }),
+        if (isSample(context))
+          Btn('Add a passkey', () {
+            save(
+              a.copyWith(
+                passkeys: [...a.passkeys, ('New passkey', '27 Dec 2026')],
+              ),
+            );
+            toast(context, 'Passkey added');
+          }),
       ],
       children: [
         const MarkHero(
@@ -561,6 +648,12 @@ class PasskeysView extends StatelessWidget {
           'Sign in with your face',
           'No email code to wait for. Works with your face, fingerprint or phone PIN.',
         ),
+        if (!isSample(context))
+          KText(
+            'Add passkeys on krietas.com. They show here, so you can remove one you no longer use.',
+            r(14),
+            color: context.k.muted,
+          ),
         if (a.passkeys.isNotEmpty)
           RowsCard([
             for (final (i, (device, day)) in a.passkeys.indexed)
@@ -579,8 +672,10 @@ class PasskeysView extends StatelessWidget {
                       quiet: true,
                     );
                     if (!yes || !context.mounted) return;
-                    save(a.copyWith(passkeys: [...a.passkeys]..removeAt(i)));
-                    toast(context, 'Removed');
+                    final done = await worked(
+                      context.read<AccountRepository>().removePasskey(i),
+                    );
+                    if (done && context.mounted) toast(context, 'Removed');
                   },
                   child: SizedBox(
                     height: 44,
@@ -702,10 +797,13 @@ class AlertsView extends StatelessWidget {
         RowsCard([
           row('In the app', 'Alerts in your bell'),
           row('Email', 'Updates sent to your inbox'),
-          row('Push', 'On this phone'),
+          if (isSample(context)) row('Push', 'On this phone'),
         ]),
         KText('What you hear about', b(14), color: context.k.muted),
-        RowsCard([for (final t in topics) row(t)]),
+        RowsCard([
+          for (final t in topics)
+            if (t != 'Reviews' || isSample(context)) row(t),
+        ]),
       ],
     );
   });
@@ -748,6 +846,20 @@ class DeleteAccountView extends StatefulWidget {
 
 class _DeleteAccountViewState extends State<DeleteAccountView> {
   String _email = '', _code = '';
+  bool _sent = false, _busy = false;
+
+  Future<void> _delete() async {
+    final session = context.read<Session>();
+    final accounts = context.read<AccountRepository>();
+    final twoStep = await askTwoStep(context);
+    if (twoStep == null || !mounted) return;
+    setState(() => _busy = true);
+    final done = await worked(
+      accounts.deleteAccount(_email, _code, twoStep: twoStep),
+    );
+    if (done) return session.signOut();
+    if (mounted) setState(() => _busy = false);
+  }
 
   @override
   Widget build(BuildContext context) => AccountPage(
@@ -755,12 +867,31 @@ class _DeleteAccountViewState extends State<DeleteAccountView> {
       title: 'Delete account',
       gap: 20,
       footer: [
-        Btn(
-          'Delete permanently',
-          () => context.read<Session>().signOut(),
-          kind: BtnKind.danger,
-          enabled: _email == a.email && _code.length == 4,
-        ),
+        if (!_sent)
+          Btn(
+            'Send me a code',
+            () async {
+              setState(() => _busy = true);
+              final sent = await worked(
+                context.read<AccountRepository>().sendDeleteCode(),
+              );
+              if (!mounted) return;
+              setState(() {
+                _busy = false;
+                _sent = sent;
+              });
+            },
+            enabled: _email == a.email,
+            busy: _busy,
+          )
+        else
+          Btn(
+            'Delete permanently',
+            _delete,
+            kind: BtnKind.danger,
+            enabled: _email == a.email && _code.length == 4,
+            busy: _busy,
+          ),
       ],
       children: [
         VStack(8, [
@@ -777,13 +908,14 @@ class _DeleteAccountViewState extends State<DeleteAccountView> {
           keyboard: TextInputType.emailAddress,
           onChanged: (v) => setState(() => _email = v.trim()),
         ),
-        Field(
-          'Code from your email',
-          icon: KIcons.send,
-          hint: '0000',
-          keyboard: TextInputType.number,
-          onChanged: (v) => setState(() => _code = v.trim()),
-        ),
+        if (_sent)
+          Field(
+            'Code from your email',
+            icon: KIcons.send,
+            hint: '0000',
+            keyboard: TextInputType.number,
+            onChanged: (v) => setState(() => _code = v.trim()),
+          ),
       ],
     ),
   );
@@ -804,7 +936,7 @@ const _articles = <HelpArticle>[
     [
       'The brand funds the project before you start. Krietas holds the money.',
       'When the brand approves your work, your payout goes to your balance right away.',
-      'You can withdraw from TSH 10,000 to M-Pesa, Mixx by Yas or Airtel Money.',
+      'You can withdraw to M-Pesa, Mixx by Yas or Airtel Money.',
     ],
   ),
   (
@@ -952,18 +1084,34 @@ class SupportView extends StatefulWidget {
 }
 
 class _SupportViewState extends State<SupportView> {
-  String _about = 'Payments and payouts', _text = '';
+  String _about = 'Payments and payouts', _text = '', _email = '';
+  bool _busy = false;
+
+  Future<void> _send() async {
+    final accounts = context.read<AccountRepository>();
+    setState(() => _busy = true);
+    final done = await worked(() async {
+      // Someone who is signed in already told us where to write.
+      final to = _guest ? _email : (await accounts.account()).email;
+      await accounts.contactSupport(_about, to, _text.trim());
+    }());
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!done) return;
+    toast(context, 'Message sent');
+    goBack(context, context.read<Session>().home);
+  }
+
+  bool get _guest => context.read<Session>().role == null;
+  bool get _ready =>
+      _text.trim().length >= 10 &&
+      (!_guest || RegExp(r'^\S+@\S+\.\S+$').hasMatch(_email));
 
   @override
   Widget build(BuildContext context) => KPage(
     title: 'Message support',
     gap: 20,
-    footer: [
-      Btn('Send message', () {
-        toast(context, 'Message sent');
-        goBack(context, context.read<Session>().home);
-      }, enabled: _text.trim().isNotEmpty),
-    ],
+    footer: [Btn('Send message', _send, enabled: _ready, busy: _busy)],
     children: [
       Field(
         'What is it about?',
@@ -986,6 +1134,14 @@ class _SupportViewState extends State<SupportView> {
           if (x != null) setState(() => _about = x);
         },
       ),
+      if (_guest)
+        Field(
+          'Your email',
+          icon: KIcons.send,
+          hint: 'you@hello.com',
+          keyboard: TextInputType.emailAddress,
+          onChanged: (v) => setState(() => _email = v.trim()),
+        ),
       Field(
         'Your message',
         lines: 5,
@@ -1005,21 +1161,27 @@ class TermsView extends StatelessWidget {
     title: 'Terms and privacy',
     children: [
       RowsCard([
-        for (final (t, s, icon) in const [
+        for (final (t, s, icon, page) in const [
           (
             'Terms of service',
             'The rules for using Krietas',
             KIcons.documentText,
+            'terms',
           ),
-          ('Privacy policy', 'What we collect and why', KIcons.lock),
-          ('Community guidelines', 'What is welcome on Krietas', KIcons.lock),
-          ('Cookies', 'What we store on this phone', KIcons.lock),
+          ('Privacy policy', 'What we collect and why', KIcons.lock, 'privacy'),
+          (
+            'Community guidelines',
+            'What is welcome on Krietas',
+            KIcons.lock,
+            'guidelines/creators',
+          ),
+          ('Cookies', 'What we store on this phone', KIcons.lock, 'cookies'),
         ])
           LinkRow(
             t,
             sub: s,
             icon: icon,
-            onTap: () => toast(context, 'Opening link', icon: KIcons.globe),
+            onTap: () => openPublicWebsite(context, 'krietas.com/$page'),
           ),
       ]),
     ],

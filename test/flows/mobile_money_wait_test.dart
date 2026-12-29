@@ -163,7 +163,7 @@ void paymentWaitFlows() {
     );
     await repo.setBrandNumber('Airtel Money', '+255 700 123 456');
     await r.open(Role.brand, '/b/badge/pay', data: repo);
-    Future<DemoPayment> pay() async {
+    Future<PhonePayment> pay() async {
       await r.tap('Pay TSH 50,750');
       return t.widget<PaymentWaitView>(find.byType(PaymentWaitView)).payment!;
     }

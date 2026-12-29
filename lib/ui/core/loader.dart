@@ -42,6 +42,13 @@ class Loader<T> extends ChangeNotifier {
     } on Exception catch (e) {
       _failed = !_hasValue;
       _offline = e is OfflineException;
+    } catch (e, stack) {
+      // An answer the app does not understand must not load for ever.
+      _failed = !_hasValue;
+      _offline = false;
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: e, stack: stack, library: 'Krietas'),
+      );
     }
     if (!_gone) notifyListeners();
   }

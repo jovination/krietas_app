@@ -36,5 +36,6 @@ class WithdrawViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<MoneyMove> send() => _money.withdraw(amount);
+  Future<MoneyMove> send([String code = '']) =>
+      _money.withdraw(amount, twoStep: code);
 }

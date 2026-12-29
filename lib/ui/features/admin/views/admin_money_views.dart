@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/services/sample_admin.dart';
+import '../../../../data/services/sample_admin_numbers.dart';
 import '../../../../domain/models/admin.dart';
+import '../../../../domain/models/admin_numbers.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/admin_repository.dart';
+import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../account/views/invite_views.dart';
@@ -14,6 +17,22 @@ import 'admin_kit.dart';
 AdminRepository _repo(BuildContext c) => c.read<AdminRepository>();
 
 int _sum(Iterable<int> x) => x.fold(0, (a, b) => a + b);
+
+typedef _Split = ({int fee, int receives, String percent});
+
+/// What was really kept, or what today’s fee would keep.
+_Split _split(ProjectFund f) {
+  final fee = f.fee ?? CreatorSplit(f.amount).fee;
+  return (
+    fee: fee,
+    receives: f.amount - fee,
+    percent: plainPercent(
+      f.fee == null || f.amount == 0
+          ? CreatorSplit.percent
+          : fee * 100 / f.amount,
+    ),
+  );
+}
 
 class FundsView extends StatelessWidget {
   const FundsView({super.key});
@@ -34,13 +53,26 @@ class FundsView extends StatelessWidget {
       FundStage.waiting => 'Waiting for approval',
       FundStage.progress => 'Work in progress',
       FundStage.disputed => 'Needs a decision',
-      FundStage.released => 'December',
+      FundStage.released =>
+        isSample(context)
+            ? 'December'
+            : f.closed.isEmpty
+            ? 'Released'
+            : f.closed,
     },
     wallet: (context, all) {
       int of(FundStage s) =>
           _sum(all.where((f) => f.stage == s).map((f) => f.amount));
       return [
-        const BalanceBlock('Held by Krietas now', 8400000, size: 40),
+        BalanceBlock(
+          'Held by Krietas now',
+          isSample(context)
+              ? 8400000
+              : of(FundStage.waiting) +
+                    of(FundStage.progress) +
+                    of(FundStage.disputed),
+          size: 40,
+        ),
         Row(
           spacing: 8,
           children: [
@@ -76,7 +108,7 @@ class FundView extends StatelessWidget {
     placeholder: SampleAdmin.funds.first,
     find: (f) => f.id == id,
     builder: (context, f, _) {
-      final split = CreatorSplit(f.amount);
+      final split = _split(f);
       final released = f.stage == FundStage.released;
       final ready = f.canRelease;
       return MoneyPage(
@@ -126,7 +158,7 @@ class FundView extends StatelessWidget {
         sheet: [
           KCard(title: released ? 'What was paid' : 'If you release now', [
             Fact('${f.creator} receives', tsh(split.receives)),
-            Fact('Platform fee (5%)', tsh(split.fee)),
+            Fact('Platform fee (${split.percent})', tsh(split.fee)),
           ]),
           Timeline([
             (Stage.done, 'Funded', f.funded),
@@ -156,7 +188,9 @@ class FundView extends StatelessWidget {
           else
             Btn(
               'Message ${f.creator}',
-              () => context.push('/a/chats/${f.creator.toLowerCase()}'),
+              () => context.push(
+                '/a/chats/${f.creatorId.isEmpty ? f.creator.toLowerCase() : f.creatorId}',
+              ),
               kind: BtnKind.light,
             ),
         ],
@@ -167,7 +201,7 @@ class FundView extends StatelessWidget {
   Future<void> _release(
     BuildContext context,
     ProjectFund f,
-    CreatorSplit split,
+    _Split split,
   ) async {
     final disputed = f.stage == FundStage.disputed;
     var decision = '';
@@ -185,7 +219,7 @@ class FundView extends StatelessWidget {
           ),
           KCard([
             Fact('Project funds', tsh(f.amount)),
-            Fact('Platform fee (5%)', '− ${tsh(split.fee)}'),
+            Fact('Platform fee (${split.percent})', '− ${tsh(split.fee)}'),
             Fact('${f.creator} receives', tsh(split.receives)),
           ]),
           if (disputed)
@@ -213,6 +247,10 @@ class FundView extends StatelessWidget {
         toast(context, 'Not released. This project has changed.');
       }
       return;
+    } on ApiException {
+      return;
+    } on OfflineException {
+      return;
     }
     if (context.mounted) context.pushReplacement('/a/funds/${f.id}/released');
   }
@@ -237,7 +275,7 @@ class FundReleasedView extends StatelessWidget {
           route: '/a/funds/$id',
         );
       }
-      final split = CreatorSplit(f.amount);
+      final split = _split(f);
       final next = all
           .where((x) => x.id != id && x.stage == FundStage.waiting)
           .firstOrNull;
@@ -248,10 +286,13 @@ class FundReleasedView extends StatelessWidget {
         ticketTitle: f.creator,
         rows: [
           ('Project funds', tsh(f.amount)),
-          ('Platform fee (5%)', '− ${tsh(split.fee)}'),
+          ('Platform fee (${split.percent})', '− ${tsh(split.fee)}'),
           ('Campaign', f.title),
           if (f.decision.isNotEmpty) ('Decision', f.decision),
-          ('Date', '27 Dec 2026, 16:30'),
+          if (isSample(context))
+            ('Date', '27 Dec 2026, 16:30')
+          else if (f.closed.isNotEmpty)
+            ('Date', f.closed),
         ],
         buttons: [
           Btn(
@@ -299,7 +340,13 @@ class PayoutsView extends StatelessWidget {
               open.length == 1 ? '1 request' : '${open.length} requests',
               'To review',
             ),
-            const WalletTile(KIcons.check, 'TSH 21M', 'Paid out'),
+            WalletTile(
+              KIcons.check,
+              isSample(context)
+                  ? 'TSH 21M'
+                  : 'TSH ${short(_sum(all.where((p) => p.status == MoveStatus.done).map((p) => p.amount)))}',
+              'Paid out',
+            ),
           ],
         ),
       ];
@@ -360,12 +407,12 @@ class PayoutView extends StatelessWidget {
             to: Party(KIcons.mobile, 'To ${p.network}', p.phone),
           ),
           Center(child: MoneyText(p.amount)),
-          if (open)
+          if (open && p.left != null)
             Center(
               child: KText(
                 p.left == 0
                     ? 'This is the full balance'
-                    : '${tsh(p.left)} stays in the balance',
+                    : '${tsh(p.left!)} stays in the balance',
                 r(13),
                 color: const Color(0xA6FFFFFF),
               ),
@@ -376,6 +423,16 @@ class PayoutView extends StatelessWidget {
             (Stage.done, 'Requested', when),
             (Stage.done, 'Identity checked', p.checked),
             switch (p.status) {
+              MoveStatus.pending when !p.canDecide => (
+                Stage.now,
+                'Sending',
+                'Snippe is sending the money',
+              ),
+              MoveStatus.pending when p.agreed => (
+                Stage.now,
+                'Send the money',
+                'Approved, not paid yet',
+              ),
               MoveStatus.pending => (
                 Stage.now,
                 'Approve payout',
@@ -386,12 +443,12 @@ class PayoutView extends StatelessWidget {
                 'Rejected',
                 'The money went back to the balance',
               ),
-              _ => (Stage.done, 'Paid', when),
+              _ => (Stage.done, 'Paid', p.closed.isEmpty ? when : p.closed),
             },
           ]),
         ],
         footer: [
-          if (open)
+          if (open && p.canDecide)
             Row(
               spacing: 10,
               children: [
@@ -403,7 +460,9 @@ class PayoutView extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: Btn('Approve payout', () => _approve(context, p)),
+                  child: p.agreed
+                      ? Btn('Mark as paid', () => _markPaid(context, p))
+                      : Btn('Approve payout', () => _approve(context, p)),
                 ),
               ],
             ),
@@ -419,13 +478,19 @@ class PayoutView extends StatelessWidget {
     label: 'Reason shown to the creator',
     hint: 'The name on this ${p.network} number does not match your NIDA name.',
     action: 'Reject',
-    onDone: (_) =>
-        _end(context, p.at(MoveStatus.rejected), 'Withdrawal rejected'),
+    onDone: (reason) => _end(
+      context,
+      _repo(context).savePayout(p.at(MoveStatus.rejected), reason: reason),
+      'Withdrawal rejected',
+    ),
   );
 
-  Future<void> _end(BuildContext context, PayoutRequest p, String done) async {
-    await _repo(context).savePayout(p);
-    if (!context.mounted) return;
+  Future<void> _end(
+    BuildContext context,
+    Future<void> work,
+    String done,
+  ) async {
+    if (!await worked(work) || !context.mounted) return;
     toast(context, done);
     goBack(context, '/a/withdrawals');
   }
@@ -444,23 +509,41 @@ class PayoutView extends StatelessWidget {
         const Fact('Payout fee', 'TSH 0'),
         Fact('${p.name} receives', tsh(p.amount)),
       ]),
-      Btn('Send with Snippe', () async {
-        Navigator.pop(sheet);
-        await _repo(context).savePayout(p.at(MoveStatus.done));
-        if (context.mounted) {
-          context.pushReplacement('/a/withdrawals/${p.id}/sent');
-        }
-      }),
-      Btn('I paid it myself', () {
-        Navigator.pop(sheet);
-        _markPaid(context, p);
-      }, kind: BtnKind.dark),
+      if (isSample(context))
+        Btn('Send with Snippe', () async {
+          Navigator.pop(sheet);
+          await _repo(context).savePayout(p.at(MoveStatus.done));
+          if (context.mounted) {
+            context.pushReplacement('/a/withdrawals/${p.id}/sent');
+          }
+        })
+      else ...[
+        KText(
+          'Approving does not send money. Another admin sends it and marks it as paid, so two people check every payout.',
+          r(14),
+          color: sheet.k.muted,
+        ),
+        Btn('Approve', () async {
+          Navigator.pop(sheet);
+          final done = await worked(
+            _repo(context).savePayout(p.at(MoveStatus.done)),
+          );
+          if (done && context.mounted) {
+            toast(context, 'Approved. Another admin can pay it now');
+          }
+        }),
+      ],
+      if (isSample(context))
+        Btn('I paid it myself', () {
+          Navigator.pop(sheet);
+          _markPaid(context, p);
+        }, kind: BtnKind.dark),
       Btn('Cancel', () => Navigator.pop(sheet), kind: BtnKind.light),
     ]),
   );
 
   void _markPaid(BuildContext context, PayoutRequest p) {
-    var reference = '';
+    var reference = '', note = '';
     showSheet(
       context,
       'Mark as paid',
@@ -480,10 +563,15 @@ class PayoutView extends StatelessWidget {
             'Note for the team (optional)',
             lines: 3,
             hint: 'Paid from the ${p.network} business line.',
+            onChanged: (v) => note = v,
           ),
           Btn('Mark as paid', () {
             Navigator.pop(sheet);
-            _end(context, p.at(MoveStatus.done), 'Marked as paid');
+            _end(
+              context,
+              _repo(context).markPaid(p, reference.trim(), note.trim()),
+              'Marked as paid',
+            );
           }, enabled: reference.trim().length > 3),
         ]),
       ),
@@ -521,7 +609,10 @@ class PayoutSentView extends StatelessWidget {
         rows: [
           ('Sent to', '${p.network} ${p.phone}'),
           ('Payout fee', 'TSH 0'),
-          ('Date', '27 Dec 2026, 09:30'),
+          if (isSample(context))
+            ('Date', '27 Dec 2026, 09:30')
+          else if (p.closed.isNotEmpty)
+            ('Date', p.closed),
           ('Status', 'Sent'),
         ],
         buttons: [
@@ -539,13 +630,27 @@ class PayoutSentView extends StatelessWidget {
 }
 
 class PlatformMovesView extends StatelessWidget {
-  const PlatformMovesView({super.key});
+  PlatformMovesView({super.key});
+
+  final _figures = ValueNotifier(SampleNumbers.platform);
+
+  static bool _within(PlatformMove m, int days) =>
+      m.at == null || DateTime.now().difference(m.at!).inDays < days;
 
   @override
   Widget build(BuildContext context) => AdminList<PlatformMove>(
     title: 'Transactions',
     what: 'Transactions',
-    load: _repo(context).moves,
+    load: () async {
+      // The figures on top come with the list.
+      final repo = _repo(context);
+      try {
+        _figures.value = await repo.numbers();
+      } on Exception {
+        // The list is what matters here.
+      }
+      return repo.moves();
+    },
     placeholder: SampleAdmin.moves,
     hint: 'User, campaign, phone or reference',
     text: (m) => '${m.name} ${m.campaign} ${m.phone} ${m.id}',
@@ -562,16 +667,18 @@ class PlatformMovesView extends StatelessWidget {
         only('Funding', (m) => m.type == MoneyType.funding),
         only('Payouts', (m) => m.type == MoneyType.payout),
         only('Badges', (m) => m.type == MoneyType.badge),
+        only('Create and earn', (m) => m.type == MoneyType.earn),
       ],
       'Method': [
         anyOf('Any'),
         for (final n in const ['M-Pesa', 'Mixx', 'Airtel'])
-          only(n, (m) => m.network == n),
+          only(n, (m) => m.network.startsWith(n)),
       ],
       'When': [
-        anyOf('This month'),
+        anyOf('Any time'),
         only('Today', (m) => m.day == 'Today'),
-        anyOf('This week'),
+        only('This week', (m) => _within(m, 7)),
+        only('This month', (m) => _within(m, 31)),
       ],
     },
     action: RoundBtn(
@@ -599,29 +706,39 @@ class PlatformMovesView extends StatelessWidget {
       bg: Brand.glassOnDark,
       fg: Colors.white,
     ),
-    wallet: (context, all) => const [
-      BalanceBlock('Moved this month', 31000000, size: 40),
-      CurveChart(
-        [
-          ('Jul', .2),
-          ('Aug', .34),
-          ('Sep', .3),
-          ('Oct', .52),
-          ('Nov', .64),
-          ('Dec', .92),
-        ],
-        'TSH 31M',
-        color: Brand.green,
-        dot: Colors.white,
-      ),
-      Row(
-        spacing: 8,
-        children: [
-          WalletTile(KIcons.arrowDownLeft, 'TSH 19.6M', 'Money in'),
-          WalletTile(KIcons.arrowUpRight, 'TSH 11.4M', 'Money out'),
-        ],
-      ),
-    ],
+    wallet: (context, all) {
+      final n = _figures.value;
+      final now = n.moved.lastOrNull?.$2 ?? 0;
+      final heights = barHeights(n.moved);
+      return [
+        BalanceBlock('Moved this month', now, size: 40),
+        if (n.moved.length > 1)
+          CurveChart(
+            [
+              for (final (i, (month, _)) in n.moved.indexed)
+                (month, heights[i] * .92),
+            ],
+            'TSH ${short(now)}',
+            color: Brand.green,
+            dot: Colors.white,
+          ),
+        Row(
+          spacing: 8,
+          children: [
+            WalletTile(
+              KIcons.arrowDownLeft,
+              'TSH ${short(n.movedIn)}',
+              'Money in',
+            ),
+            WalletTile(
+              KIcons.arrowUpRight,
+              'TSH ${short(n.movedOut)}',
+              'Money out',
+            ),
+          ],
+        ),
+      ];
+    },
     row: (context, m) {
       final failed = m.status == MoveStatus.rejected;
       final incoming = m.type != MoneyType.payout;
@@ -709,12 +826,14 @@ void showPlatformMove(BuildContext context, PlatformMove m) {
       ),
       Btn(
         'Check with Snippe',
-        () => leave(
-          () => toast(
-            context,
-            'Payment checked: ${failed ? 'failed' : 'completed'}',
-          ),
-        ),
+        () => leave(() async {
+          MoveStatus? now;
+          await worked(() async {
+            now = await _repo(context).checkMove(m.id);
+          }());
+          if (now == null || !context.mounted) return;
+          toast(context, 'Payment checked: ${_said(now!).toLowerCase()}');
+        }),
         kind: BtnKind.light,
       ),
       Btn(
@@ -728,8 +847,8 @@ void showPlatformMove(BuildContext context, PlatformMove m) {
             quiet: true,
           );
           if (!yes || !context.mounted) return;
-          await _repo(context).deleteMove(m.id);
-          if (context.mounted) toast(context, 'Record deleted');
+          final done = await worked(_repo(context).deleteMove(m.id));
+          if (done && context.mounted) toast(context, 'Record deleted');
         }),
         kind: BtnKind.danger,
       ),
@@ -827,7 +946,11 @@ class BarsCard extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         KText(from, r(12), color: Colors.black),
-        KText('27 Dec', r(12), color: Colors.black),
+        KText(
+          isSample(context) ? '27 Dec' : shortDay(DateTime.now()),
+          r(12),
+          color: Colors.black,
+        ),
       ],
     ),
     ?below,
@@ -844,126 +967,133 @@ class PlatformEarningsView extends StatefulWidget {
 class _PlatformEarningsViewState extends State<PlatformEarningsView> {
   int _i = 0;
 
-  static const _periods = [
-    (
-      total: 1385000,
-      bars: [.55, .75, .9, .82, 1.0],
-      tip: '345K',
-      from: '1 Dec',
-      parts: [840000, 285000, 260000, 0],
+  static (KIcons, String, String) _about(Fee fee) => switch (fee) {
+    Fee.funding => (
+      KIcons.wallet,
+      'Project funding fee',
+      '${plainPercent(FundingTotal.percent)} paid by brands',
     ),
-    (
-      total: 5940000,
-      bars: [.35, .42, .55, .6, .78, 1.0],
-      tip: '1.39M',
-      from: '1 Jul',
-      parts: [3610000, 1240000, 1090000, 0],
+    Fee.platform => (
+      KIcons.moneySend,
+      'Platform fee',
+      '${plainPercent(CreatorSplit.percent)} of creator payouts',
     ),
-    (
-      total: 9260000,
-      bars: [.2, .24, .3, .36, .44, .52, .6, .7, .84, 1.0],
-      tip: '1.39M',
-      from: '1 Mar',
-      parts: [5720000, 1930000, 1610000, 0],
+    Fee.badge => (KIcons.verified, 'Verified badge', 'Creators and brands'),
+    Fee.checkout => (
+      KIcons.card,
+      'Platform checkout fee',
+      Fees.now.checkoutPercent == 0 && Fees.now.checkoutFixed == 0
+          ? 'Off right now'
+          : 'On every payment',
     ),
-  ];
+    Fee.earn => (KIcons.eye, 'Create and earn', 'Paid by brands'),
+  };
 
   @override
-  Widget build(BuildContext context) => LoadPage(
-    load: _repo(context).moves,
-    placeholder: SampleAdmin.moves,
-    builder: (context, moves, loader) {
-      final p = _periods[_i];
-      PlatformMove? find(String id) =>
-          moves.where((m) => m.id == id).firstOrNull;
-      return KPage(
-        title: 'Platform earnings',
-        onBack: () => goBack(context, '/a'),
-        onRefresh: loader.load,
-        children: [
-          Pills(
-            const ['This month', '6 months', 'All time'],
-            _i,
-            (i) => setState(() => _i = i),
-            offBg: context.k.card,
-          ),
-          BarsCard(
-            'Platform earnings',
-            MoneyText(p.total, size: 40, color: Colors.black),
-            p.bars,
-            p.tip,
-            p.from,
-          ),
-          KCard(title: 'Where it comes from', gap: 16, [
-            for (final (i, (icon, name, sub)) in const [
-              (KIcons.wallet, 'Project funding fee', '10% paid by brands'),
-              (KIcons.moneySend, 'Platform fee', '5% of creator payouts'),
-              (KIcons.verified, 'Verified badge', 'Creators and brands'),
-              (KIcons.card, 'Platform checkout fee', 'Off right now'),
-            ].indexed)
-              ValueRow(icon, name, sub, tsh(p.parts[i])),
-          ]),
-          RowsCard(title: 'Waiting to be earned', lines: false, [
-            LinkRow(
-              '3 projects not funded',
-              sub: 'Accepted by brands · TSH 135,000 in fees',
-              icon: KIcons.wallet,
-              onTap: () => context.push('/a/applications'),
-            ),
-            LinkRow(
-              '8 people without the badge',
-              sub: 'Identity approved · TSH 80,000',
-              icon: KIcons.verified,
-              onTap: () => context.push('/a/users'),
-            ),
-          ]),
-          KCard(gap: 16, [
-            SectionTitle(
-              'Latest',
-              onAll: () => context.push('/a/transactions'),
-            ),
-            for (final (id, icon, title, sub, v) in const [
-              (
-                't1',
-                KIcons.wallet,
-                'Ramadan breakfast stories',
-                'Project funding fee · Azania Foods',
-                '+ 45,000',
+  Widget build(BuildContext context) =>
+      LoadPage<(PlatformNumbers, List<PlatformMove>)>(
+        load: () async {
+          final repo = _repo(context);
+          final numbers = repo.numbers(), moves = repo.moves();
+          await Future.wait([numbers, moves]);
+          return (await numbers, await moves);
+        },
+        placeholder: (SampleNumbers.platform, SampleAdmin.moves),
+        builder: (context, v, loader) {
+          final (n, moves) = v;
+          final names = n.earnings.keys.toList();
+          final p = n.earnings[names[_i]]!;
+          PlatformMove? find(String? id) =>
+              id == null ? null : moves.where((m) => m.id == id).firstOrNull;
+          final (projects, projectFees) = n.notFunded;
+          final (people, badgeFees) = n.noBadge;
+          return KPage(
+            title: 'Platform earnings',
+            onBack: () => goBack(context, '/a'),
+            onRefresh: loader.load,
+            children: [
+              Pills(
+                names,
+                _i,
+                (i) => setState(() => _i = i),
+                offBg: context.k.card,
               ),
-              (
-                't3',
-                KIcons.verified,
-                'Alice',
-                'Verified badge · Airtel Money',
-                '+ 10,000',
+              BarsCard(
+                'Platform earnings',
+                MoneyText(p.total, size: 40, color: Colors.black),
+                barHeights(p.bars),
+                short(p.bars.lastOrNull?.$2 ?? 0),
+                p.from,
               ),
-            ])
-              Tap(
-                label: title,
-                onTap: find(id) == null
-                    ? null
-                    : () => showPlatformMove(context, find(id)!),
-                child: ValueRow(icon, title, sub, v),
-              ),
-          ]),
-          KCard(title: 'Not counted yet', [
-            const Fact('Platform fee on held projects', 'TSH 420,000'),
-            const Fact('Held for projects', 'TSH 8,400,000'),
-            KText(
-              'Platform fees count when a payout is released. Held money belongs to creators.',
-              r(13),
-              color: context.k.muted,
-            ),
-          ]),
-          RowsCard([
-            LinkRow(
-              'Fees',
-              icon: KIcons.gear,
-              onTap: () => context.push('/a/platform/fees'),
-            ),
-          ]),
-        ],
+              KCard(title: 'Where it comes from', gap: 16, [
+                for (final fee in Fee.values)
+                  // The design has no line for it, so it waits for money.
+                  if (fee != Fee.earn || (p.parts[fee] ?? 0) > 0)
+                    if (_about(fee) case (final icon, final name, final sub))
+                      ValueRow(icon, name, sub, tsh(p.parts[fee] ?? 0)),
+              ]),
+              if (projects + people > 0)
+                RowsCard(title: 'Waiting to be earned', lines: false, [
+                  if (projects > 0)
+                    LinkRow(
+                      projects == 1
+                          ? '1 project not funded'
+                          : '$projects projects not funded',
+                      sub: 'Accepted by brands · ${tsh(projectFees)} in fees',
+                      icon: KIcons.wallet,
+                      onTap: () => context.push('/a/applications'),
+                    ),
+                  if (people > 0)
+                    LinkRow(
+                      people == 1
+                          ? '1 person without the badge'
+                          : '$people people without the badge',
+                      sub: 'Identity approved · ${tsh(badgeFees)}',
+                      icon: KIcons.verified,
+                      onTap: () => context.push('/a/users'),
+                    ),
+                ]),
+              KCard(gap: 16, [
+                SectionTitle(
+                  'Latest',
+                  onAll: () => context.push('/a/transactions'),
+                ),
+                if (n.latest.isEmpty)
+                  KText('No fees yet', r(14), color: context.k.muted),
+                for (final x in n.latest)
+                  Tap(
+                    label: x.title,
+                    onTap: find(x.moveId) == null
+                        ? null
+                        : () => showPlatformMove(context, find(x.moveId)!),
+                    child: ValueRow(
+                      _about(x.fee).$1,
+                      x.title,
+                      '${_about(x.fee).$2} · ${x.who}',
+                      '+ ${groupDigits(x.amount)}',
+                    ),
+                  ),
+              ]),
+              KCard(title: 'Not counted yet', [
+                Fact('Platform fee on held projects', tsh(n.pendingFees)),
+                Fact('Held for projects', tsh(n.held)),
+                if (n.heldEarn > 0)
+                  Fact('Held for Create and earn', tsh(n.heldEarn)),
+                KText(
+                  'Platform fees count when a payout is released. Held money belongs to creators.',
+                  r(13),
+                  color: context.k.muted,
+                ),
+              ]),
+              RowsCard([
+                LinkRow(
+                  'Fees',
+                  icon: KIcons.gear,
+                  onTap: () => context.push('/a/platform/fees'),
+                ),
+              ]),
+            ],
+          );
+        },
       );
-    },
-  );
 }

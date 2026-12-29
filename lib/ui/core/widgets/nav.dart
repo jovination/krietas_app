@@ -396,6 +396,8 @@ class MenuPanel extends StatelessWidget {
       context.push(route);
     }
 
+    // The numbers on the menu come with the name, so both are fresh.
+    final me = context.read<ProfileRepository>().ownerProfile(role);
     final here = pinned ? GoRouterState.of(context).uri.path : '';
     final menu = ColoredBox(
       color: Brand.forest,
@@ -436,27 +438,16 @@ class MenuPanel extends StatelessWidget {
                 child: Row(
                   spacing: 14,
                   children: [
-                    Photo.round(
-                      role == Role.creator
-                          ? Photos.jovination
-                          : Photos.krietasMark,
-                      56,
-                    ),
+                    Photo.round(me.photo, 56),
                     Expanded(
                       child: TitleSub(
-                        switch (role) {
-                          Role.creator => 'Jovination',
-                          Role.brand => 'Azania Foods',
-                          Role.admin => 'Krietas team',
-                        },
-                        switch (role) {
-                          Role.creator => '@jovination',
-                          Role.brand => 'Food & Beverage',
-                          Role.admin => 'Owner',
-                        },
+                        me.name,
+                        role == Role.admin
+                            ? (isSample(context) ? 'Owner' : 'Admin')
+                            : me.handle,
                         color: Colors.white,
                         subColor: Brand.green,
-                        verified: true,
+                        verified: role == Role.admin || me.verified,
                       ),
                     ),
                     const KIcon(

@@ -4,9 +4,11 @@ import '../../domain/models/earn.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../ui/core/theme/photos.dart';
 import '../services/sample_admin.dart';
 import '../services/sample_brand.dart';
 import '../services/sample_data.dart';
+import '../services/sample_earn.dart';
 import '../uploads/attachment_store.dart';
 import 'demo_mobile_money.dart';
 import 'sample_admin_repository.dart';
@@ -19,15 +21,7 @@ import 'attachment_records.dart';
 /// [delay] imitates the network so loading states can be seen.
 class SampleRepositories extends SampleStore
     with SampleEarnRepository, SampleBrandRepository, SampleAdminRepository
-    implements
-        AuthRepository,
-        AccountRepository,
-        ProfileRepository,
-        FeedRepository,
-        CampaignRepository,
-        WorkRepository,
-        MoneyRepository,
-        ChatRepository {
+    implements AppData, ChatRepository {
   SampleRepositories({
     Duration delay = const Duration(milliseconds: 700),
     List<Job> jobs = Sample.jobs,
@@ -148,8 +142,25 @@ class SampleRepositories extends SampleStore
     }
   }
 
+  @override
+  bool get isSample => true;
+  @override
+  Stream<String> get problems => const Stream.empty();
+  @override
+  Stream<void> get signedOut => const Stream.empty();
+  @override
+  Future<String> fileLink(String ref) async => ref;
+
+  @override
+  ChatRepository get messages => this;
+  @override
+  bool get loaded => true;
+  @override
+  void watch(String? id) {}
+
   final PaymentStatus Function(String)? paymentStatus;
   final DateTime Function()? paymentClock;
+  @override
   late final mobileMoney = DemoMobileMoney(
     statusFor: paymentStatus,
     now: paymentClock,
@@ -183,16 +194,47 @@ class SampleRepositories extends SampleStore
   };
 
   @override
-  Future<void> sendCode(String email) => after(() {});
+  Future<void> sendCode(String email, {String? name}) => after(() {});
 
   @override
-  Future<bool> checkCode(String email, String code) =>
-      after(() => code.length >= 4);
+  Future<SignInStep> checkCode(String email, String code, {String? name}) =>
+      after(
+        () => code.length < 4
+            ? const WrongCode()
+            : name != null
+            ? const NeedsSetup()
+            : SignedIn(roleForEmail(email)),
+      );
+
+  /// The start of the email picks the account: "brand@…" opens the brand app
+  /// and "admin@…" the admin app.
+  static Role roleForEmail(String email) => email.startsWith('brand')
+      ? Role.brand
+      : email.startsWith('admin')
+      ? Role.admin
+      : Role.creator;
+
+  @override
+  Future<SignInStep> checkTwoStep(String code) =>
+      after(() => const SignedIn(Role.creator));
+  @override
+  Future<void> chooseRole(Role role) => after(() {});
+  @override
+  Future<void> finishSetup() => after(() {});
+  @override
+  Future<void> signOut() => after(() {});
 
   final _editedProfiles = <String, Person>{};
+  Person _team = const Person(
+    id: 'krietas-team',
+    name: 'Krietas team',
+    handle: '',
+    photo: Photos.krietasMark,
+  );
 
   @override
   Person ownerProfile(Role role) {
+    if (role == Role.admin) return _team;
     final original = role == Role.brand ? Sample.azania : Sample.jovination;
     return _editedProfiles[original.id] ?? original;
   }
@@ -260,6 +302,24 @@ class SampleRepositories extends SampleStore
       after(() => _accounts.values.toList());
 
   @override
+  Future<CreatorInsights> insights() => after(
+    () => CreatorInsights(
+      accounts: _accounts.values.toList(),
+      followers: '34.2K',
+      er: '6.8%',
+      top: const [
+        Work(
+          Photos.redPhone,
+          '8.4K',
+          title: 'Breakfast shoot',
+          comments: '212',
+        ),
+        Work(Photos.goldenHour, '6.1K', title: 'Golden hour', comments: '148'),
+      ],
+    ),
+  );
+
+  @override
   Future<SocialAccount> connect(Platform platform, String handle) => after(() {
     final (f, e) = switch (platform) {
       Platform.instagram => ('24.8K', '7.1%'),
@@ -296,6 +356,7 @@ class SampleRepositories extends SampleStore
       ],
       next: Sample.creatorHome.next,
       feed: Sample.creatorHome.feed,
+      newBrands: Sample.newBrands,
     ),
   );
 
@@ -398,6 +459,97 @@ class SampleRepositories extends SampleStore
   }
 
   @override
+  Future<List<GrowthTip>> tips() => after(() => SampleEarn.tips);
+
+  @override
+  Future<void> rename(Role role, String name) => role == Role.admin
+      ? change(() => _team = _team.edited(name: name))
+      : editOwner(role, (p) => p.edited(name: name));
+  @override
+  Future<void> changeLegalName(String name) =>
+      change(() => _account = _account.copyWith(legalName: name));
+  @override
+  Future<void> sendEmailCode(String email) => after(() {});
+  @override
+  Future<void> changeEmail(String email, String code, {String twoStep = ''}) =>
+      change(() => _account = _account.copyWith(email: email));
+  @override
+  Future<String> setupKey() => after(() => 'KRIETAS-SETUP-KEY');
+  static const _backup = [
+    'K7QM-2XPA',
+    'R4TN-8WLC',
+    'J9DV-6HFE',
+    'B3YS-5GUK',
+    'M8CP-1ZRT',
+    'X2LH-7NQW',
+  ];
+  @override
+  Future<List<String>> turnOnTwoStep(String code) => change(() {
+    _account = _account.copyWith(twoStep: true);
+    return _backup;
+  });
+  @override
+  Future<List<String>> newBackupCodes(String code) => after(() => _backup);
+  @override
+  Future<void> turnOffTwoStep(String code) =>
+      change(() => _account = _account.copyWith(twoStep: false));
+  @override
+  Future<void> removePasskey(int index) => change(
+    () => _account = _account.copyWith(
+      passkeys: [..._account.passkeys]..removeAt(index),
+    ),
+  );
+  @override
+  Future<void> sendDeleteCode() => after(() {});
+  @override
+  Future<void> deleteAccount(
+    String email,
+    String code, {
+    String twoStep = '',
+  }) => after(() {});
+
+  @override
+  Future<Invites> invites(Role role) => after(
+    () => role == Role.brand
+        ? SampleEarn.brandInvites.withLinks(_account.links)
+        : SampleEarn.creatorInvites.withLinks(_account.links),
+  );
+  @override
+  Future<String> makeLink(String place, String use, String name) => change(() {
+    final from =
+        '${place.toLowerCase()}-${use.toLowerCase().replaceAll(' ', '-')}';
+    final url = 'https://krietas.com/c/jovination?from=$from';
+    _account = _account.copyWith(
+      links: [
+        TrackedLink(
+          place,
+          use.toLowerCase(),
+          '0 visits · 0 joined · 0 verified',
+          name: name.trim(),
+        ),
+        ..._account.links,
+      ],
+    );
+    return url;
+  });
+  @override
+  Future<void> removeLink(TrackedLink link) => change(
+    () => _account = _account.copyWith(
+      links: _account.links.where((l) => l != link).toList(),
+    ),
+  );
+  @override
+  Future<void> contactSupport(String topic, String email, String message) =>
+      after(() {});
+  @override
+  Future<void> report(
+    String id,
+    String reason,
+    String words, {
+    bool campaign = false,
+  }) => after(() {});
+
+  @override
   Future<List<Review>> reviews() => after(() => Sample.reviews);
 
   @override
@@ -495,7 +647,7 @@ class SampleRepositories extends SampleStore
 
   int _withdrawalSequence = 0;
   @override
-  Future<MoneyMove> withdraw(int amount) => change(() {
+  Future<MoneyMove> withdraw(int amount, {String twoStep = ''}) => change(() {
     final problem = Withdrawals.problem(amount, _wallet.available);
     if (problem != null) throw StateError(problem);
     final now = (paymentClock?.call() ?? DateTime.now()).toLocal();
@@ -542,12 +694,18 @@ class SampleRepositories extends SampleStore
   });
 
   @override
-  Future<void> setNumber(String network, String phone) => change(
-    () => _wallet = _copy(network: network, phone: phone, mobile: true),
-  );
+  Future<void> setNumber(String network, String phone, {String twoStep = ''}) =>
+      change(
+        () => _wallet = _copy(network: network, phone: phone, mobile: true),
+      );
 
   @override
-  Future<void> setBank(String name, String holder, String account) => change(
+  Future<void> setBank(
+    String name,
+    String holder,
+    String account, {
+    String twoStep = '',
+  }) => change(
     () => _wallet = _copy(bank: (name: name, holder: holder, account: account)),
   );
 

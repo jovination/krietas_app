@@ -29,14 +29,29 @@ class Person {
     this.website,
     this.portfolio = const [],
     this.priceRange,
+    this.makes = const [],
   });
 
+  /// Kinds of content, only known for the signed-in creator.
+  final List<String> makes;
   final String id, name, handle, photo, city, about, bio;
   final String? cover, website;
   final bool verified, isBrand;
   final List<(String value, String label)> stats;
   final List<Work> portfolio;
   final (int, int)? priceRange;
+
+  String? _stat(String label) =>
+      stats.where((s) => s.$2 == label).firstOrNull?.$1;
+
+  /// Engagement, once it is known.
+  String? get er => _stat('ER');
+
+  /// "84K followers · 5.2% ER".
+  String get reach => [
+    if (stats.isNotEmpty) '${stats.first.$1} followers',
+    if (er case final er?) '$er ER',
+  ].join(' · ');
 
   Person edited({
     String? photo,
@@ -47,6 +62,7 @@ class Person {
     String? website,
     List<Work>? portfolio,
     (int, int)? priceRange,
+    List<String>? makes,
   }) => Person(
     id: id,
     name: name ?? this.name,
@@ -62,6 +78,7 @@ class Person {
     website: website ?? this.website,
     portfolio: portfolio ?? this.portfolio,
     priceRange: priceRange ?? this.priceRange,
+    makes: makes ?? this.makes,
   );
 }
 
@@ -117,6 +134,24 @@ class WorkSelection {
 }
 
 class Campaign {
+  /// The same campaign with more known about its brand.
+  Campaign.by(this.brand, Campaign c)
+    : id = c.id,
+      title = c.title,
+      photo = c.photo,
+      min = c.min,
+      max = c.max,
+      closes = c.closes,
+      category = c.category,
+      platforms = c.platforms,
+      creators = c.creators,
+      followers = c.followers,
+      brief = c.brief,
+      needs = c.needs,
+      contentTypes = c.contentTypes,
+      deadline = c.deadline,
+      minFollowers = c.minFollowers;
+
   const Campaign({
     required this.id,
     required this.title,
@@ -142,6 +177,10 @@ class Campaign {
   final List<Platform> platforms;
   final List<String> needs, contentTypes;
   final String deadline, minFollowers;
+
+  /// The last day, or that it stays open.
+  String get lastDay => deadline.isEmpty ? 'When full' : deadline;
+  String get dueText => deadline.isEmpty ? 'closes when full' : 'due $closes';
 
   Campaign copyWith({
     String? title,
@@ -249,8 +288,10 @@ class CreatorHomeData {
     required this.stories,
     required this.next,
     required this.feed,
+    this.newBrands = const [],
   });
 
+  final List<Person> newBrands;
   final List<Story> stories;
   final List<NextStep> next;
   final List<FeedItem> feed;
@@ -263,6 +304,26 @@ class SocialAccount {
   final String? handle, followers, er;
 
   bool get connected => handle != null;
+}
+
+/// How the connected accounts of a creator are doing.
+class CreatorInsights {
+  const CreatorInsights({
+    required this.accounts,
+    this.followers = '0',
+    this.er = '–',
+    this.history = const [],
+    this.top = const [],
+  });
+
+  final List<SocialAccount> accounts;
+  final String followers, er;
+
+  /// All followers together on the days they were counted, oldest first.
+  final List<(DateTime, int)> history;
+
+  /// Posts with the most views, linked to where they are.
+  final List<Work> top;
 }
 
 /// Numbers shown on menus and the tab bar.
@@ -298,8 +359,15 @@ class Job {
     this.files = const [],
     this.version = 1,
     this.earlier = const [],
+    this.funded = true,
+    this.changeTopics = const [],
+    this.changeFile,
   });
 
+  /// The brand's money is held, so work can start.
+  final bool funded;
+  final List<String> changeTopics;
+  final String? changeFile;
   final String id, when, idea;
   final Campaign campaign;
   final int price;
@@ -340,6 +408,9 @@ class Job {
     price: price,
     idea: idea,
     change: change,
+    funded: funded,
+    changeTopics: changeTopics,
+    changeFile: changeFile,
     pastWork: pastWork,
     note: note ?? this.note,
     postedOn: postedOn ?? this.postedOn,
@@ -408,6 +479,7 @@ class Wallet {
 class ChatMessage {
   const ChatMessage(
     this.text, {
+    this.id = '',
     this.mine = false,
     this.photo,
     this.file,
@@ -416,9 +488,18 @@ class ChatMessage {
     this.campaign,
     this.campaignLabel = 'Campaign invite',
     this.campaignRoute,
+    this.day = 'Today',
+    this.removed = false,
   });
 
-  final String text, campaignLabel;
+  /// The day it was sent, as shown between messages.
+  final String day;
+
+  /// Unsent by the person who wrote it.
+  final bool removed;
+
+  /// Empty until the message was sent.
+  final String id, text, campaignLabel;
   final String? photo, campaignRoute, file;
   final Campaign? campaign;
   final bool mine, liked, edited;
@@ -426,12 +507,15 @@ class ChatMessage {
   ChatMessage copyWith({String? text, bool? liked, bool? edited}) =>
       ChatMessage(
         text ?? this.text,
+        id: id,
         mine: mine,
         photo: photo,
         campaign: campaign,
         file: file,
         campaignLabel: campaignLabel,
         campaignRoute: campaignRoute,
+        day: day,
+        removed: removed,
         liked: liked ?? this.liked,
         edited: edited ?? this.edited,
       );
@@ -507,9 +591,16 @@ class Review {
 enum Kyc { none, review, approved, declined }
 
 class TrackedLink {
-  const TrackedLink(this.place, this.use, this.stats, {this.name = ''});
+  const TrackedLink(
+    this.place,
+    this.use,
+    this.stats, {
+    this.name = '',
+    this.id = '',
+    this.url = '',
+  });
 
-  final String place, use, stats, name;
+  final String place, use, stats, name, id, url;
   String get title => name.isEmpty ? '$place $use' : name;
 }
 
@@ -570,4 +661,61 @@ class Account {
     apps: apps ?? this.apps,
     links: links ?? this.links,
   );
+}
+
+/// How a person's invitations are doing.
+class Invites {
+  const Invites({
+    required this.link,
+    required this.totals,
+    this.open = true,
+    this.closedText = '',
+    this.earned = 0,
+    this.ready = 0,
+    this.waiting = 0,
+    this.holdDays = 7,
+    this.reward = 0,
+    this.days = const [],
+    this.places = const [],
+    this.people = const [],
+    this.links = const [],
+  });
+
+  Invites withLinks(List<TrackedLink> links) => Invites(
+    link: link,
+    totals: totals,
+    open: open,
+    closedText: closedText,
+    earned: earned,
+    ready: ready,
+    waiting: waiting,
+    holdDays: holdDays,
+    reward: reward,
+    days: days,
+    places: places,
+    people: people,
+    links: links,
+  );
+
+  /// Without https://, or empty while inviting is closed.
+  final String link;
+  final bool open;
+  final String closedText;
+
+  /// Visits, joined, verified and badges of the last 30 days.
+  final List<int> totals;
+  final int earned, ready, waiting, holdDays;
+
+  /// What one verified person brings in.
+  final int reward;
+
+  /// The same four, in up to ten groups of days from old to new.
+  final List<List<int>> days;
+
+  /// Place, visits, joined and verified.
+  final List<(String, int, int, int)> places;
+
+  /// Name, how far they are and what they brought in.
+  final List<(String, String, int)> people;
+  final List<TrackedLink> links;
 }

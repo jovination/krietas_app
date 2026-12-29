@@ -95,7 +95,7 @@ class VerificationView extends StatelessWidget {
             [
               ('Legal name', a.legalName),
               ('NIDA number', a.nida),
-              ('NIDA document', attachmentName(a.document ?? '')),
+              ('NIDA document', fileNameOf(a.document)),
             ],
             badge: a.kyc == Kyc.declined
                 ? const StatusBadge('Rejected', Tone.quiet)
@@ -123,7 +123,7 @@ class VerificationView extends StatelessWidget {
             RowsCard(title: 'Attached documents', [
               LinkRow(
                 'NIDA document',
-                sub: attachmentName(a.document!),
+                sub: fileNameOf(a.document),
                 icon: KIcons.document,
                 onTap: () =>
                     showDocument(context, 'NIDA document', a.document!),
@@ -223,6 +223,9 @@ class CheckCard extends StatelessWidget {
   ]);
 }
 
+/// Files that were sent have a long key, of which only the end is a name.
+String fileNameOf(String? ref) => attachmentName(ref ?? '').split('/').last;
+
 void showDocument(BuildContext context, String title, String file) => showSheet(
   context,
   title,
@@ -242,7 +245,7 @@ void showDocument(BuildContext context, String title, String file) => showSheet(
             children: [
               const KIcon(KIcons.document, size: 28, color: Brand.green),
               const Spacer(),
-              KText(attachmentName(file), b(18), color: Colors.white),
+              KText(fileNameOf(file), b(18), color: Colors.white),
               KText(
                 'Only you and the Krietas review team can open this.',
                 r(13),
@@ -252,6 +255,8 @@ void showDocument(BuildContext context, String title, String file) => showSheet(
           ),
         ),
       ),
+    if (!isLocalAttachment(file) && !isSample(context))
+      Btn('Open document', () => openStoredFile(context, file)),
     Btn('Close', () => Navigator.pop(sheet), kind: BtnKind.light),
   ]),
 );
@@ -276,10 +281,17 @@ void updateLegalName(BuildContext context, String name) {
       Btn('Send for review', () {
         if (next.trim().length < 3) return;
         Navigator.pop(sheet);
-        toast(context, 'Sent for review');
+        sendLegalName(context, next.trim());
       }),
     ]),
   );
+}
+
+Future<void> sendLegalName(BuildContext context, String name) async {
+  final done = await worked(
+    context.read<AccountRepository>().changeLegalName(name),
+  );
+  if (done && context.mounted) toast(context, 'Sent for review');
 }
 
 /// Three steps: contact, NIDA, socials.
@@ -397,10 +409,14 @@ class _VerifyStepsState extends State<_VerifySteps> {
         ),
         onNext: () async {
           setState(() => _busy = true);
-          await context.read<AccountRepository>().submitVerification(
-            _a.copyWith(document: _file, kyc: Kyc.review),
+          final done = await worked(
+            context.read<AccountRepository>().submitVerification(
+              _a.copyWith(document: _file, kyc: Kyc.review),
+            ),
           );
-          if (!context.mounted) return;
+          if (!mounted) return;
+          setState(() => _busy = false);
+          if (!done || !context.mounted) return;
           toast(context, 'Sent for review');
           goBack(context, '/c/verification');
         },

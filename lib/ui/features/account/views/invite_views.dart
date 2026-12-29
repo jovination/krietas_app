@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../data/services/sample_data.dart';
+import '../../../../data/services/sample_earn.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
@@ -15,77 +16,10 @@ KIcons placeIcon(String place) => switch (place) {
   _ => KIcons.globe,
 };
 
-/// Numbers behind the invite page.
-class InviteData {
-  const InviteData({
-    required this.link,
-    required this.totals,
-    required this.earned,
-    required this.ready,
-    required this.readyLabel,
-    required this.waiting,
-    required this.days,
-    required this.places,
-    required this.funnel,
-  });
-
-  static const creator = InviteData(
-    link: 'krietas.com/c/jovination',
-    totals: [128, 14, 6, 2],
-    earned: 11500,
-    ready: 6000,
-    readyLabel: 'Added to balance',
-    waiting: 5500,
-    days: [
-      [5, 7, 6, 9, 11, 13, 17, 19, 20, 21],
-      [0, 1, 0, 1, 1, 2, 2, 1, 3, 3],
-      [0, 0, 0, 1, 0, 1, 1, 0, 1, 2],
-      [0, 0, 0, 0, 0, 0, 1, 0, 0, 1],
-    ],
-    places: [
-      [64, 41, 23],
-      [8, 5, 1],
-      [3, 3, 0],
-    ],
-    funnel: [11, 43, 33],
-  );
-
-  static const brand = InviteData(
-    link: 'krietas.com/invite/azania',
-    totals: [54, 8, 3, 1],
-    earned: 5750,
-    ready: 5500,
-    readyLabel: 'Krietas credit',
-    waiting: 250,
-    days: [
-      [2, 3, 3, 4, 5, 6, 7, 7, 8, 9],
-      [0, 0, 1, 0, 1, 1, 1, 1, 1, 2],
-      [0, 0, 0, 0, 1, 0, 0, 1, 0, 1],
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    ],
-    places: [
-      [26, 19, 9],
-      [4, 3, 1],
-      [2, 1, 0],
-    ],
-    funnel: [15, 38, 33],
-  );
-
-  final String link, readyLabel;
-  final int earned, ready, waiting;
-  final List<int> totals, funnel;
-
-  /// Ten three-day groups for visits, joined, verified and badge.
-  final List<List<int>> days;
-
-  /// Instagram, WhatsApp and TikTok for visits, joined and verified.
-  final List<List<int>> places;
-}
-
 class InviteView extends StatefulWidget {
-  const InviteView({super.key, required this.data, required this.links});
+  const InviteView(this.role, {super.key, required this.links});
 
-  final InviteData data;
+  final Role role;
 
   /// Address of the tracked links page.
   final String links;
@@ -105,20 +39,48 @@ class _InviteViewState extends State<InviteView> {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LoadPage<Invites>(
+    load: () => context.read<AccountRepository>().invites(widget.role),
+    placeholder: widget.role == Role.brand
+        ? SampleEarn.brandInvites
+        : SampleEarn.creatorInvites,
+    builder: (context, d, loader) => d.open && d.link.isNotEmpty
+        ? _page(context, d, loader)
+        : KPage(
+            title: 'Invite & earn',
+            onRefresh: loader.load,
+            children: [
+              EmptyState(
+                photos: const [Photos.friends, Photos.alice, Photos.jack],
+                title: 'Inviting is closed for now',
+                sub: d.closedText,
+              ),
+            ],
+          ),
+  );
+
+  static int _share(int part, int whole) =>
+      whole == 0 ? 0 : (part * 100 / whole).round();
+
+  Widget _page(BuildContext context, Invites d, Loader<Invites> loader) {
     final k = context.k;
-    final d = widget.data;
     final trend = _names[_trend],
         total = d.totals[_trend],
-        days = d.days[_trend];
+        days = d.days.isEmpty ? const <int>[] : d.days[_trend];
+    final dots = [k.deep, Brand.green, Brand.leaf, k.tintStrong, k.quietStrong];
     final [visits, joined, verified, badge] = d.totals;
-    final top = days.reduce((a, b) => a > b ? a : b);
+    final top = days.fold(0, (a, b) => a > b ? a : b);
     final what = const ['visits', 'joined', 'verified'][_place];
-    final counts = d.places[_place];
-    final sum = counts.reduce((a, b) => a + b);
+    final counts = [
+      for (final (_, v, j, a) in d.places) [v, j, a][_place],
+    ];
+    final sum = counts.fold(0, (a, b) => a + b);
+    final now = DateTime.now();
+    final sample = isSample(context);
     return KPage(
       title: 'Invite & earn',
       glow: true,
+      onRefresh: loader.load,
       children: [
         KText('Invite people you know', h(32)),
         KCard(radius: 36, color: k.deep, [
@@ -136,7 +98,15 @@ class _InviteViewState extends State<InviteView> {
               Expanded(
                 child: Btn(
                   'Share',
-                  () => shareSheet(context, link: d.link),
+                  () => shareSheet(
+                    context,
+                    link: d.link,
+                    sub: 'Your invitation link',
+                    photo: context
+                        .read<ProfileRepository>()
+                        .ownerProfile(widget.role)
+                        .photo,
+                  ),
                   kind: BtnKind.light,
                 ),
               ),
@@ -169,8 +139,13 @@ class _InviteViewState extends State<InviteView> {
             spacing: 10,
             children: [
               for (final (v, l) in [
-                (tsh(d.ready), d.readyLabel),
-                (tsh(d.waiting), 'Waiting, 7 days'),
+                (
+                  tsh(d.ready),
+                  widget.role == Role.brand
+                      ? 'Krietas credit'
+                      : 'Added to balance',
+                ),
+                (tsh(d.waiting), 'Waiting, ${d.holdDays} days'),
               ])
                 Expanded(
                   child: Container(
@@ -196,14 +171,25 @@ class _InviteViewState extends State<InviteView> {
             KText(trend, b(14), color: Colors.black),
             KText('$total', h(32), color: Colors.black),
           ]),
-          SmallBars([
-            for (final n in days) top == 0 ? 0 : n / top,
-          ], '${days.last}'),
+          if (days.isNotEmpty)
+            SmallBars([
+              for (final n in days) top == 0 ? 0 : n / top,
+            ], '${days.last}'),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              KText('28 Nov', r(12), color: Colors.black),
-              KText('27 Dec', r(12), color: Colors.black),
+              KText(
+                sample
+                    ? '28 Nov'
+                    : shortDay(now.subtract(const Duration(days: 29))),
+                r(12),
+                color: Colors.black,
+              ),
+              KText(
+                sample ? '27 Dec' : shortDay(now),
+                r(12),
+                color: Colors.black,
+              ),
             ],
           ),
           Pills(
@@ -225,87 +211,90 @@ class _InviteViewState extends State<InviteView> {
             TrackRow(
               'Signed up',
               '$joined',
-              joined / visits,
-              sub: '${d.funnel[0]}% of visits',
+              visits == 0 ? 0 : joined / visits,
+              sub: '${_share(joined, visits)}% of visits',
               color: Brand.leaf,
             ),
             TrackRow(
               'Got verified',
               '$verified',
-              verified / visits,
-              sub: '${d.funnel[1]}% of people who joined',
+              visits == 0 ? 0 : verified / visits,
+              sub: '${_share(verified, joined)}% of people who joined',
             ),
             TrackRow(
               'Earned the verified badge',
               '$badge',
-              badge / visits,
-              sub: '${d.funnel[2]}% of verified people',
+              visits == 0 ? 0 : badge / visits,
+              sub: '${_share(badge, verified)}% of verified people',
               color: k.tintStrong,
             ),
           ],
         ),
-        KCard(title: 'Which places work best', radius: 28, gap: 18, [
-          Pills(
-            const ['Visits', 'Joined', 'Verified'],
-            _place,
-            (i) => setState(() => _place = i),
-          ),
-          Center(
-            child: Donut(
-              [
-                (counts[0] / sum, k.deep),
-                (counts[1] / sum, Brand.green),
-                (counts[2] / sum, Brand.leaf),
-              ],
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  KText('$sum', h(32)),
-                  KText(what, r(13), color: k.muted),
+        if (d.places.isNotEmpty)
+          KCard(title: 'Which places work best', radius: 28, gap: 18, [
+            Pills(
+              const ['Visits', 'Joined', 'Verified'],
+              _place,
+              (i) => setState(() => _place = i),
+            ),
+            Center(
+              child: Donut(
+                [
+                  for (final (i, n) in counts.indexed)
+                    (sum == 0 ? 0.0 : n / sum, dots[i % dots.length]),
                 ],
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    KText('$sum', h(32)),
+                    KText(what, r(13), color: k.muted),
+                  ],
+                ),
               ),
             ),
-          ),
-          for (final (i, (name, icon, dot)) in [
-            ('Instagram', KIcons.instagram, k.deep),
-            ('WhatsApp', KIcons.whatsapp, Brand.green),
-            ('TikTok', KIcons.tiktok, Brand.leaf),
-          ].indexed)
-            Row(
-              spacing: 12,
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: dot),
-                ),
-                RowIcon(icon, height: 36),
-                Expanded(
-                  child: TitleSub(
-                    name,
-                    '${d.places[0][i]} visits · ${d.places[1][i]} joined · ${d.places[2][i]} verified',
-                    subSize: 13,
+            for (final (i, (name, v, j, a)) in d.places.indexed)
+              Row(
+                spacing: 12,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: dots[i % dots.length],
+                    ),
                   ),
-                ),
-                KText('${(counts[i] * 100 / sum).round()}%', b(16)),
-              ],
-            ),
-        ]),
-        RowsCard(title: 'People you invited', lines: false, [
-          for (final (p, n, s, v) in const [
-            (Photos.alice, 'Alice', 'Got the verified badge', 5250),
-            (Photos.jack, 'Jack', 'Verified', 250),
-            (Photos.ben, 'Ben', 'Joined, not verified yet', 0),
-          ])
-            LinkRow(
-              n,
-              sub: s,
-              photo: p,
-              trailing: v == 0
-                  ? const StatusBadge('Waiting', Tone.quiet)
-                  : KText('+ ${tsh(v)}', b(14), color: k.tintText),
-            ),
-        ]),
+                  RowIcon(placeIcon(name), height: 36),
+                  Expanded(
+                    child: TitleSub(
+                      name,
+                      '$v visits · $j joined · $a verified',
+                      subSize: 13,
+                    ),
+                  ),
+                  KText('${_share(counts[i], sum)}%', b(16)),
+                ],
+              ),
+          ]),
+        if (d.people.isNotEmpty)
+          RowsCard(title: 'People you invited', lines: false, [
+            for (final (n, s, v) in d.people)
+              LinkRow(
+                n,
+                sub: s,
+                photo: sample
+                    ? const {
+                        'Alice': Photos.alice,
+                        'Jack': Photos.jack,
+                        'Ben': Photos.ben,
+                      }[n]
+                    : null,
+                icon: KIcons.profile,
+                trailing: v == 0
+                    ? const StatusBadge('Waiting', Tone.quiet)
+                    : KText('+ ${tsh(v)}', b(14), color: k.tintText),
+              ),
+          ]),
       ],
     );
   }
@@ -374,61 +363,62 @@ class SmallBars extends StatelessWidget {
 }
 
 class LinksView extends StatelessWidget {
-  const LinksView(this.base, {super.key});
+  const LinksView(this.role, {super.key});
 
-  /// The invitation link that the place is added to.
-  final String base;
+  final Role role;
 
   @override
-  Widget build(BuildContext context) => LoadPage(
-    load: context.read<AccountRepository>().account,
-    placeholder: Sample.account,
-    builder: (context, a, _) => KPage(
+  Widget build(BuildContext context) => LoadPage<Invites>(
+    load: () => context.read<AccountRepository>().invites(role),
+    placeholder: SampleEarn.creatorInvites.withLinks(Sample.account.links),
+    builder: (context, v, _) => KPage(
       title: 'Your tracked links',
-      footer: [Btn('Make a new link', () => _make(context, a))],
+      footer: [Btn('Make a new link', () => _make(context), enabled: v.open)],
       children: [
         KText(
-          'See which places bring people in.',
+          v.open ? 'See which places bring people in.' : v.closedText,
           r(14),
           color: context.k.muted,
         ),
-        if (a.links.isNotEmpty)
+        if (v.links.isNotEmpty)
           RowsCard([
-            for (final l in a.links)
+            for (final l in v.links)
               LinkRow(
                 l.title,
                 sub: l.stats.split(' · ').take(2).join(' · '),
                 icon: placeIcon(l.place),
-                onTap: () => _open(context, a, l),
+                onTap: () => _open(context, v, l),
               ),
           ]),
       ],
     ),
   );
 
-  String _url(TrackedLink l) =>
-      'https://$base?from=${l.place.toLowerCase()}-${l.use.toLowerCase().replaceAll(' ', '-')}';
+  /// Links of the design have no address of their own.
+  String _url(Invites v, TrackedLink l) => l.url.isNotEmpty
+      ? (l.url.startsWith('http') ? l.url : 'https://${l.url}')
+      : 'https://${v.link}?from=${l.place.toLowerCase()}-${l.use.toLowerCase().replaceAll(' ', '-')}';
 
-  void _open(BuildContext context, Account a, TrackedLink l) => showSheet(
+  void _open(BuildContext context, Invites v, TrackedLink l) => showSheet(
     context,
     l.title,
     (sheet) => VStack(18, [
       KText(l.stats, r(14), color: sheet.k.muted),
       Btn('Copy link', () {
         Navigator.pop(sheet);
-        copyText(context, _url(l), 'Link copied');
+        copyText(context, _url(v, l), 'Link copied');
       }),
-      Btn('Remove link', () {
+      Btn('Remove link', () async {
         Navigator.pop(sheet);
-        context.read<AccountRepository>().saveAccount(
-          a.copyWith(links: a.links.where((x) => x != l).toList()),
+        final done = await worked(
+          context.read<AccountRepository>().removeLink(l),
         );
-        toast(context, 'Link removed');
+        if (done && context.mounted) toast(context, 'Link removed');
       }, kind: BtnKind.danger),
     ]),
   );
 
-  void _make(BuildContext context, Account a) {
+  void _make(BuildContext context) {
     var place = 'WhatsApp', use = 'Status', name = '';
     showSheet(
       context,
@@ -460,18 +450,19 @@ class LinksView extends StatelessWidget {
             hint: 'December status',
             onChanged: (v) => name = v,
           ),
-          Btn('Make and copy link', () {
-            final l = TrackedLink(
-              place,
-              use.toLowerCase(),
-              '0 visits · 0 joined · 0 verified',
-              name: name.trim(),
-            );
+          Btn('Make and copy link', () async {
             Navigator.pop(sheet);
-            context.read<AccountRepository>().saveAccount(
-              a.copyWith(links: [l, ...a.links]),
+            final accounts = context.read<AccountRepository>();
+            String? url;
+            await worked(() async {
+              url = await accounts.makeLink(place, use, name.trim());
+            }());
+            if (url == null || !context.mounted) return;
+            copyText(
+              context,
+              url!.startsWith('http') ? url! : 'https://$url',
+              'Link copied',
             );
-            copyText(context, _url(l), 'Link copied');
           }),
         ]),
       ),

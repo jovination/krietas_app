@@ -12,7 +12,7 @@ void main() {
   test('no dead links', () {
     TestWidgetsFlutterBinding.ensureInitialized();
     final data = SampleRepositories(delay: Duration.zero);
-    final router = buildRouter(Session(MemorySettings(null), data, data));
+    final router = buildRouter(Session(MemorySettings(null), data));
     final dead = <String>{};
     for (final f in Directory('lib').listSync(recursive: true)) {
       if (f is! File || !f.path.endsWith('.dart')) continue;
@@ -21,6 +21,14 @@ void main() {
         r"'((?:/|\$home/|\$\{context\.read<Session>\(\)\.home\}/)[a-z][^'\n]*)'",
       ).allMatches(code);
       for (final l in links) {
+        // Those of the API are not pages of the app.
+        if (f.path.contains('lib/data/api') &&
+            (!RegExp('^/[abc]/').hasMatch(l[1]!) ||
+                RegExp(r'\$(rest|page)').hasMatch(l[1]!))) {
+          continue;
+        }
+        // Telegram's own address.
+        if (l[1] == '/share/url') continue;
         final any = l[1]!.startsWith(r'$');
         String path(String home) => l[1]!
             .replaceAll(

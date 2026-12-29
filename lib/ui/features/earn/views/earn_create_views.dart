@@ -3,15 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../data/repositories/demo_mobile_money.dart';
 import '../../../../data/services/sample_brand.dart';
-import '../../../../data/services/sample_data.dart';
 import '../../../../data/services/sample_earn.dart';
 import '../../../../domain/models/brand.dart';
 import '../../../../domain/models/earn.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
 import '../../../../domain/repositories/earn_repository.dart';
+import '../../../../domain/repositories/mobile_money.dart';
+import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../brand/views/post_views.dart';
@@ -71,7 +71,7 @@ class _EarnStepsState extends State<_EarnSteps> {
   late final bool _paid =
       _from != null && !widget.again && _from.stage != EarnStage.draft;
 
-  late final String _id = _from == null || widget.again
+  late String _id = _from == null || widget.again
       ? 'e${DateTime.now().millisecondsSinceEpoch}'
       : _from.id;
   late String _title = _from?.title ?? '';
@@ -97,7 +97,17 @@ class _EarnStepsState extends State<_EarnSteps> {
   late int _step = _from?.stage == EarnStage.draft && !widget.again ? 6 : 1;
   bool _busy = false;
 
-  Person get _brand => _admin ? SampleEarn.krietas : Sample.azania;
+  late final Person _brand = _admin
+      ? SampleEarn.krietas
+      : context.read<ProfileRepository>().ownerProfile(Role.brand);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _rules(() {});
+    });
+  }
 
   EarnCampaign _campaign(EarnStage stage) => EarnCampaign(
     id: _id,
@@ -129,17 +139,20 @@ class _EarnStepsState extends State<_EarnSteps> {
 
   void _to(int s) => setState(() => _step = s);
   void _flip<T>(Set<T> set, T v) =>
-      setState(() => set.contains(v) ? set.remove(v) : set.add(v));
+      _rules(() => set.contains(v) ? set.remove(v) : set.add(v));
 
-  Future<void> _save(EarnStage stage) async {
+  /// Whether it was saved. The campaign may get its id here.
+  Future<bool> _save(EarnStage stage) async {
     setState(() => _busy = true);
-    await context.read<EarnRepository>().saveEarn(_campaign(stage));
+    final done = await worked(() async {
+      _id = await context.read<EarnRepository>().saveEarn(_campaign(stage));
+    }());
     if (mounted) setState(() => _busy = false);
+    return done && mounted;
   }
 
   Future<void> _draft() async {
-    await _save(EarnStage.draft);
-    if (!mounted) return;
+    if (!await _save(EarnStage.draft) || !mounted) return;
     toast(context, 'Draft saved');
     context.go(_admin ? '/a/campaigns' : '/b/campaigns');
   }
@@ -147,13 +160,13 @@ class _EarnStepsState extends State<_EarnSteps> {
   Future<void> _finish() async {
     if (_paid) {
       final again = _from!.stage == EarnStage.changes;
-      await _save(again ? EarnStage.review : _from.stage);
-      if (!mounted) return;
+      if (!await _save(again ? EarnStage.review : _from.stage) || !mounted) {
+        return;
+      }
       toast(context, again ? 'Sent for review' : 'Changes saved');
       goBack(context, '${earnBase(widget.role)}/earn/$_id');
     } else if (_admin) {
-      await _save(EarnStage.open);
-      if (!mounted) return;
+      if (!await _save(EarnStage.open) || !mounted) return;
       final router = GoRouter.of(context);
       router.go('/a/earn');
       await showDone(
@@ -165,8 +178,8 @@ class _EarnStepsState extends State<_EarnSteps> {
       );
     } else {
       // Kept as a draft until the payment is confirmed.
-      await _save(EarnStage.draft);
-      if (mounted) context.push('/b/earn/$_id/pay');
+      if (!await _save(EarnStage.draft) || !mounted) return;
+      context.push('/b/earn/$_id/pay');
     }
   }
 
@@ -285,7 +298,7 @@ class _EarnStepsState extends State<_EarnSteps> {
                   icon,
                   w.label,
                   _who == w,
-                  () => setState(() => _who = w),
+                  () => _rules(() => _who = w),
                 ),
             ]),
           ]),
@@ -313,13 +326,14 @@ class _EarnStepsState extends State<_EarnSteps> {
             Pills(
               const ['1K', '10K', '50K', '100K'],
               _steps.indexOf(_followers),
-              (i) => setState(() => _followers = _steps[i]),
+              (i) => _rules(() => _followers = _steps[i]),
             ),
           ]),
-          Note(
-            'About ${groupDigits(_matches)} creators match.',
-            icon: KIcons.users,
-          ),
+          if (_matches case final n?)
+            Note(
+              '${isSample(context) ? 'About ' : ''}${groupDigits(n)} ${n == 1 ? 'creator matches' : 'creators match'}.',
+              icon: KIcons.users,
+            ),
         ],
       ),
       4 => _page(
@@ -489,14 +503,25 @@ class _EarnStepsState extends State<_EarnSteps> {
   /// Everyone gets at least 1,000 views.
   int get _most => (_views ~/ 1000).clamp(1, 500);
 
-  /// A sample estimate until the search can count creators.
-  int get _matches =>
-      (const {1000: 4800, 10000: 1240, 50000: 310, 100000: 90}[_followers] ??
-          1240) *
-      (_who == EarnWho.everyone ? 3 : 2) ~/
-      2 *
-      (_makes.isEmpty ? 3 : _makes.length + 1) ~/
-      3;
+  /// How many creators can join with the rules on the third step.
+  int? _matches;
+  int _count = 0;
+
+  Future<void> _rules(VoidCallback change) async {
+    setState(change);
+    final ask = ++_count;
+    try {
+      final n = await context.read<EarnRepository>().earnMatches(
+        _who,
+        _followers,
+        _makes.toList(),
+      );
+      if (mounted && ask == _count) setState(() => _matches = n);
+    } on Exception {
+      // The step works without the number.
+      if (mounted && ask == _count) setState(() => _matches = null);
+    }
+  }
 
   void _setViews(int v) => setState(() {
     _views = v;
@@ -577,79 +602,81 @@ class _EarnPayViewState extends State<EarnPayView> {
   String? _network, _phone;
 
   @override
-  Widget build(BuildContext context) => _WithCheckout(widget.id, (
-    context,
-    c,
-    w,
-  ) {
-    final t = FundingTotal(c.budget);
-    final network = _network ?? w.network, phone = _phone ?? w.phone;
-    return MoneyPage(
-      title: 'Pay for views',
-      wallet: [
-        FromTo(
-          from: Party(
-            KIcons.mobile,
-            'From $network',
-            phone,
-            trailing: SmallBtn(
-              'Change',
-              () => pickNumber(
-                context,
-                network,
+  Widget build(BuildContext context) =>
+      _WithCheckout(widget.id, (context, c, w) {
+        final t = FundingTotal(c.budget);
+        final network = _network ?? w.network, phone = _phone ?? w.phone;
+        return MoneyPage(
+          title: 'Pay for views',
+          wallet: [
+            FromTo(
+              from: Party(
+                KIcons.mobile,
+                'From $network',
                 phone,
-                (n, p) => setState(() {
-                  _network = n;
-                  _phone = p;
-                }),
+                trailing: SmallBtn(
+                  'Change',
+                  () => pickNumber(
+                    context,
+                    network,
+                    phone,
+                    (n, p, {twoStep = ''}) async => setState(() {
+                      _network = n;
+                      _phone = p;
+                    }),
+                    once: true,
+                  ),
+                  kind: BtnKind.onDark,
+                ),
               ),
-              kind: BtnKind.onDark,
+              to: Party(
+                KIcons.shieldTick,
+                'Held by Krietas for',
+                '${c.creators} ${c.creators == 1 ? 'creator' : 'creators'}',
+                trailing: Photo.round(c.photo, 42),
+              ),
             ),
-          ),
-          to: Party(
-            KIcons.shieldTick,
-            'Held by Krietas for',
-            '${c.creators} ${c.creators == 1 ? 'creator' : 'creators'}',
-            trailing: Photo.round(c.photo, 42),
-          ),
-        ),
-        Column(
-          spacing: 6,
-          children: [
-            MoneyText(t.total),
-            KText(
-              'Paid only for views on videos you approve',
-              r(13),
-              color: const Color(0xA6FFFFFF),
+            Column(
+              spacing: 6,
+              children: [
+                MoneyText(t.total),
+                KText(
+                  'Paid only for views on videos you approve',
+                  r(13),
+                  color: const Color(0xA6FFFFFF),
+                ),
+              ],
             ),
           ],
-        ),
-      ],
-      sheet: [
-        KCard([
-          KText('What you pay', b(18)),
-          Fact('${groupDigits(c.views)} views', tsh(c.budget)),
-          Fact('Krietas fee (10%)', tsh(t.fundingFee)),
-          Fact('Checkout fee', tsh(t.checkoutFee)),
-          const HairLine(),
-          Fact('Total', tsh(t.total), big: true),
-        ]),
-      ],
-      footer: [
-        KText(
-          demoCheckoutNotice,
-          r(13),
-          color: context.k.muted,
-          align: TextAlign.center,
-        ),
-        Btn('Pay ${tsh(t.total)}', () {
-          if (ModalRoute.of(context)?.isCurrent != true) return;
-          final pay = context.read<DemoMobileMoney>().views(c, network, phone);
-          context.push('/b/earn/${c.id}/pay/confirm?attempt=${pay.id}');
-        }, enabled: c.stage == EarnStage.draft),
-      ],
-    );
-  });
+          sheet: [
+            KCard([
+              KText('What you pay', b(18)),
+              Fact('${groupDigits(c.views)} views', tsh(c.budget)),
+              Fact(
+                'Krietas fee (${plainPercent(FundingTotal.percent)})',
+                tsh(t.fundingFee),
+              ),
+              Fact('Checkout fee', tsh(t.checkoutFee)),
+              const HairLine(),
+              Fact('Total', tsh(t.total), big: true),
+            ]),
+          ],
+          footer: [
+            if (isSample(context))
+              KText(
+                demoCheckoutNotice,
+                r(13),
+                color: context.k.muted,
+                align: TextAlign.center,
+              ),
+            Btn('Pay ${tsh(t.total)}', () {
+              if (ModalRoute.of(context)?.isCurrent != true) return;
+              final pay = context.read<MobileMoney>().views(c, network, phone);
+              context.push('/b/earn/${c.id}/pay/confirm?attempt=${pay.id}');
+            }, enabled: c.stage == EarnStage.draft),
+          ],
+        );
+      });
 }
 
 class EarnConfirmView extends StatelessWidget {
@@ -661,7 +688,7 @@ class EarnConfirmView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _WithCheckout(id, (context, c, _) {
     final base = '/b/earn/$id/pay';
-    final payment = context.read<DemoMobileMoney>().find(base, attempt);
+    final payment = context.read<MobileMoney>().find(base, attempt);
     return PaymentWaitView(
       payment: payment,
       checkout: base,
@@ -678,7 +705,7 @@ class EarnConfirmView extends StatelessWidget {
         rows: [
           ('You paid', tsh(FundingTotal(c.budget).total)),
           ('Paid with', payment!.network),
-          ('Reference', 'KRT-000413'),
+          if (isSample(context)) ('Reference', 'KRT-000413'),
         ],
         buttons: [
           Btn('Continue', () => context.go('/b/earn/$id/sent')),

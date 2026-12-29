@@ -156,7 +156,7 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
   }
 
   @override
-  Future<void> saveCampaign(BrandCampaign campaign) => change(() {
+  Future<String> saveCampaign(BrandCampaign campaign) => change(() {
     if (campaign.stage == CampaignStage.draft) {
       keepOwner('campaigns', campaign.id, true);
     }
@@ -165,6 +165,7 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
         ? [for (final c in _campaigns) c.id == campaign.id ? campaign : c]
         : [campaign, ..._campaigns];
     syncBrandCampaign(campaign);
+    return campaign.id;
   });
 
   void _put(Proposal p, ProposalStage stage) => _proposals = [
@@ -175,11 +176,29 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
   ];
 
   @override
+  Future<InvitePlan> invitePlan(BrandCampaign campaign) async => (
+    limit: campaign.inviting ? 10 : 0,
+    location: 'Dar es Salaam',
+    language: 'Swahili',
+  );
+
+  @override
+  Future<void> saveInvitePlan(BrandCampaign campaign, InvitePlan plan) =>
+      saveCampaign(campaign.copyWith(inviting: plan.limit > 0));
+
+  @override
+  Future<void> invite(Person creator, BrandCampaign campaign) async {}
+
+  @override
   Future<void> setProposal(Proposal proposal, ProposalStage stage) =>
       change(() => _put(proposal, stage));
 
   @override
-  Future<void> setBrandNumber(String network, String phone) => change(
+  Future<void> setBrandNumber(
+    String network,
+    String phone, {
+    String twoStep = '',
+  }) => change(
     () => _brandWallet = BrandWallet(
       spent: _brandWallet.spent,
       paidOut: _brandWallet.paidOut,
@@ -372,6 +391,8 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
     }
   });
 
+  @override
+  Future<List<int>?> proposalAges() => after(() => null);
   @override
   Future<List<Hired>> hired() => after(() => _hired);
 

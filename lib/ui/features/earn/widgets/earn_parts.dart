@@ -41,6 +41,64 @@ abstract final class EarnAverage {
   static const reacted = 6.1, shares = 80, watched = 31;
 }
 
+/// Plays a video. Real ones open where they were posted.
+Future<void> playEarn(
+  BuildContext context,
+  String photo, {
+  required String title,
+  required String link,
+}) => isSample(context) || link.isEmpty
+    ? VideoPreview.open(context, photo, title: title)
+    : openPublicWebsite(context, link);
+
+typedef EarnDays = List<(DateTime, int)>;
+
+/// Adds the days of several videos up. Null when these are sample videos.
+EarnDays? earnDays(Iterable<EarnVideo> videos) {
+  if (videos.any((v) => v.days == null)) return null;
+  final sum = <DateTime, int>{};
+  for (final v in videos) {
+    for (final (day, n) in v.days!) {
+      sum[day] = (sum[day] ?? 0) + n;
+    }
+  }
+  return [for (final d in sum.keys.toList()..sort()) (d, sum[d]!)];
+}
+
+const _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+/// The last seven days as bars from 0 to 1, with the letter under each.
+({List<double> bars, List<String> letters, int best, int most}) _bars(
+  int views,
+  EarnDays? days,
+) {
+  if (days == null) {
+    final total = _week.fold(0.0, (a, x) => a + x);
+    return (
+      bars: _week,
+      letters: _days,
+      best: 3,
+      most: (views / total).round(),
+    );
+  }
+  final last = days.length > 7 ? days.sublist(days.length - 7) : days;
+  final most = last.fold(0, (a, d) => d.$2 > a ? d.$2 : a);
+  return (
+    bars: [for (final (_, n) in last) most == 0 ? 0 : n / most],
+    letters: [for (final (d, _) in last) _days[d.weekday - 1]],
+    best: most == 0 ? -1 : last.indexWhere((d) => d.$2 == most),
+    most: most,
+  );
+}
+
 /// How seven days share the views. The fourth day is the best one.
 const _week = [.25, .42, .61, 1.0, .87, .77, .68];
 const _days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -61,9 +119,13 @@ class EarnCover extends StatelessWidget implements KeepsStill {
     required this.status,
     this.tone = Tone.good,
     this.playTitle,
+    this.link = '',
   });
 
   final String photo, title, status;
+
+  /// Where the video was posted.
+  final String link;
   final Person person;
   final Tone tone;
 
@@ -118,7 +180,8 @@ class EarnCover extends StatelessWidget implements KeepsStill {
           Center(
             child: PlayDot(
               size: 72,
-              onTap: () => VideoPreview.open(context, photo, title: playTitle),
+              onTap: () =>
+                  playEarn(context, photo, title: playTitle!, link: link),
             ),
           ),
       ],
@@ -155,6 +218,7 @@ class ViewsHero extends StatelessWidget {
     required this.big,
     required this.lines,
     required this.views,
+    this.days,
   });
 
   final String big;
@@ -163,9 +227,15 @@ class ViewsHero extends StatelessWidget {
   final List<String> lines;
   final int views;
 
+  /// Views for each day, or null for the made-up week.
+  final EarnDays? days;
+
   @override
   Widget build(BuildContext context) {
-    final total = _week.fold(0.0, (a, x) => a + x);
+    final (:bars, :letters, :best, :most) = _bars(views, days);
+    final day = days == null || best < 0
+        ? 'Thursday'
+        : _weekdays[days![days!.length - bars.length + best].$1.weekday - 1];
     return KCard(color: Brand.green, radius: 36, gap: 18, [
       VStack(2, align: CrossAxisAlignment.start, [
         FittedBox(
@@ -180,110 +250,116 @@ class ViewsHero extends StatelessWidget {
             color: Colors.black,
           ),
       ]),
-      Semantics(
-        label:
-            'Views by day. Thursday was best with ${groupDigits((views / total).round())}',
-        child: ExcludeSemantics(
-          child: SizedBox(
-            height: 240,
-            child: Fill(
-              (t) => Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                spacing: 8,
-                children: [
-                  for (final (i, x) in _week.indexed)
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          if (x == 1) ...[
-                            SizedBox(
-                              height: 34,
-                              child: OverflowBox(
-                                maxWidth: 120,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: KText(
-                                    groupDigits((views / total).round()),
-                                    b(13),
-                                    color: Colors.white,
-                                    max: 1,
+      if (best >= 0)
+        Semantics(
+          label: 'Views by day. $day was best with ${groupDigits(most)}',
+          child: ExcludeSemantics(
+            child: SizedBox(
+              height: 240,
+              child: Fill(
+                (t) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  spacing: 8,
+                  children: [
+                    for (final (i, x) in bars.indexed)
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (i == best) ...[
+                              SizedBox(
+                                height: 34,
+                                child: OverflowBox(
+                                  maxWidth: 120,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: KText(
+                                      groupDigits(most),
+                                      b(13),
+                                      color: Colors.white,
+                                      max: 1,
+                                    ),
                                   ),
                                 ),
                               ),
+                              const Gap(8),
+                            ],
+                            Container(
+                              height: 36 + (166 - 36) * x * t,
+                              alignment: Alignment.topCenter,
+                              padding: const EdgeInsets.only(top: 12),
+                              decoration: BoxDecoration(
+                                color: i == best ? Colors.black : _barOnGreen,
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              child: i == best
+                                  ? const DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: SizedBox.square(dimension: 12),
+                                    )
+                                  : null,
                             ),
                             const Gap(8),
+                            SizedBox(
+                              height: 20,
+                              child: KText(
+                                letters[i],
+                                i == best ? b(13) : r(13),
+                                color: Colors.black,
+                              ),
+                            ),
                           ],
-                          Container(
-                            height: 36 + (166 - 36) * x * t,
-                            alignment: Alignment.topCenter,
-                            padding: const EdgeInsets.only(top: 12),
-                            decoration: BoxDecoration(
-                              color: x == 1 ? Colors.black : _barOnGreen,
-                              borderRadius: BorderRadius.circular(30),
-                            ),
-                            child: x == 1
-                                ? const DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: SizedBox.square(dimension: 12),
-                                  )
-                                : null,
-                          ),
-                          const Gap(8),
-                          SizedBox(
-                            height: 20,
-                            child: KText(
-                              _days[i],
-                              x == 1 ? b(13) : r(13),
-                              color: Colors.black,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
     ]);
   }
 }
 
 /// The small bars on the green card that opens the analytics.
 class MiniBars extends StatelessWidget {
-  const MiniBars({super.key});
+  const MiniBars(this.days, {super.key});
+
+  final EarnDays? days;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      spacing: 5,
-      children: [
-        for (final x in _week)
-          Container(
-            width: 12,
-            height: 84 * x,
-            decoration: BoxDecoration(
-              color: x == 1 ? Colors.black : _barOnGreen,
-              borderRadius: BorderRadius.circular(8),
+  Widget build(BuildContext context) {
+    final (:bars, letters: _, :best, most: _) = _bars(0, days);
+    if (best < 0) return const SizedBox.shrink();
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: 5,
+        children: [
+          for (final (i, x) in bars.indexed)
+            Container(
+              width: 12,
+              height: 12 + 72 * x,
+              decoration: BoxDecoration(
+                color: i == best ? Colors.black : _barOnGreen,
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 /// Two tiles of the same height.
@@ -435,12 +511,15 @@ class ReactedTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final by = video.reacted - EarnAverage.reacted;
+    final usual = video.average?.reacted;
+    final by = video.reacted - (usual ?? 0);
     return NumberTile(
       '${video.reacted.toStringAsFixed(1)}%',
       'liked, commented or shared',
-      '${by < 0 ? '−' : '+'}${by.abs().toStringAsFixed(1)} vs average',
-      pill: true,
+      usual == null
+          ? 'of ${groupDigits(video.views)} views'
+          : '${by < 0 ? '−' : '+'}${by.abs().toStringAsFixed(1)} vs average',
+      pill: usual != null,
     );
   }
 }

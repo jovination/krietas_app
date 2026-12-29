@@ -30,6 +30,14 @@ class _WithMine extends StatelessWidget {
   final String id;
   final Widget Function(BuildContext, EarnCampaign, EarnVideo?, Person) builder;
 
+  /// The list has no views for each day, so the video is read once more.
+  static Future<EarnVideo?> _mineOf(EarnRepository earn, String id) async {
+    final mine = (await earn.myEarnVideos())
+        .where((v) => v.campaignId == id)
+        .firstOrNull;
+    return mine == null ? null : await earn.earnVideo(mine.id) ?? mine;
+  }
+
   @override
   Widget build(BuildContext context) {
     final earn = context.read<EarnRepository>();
@@ -37,9 +45,7 @@ class _WithMine extends StatelessWidget {
     return LoadPage<_Mine>(
       load: () async => (
         campaign: await earn.earnCampaign(id),
-        video: (await earn.myEarnVideos())
-            .where((v) => v.campaignId == id)
-            .firstOrNull,
+        video: await _mineOf(earn, id),
         me: await profile.me(Role.creator),
       ),
       placeholder: (
@@ -71,7 +77,9 @@ class EarnDetailsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _WithMine(id, (context, c, mine, me) {
     final (label, tone) = earnStage(c.stage);
-    final fit = EarnFit(c, me, SampleEarn.makes);
+    final making = isSample(context) ? SampleEarn.makes : me.makes;
+    final fit = c.fit ?? EarnFit(c, me, making).rules;
+    final ok = fit.verified && fit.followers && fit.category;
     final makes = c.categories.map((x) => x.toLowerCase()).toList();
     return KPage(
       title: 'Campaign',
@@ -79,7 +87,7 @@ class EarnDetailsView extends StatelessWidget {
       footer: [
         if (mine != null)
           Btn('See my video', () => context.push('/c/earn/$id/video'))
-        else if (!fit.ok || c.full)
+        else if (!ok || c.full)
           Btn('See other campaigns', () => context.push('/c/campaigns'))
         else
           Btn('Join', () => context.push('/c/earn/$id/add')),
@@ -104,7 +112,7 @@ class EarnDetailsView extends StatelessWidget {
           KText(
             c.full && mine == null
                 ? 'All places are taken'
-                : fit.ok
+                : ok
                 ? 'You can join'
                 : 'You can’t join yet',
             b(16),
@@ -126,7 +134,7 @@ class EarnDetailsView extends StatelessWidget {
               fit.category,
               fit.category
                   ? 'You make ${_and([for (final x in makes)
-                      if (SampleEarn.makes.any((y) => y.toLowerCase() == x)) x])} videos'
+                      if (making.any((y) => y.toLowerCase() == x)) x])} videos'
                   : 'Only for ${_and(makes)} videos',
             ),
         ]),
@@ -238,10 +246,24 @@ class _AddStepsState extends State<_AddSteps> {
       if (allowed) _platform = at;
     });
     if (!allowed) return;
-    final found = await context.read<EarnRepository>().findVideo(at, text);
+    // Typing asks for each letter, so a real lookup waits for a pause.
+    if (!isSample(context)) {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      if (!mounted || ask != _ask) return;
+    }
+    FoundVideo? found;
+    String? error;
+    try {
+      found = await context.read<EarnRepository>().findVideo(c, text);
+    } on ApiException catch (e) {
+      error = e.message;
+    } on OfflineException {
+      error = 'You’re offline. Check your connection and try again.';
+    }
     if (!mounted || ask != _ask) return;
     setState(() {
       _found = found;
+      _error = error;
       _looking = false;
     });
   }
@@ -258,13 +280,16 @@ class _AddStepsState extends State<_AddSteps> {
 
   Future<void> _send() async {
     setState(() => _sending = true);
-    await context.read<EarnRepository>().sendVideo(
-      c,
-      _platform!,
-      _link.text.trim().replaceFirst(RegExp('^https?://'), ''),
-      _found!,
+    final sent = await worked(
+      context.read<EarnRepository>().sendVideo(
+        c,
+        _platform!,
+        _link.text.trim().replaceFirst(RegExp('^https?://'), ''),
+        _found!,
+      ),
     );
     if (!mounted) return;
+    if (!sent) return setState(() => _sending = false);
     context.go('/c');
     context.push('/c/earn/${c.id}/video');
   }
@@ -318,7 +343,7 @@ class _AddStepsState extends State<_AddSteps> {
         ),
       ]),
       if (_looking || _found != null)
-        _FoundCard(c, _found, _clear)
+        _FoundCard(c, _found, _link.text.trim(), _clear)
       else ...[
         KText(c.brief, r(14), color: context.k.muted),
         if (c.byKrietas)
@@ -339,9 +364,10 @@ class _AddStepsState extends State<_AddSteps> {
 }
 
 class _FoundCard extends StatelessWidget {
-  const _FoundCard(this.campaign, this.found, this.onRemove);
+  const _FoundCard(this.campaign, this.found, this.link, this.onRemove);
 
   final EarnCampaign campaign;
+  final String link;
   final FoundVideo? found;
   final VoidCallback onRemove;
 
@@ -385,14 +411,15 @@ class _FoundCard extends StatelessWidget {
                       child: const Center(child: Spinner()),
                     )
                   : Photo(
-                      campaign.photo,
+                      f.photo ?? campaign.photo,
                       width: 146,
                       child: Center(
                         child: PlayDot(
-                          onTap: () => VideoPreview.open(
+                          onTap: () => playEarn(
                             context,
-                            campaign.photo,
+                            f.photo ?? campaign.photo,
                             title: 'Your video',
+                            link: link,
                           ),
                         ),
                       ),
@@ -423,7 +450,13 @@ class _FoundCard extends StatelessWidget {
                     ),
                     if (f != null)
                       KText(
-                        '@jovination · ${f.length}',
+                        [
+                          if (isSample(context))
+                            '@jovination'
+                          else if (f.author.isNotEmpty)
+                            f.author,
+                          if (f.length.isNotEmpty) f.length,
+                        ].join(' · '),
                         r(13),
                         color: context.k.muted,
                       ),
@@ -508,12 +541,13 @@ class _SentBack extends StatelessWidget {
       ],
       children: [
         EarnCover(
-          photo: c.photo,
+          photo: v.photo ?? c.photo,
           title: c.title,
           person: c.brand,
           status: label,
           tone: tone,
           playTitle: 'Your video',
+          link: v.link,
         ),
         Timeline([
           (Stage.done, 'Sent for review', v.when),
@@ -556,7 +590,7 @@ class _MyAnalytics extends StatelessWidget {
     final waiting = v.status == EarnStatus.review;
     final paid = v.status == EarnStatus.paid;
     final earned = v.earned(c);
-    final left = c.budget ~/ c.creators - earned;
+    final left = c.each * EarnCampaign.perView - earned;
     final part = earned / c.each;
     return LightStatusBar(
       child: Scaffold(
@@ -646,6 +680,7 @@ class _MyAnalytics extends StatelessWidget {
                               : 'Approved, paid to you on ${shortDay(v.pays!)}',
                         ],
                         views: v.views,
+                        days: v.days,
                       ),
                       TilePair(
                         RingTile(
@@ -656,13 +691,21 @@ class _MyAnalytics extends StatelessWidget {
                         ReactedTile(v),
                       ),
                       TilePair(
-                        NumberTile(
-                          '${v.watched}%',
-                          'watched to the end',
-                          'Average is ${EarnAverage.watched}%',
-                          color: const Color(0xFFE3F9DA),
-                          fg: Colors.black,
-                        ),
+                        v.audience
+                            ? NumberTile(
+                                '${v.watched}%',
+                                'watched to the end',
+                                'Average is ${EarnAverage.watched}%',
+                                color: const Color(0xFFE3F9DA),
+                                fg: Colors.black,
+                              )
+                            : NumberTile(
+                                groupDigits(v.reactions),
+                                'reactions',
+                                'Likes, comments and shares',
+                                color: const Color(0xFFE3F9DA),
+                                fg: Colors.black,
+                              ),
                         NumberTile(
                           tsh(left),
                           paid
@@ -700,7 +743,7 @@ class _MyAnalytics extends StatelessWidget {
                           ),
                       ],
                     ),
-                    if (!waiting) const WhoWatched('new to you'),
+                    if (!waiting && v.audience) const WhoWatched('new to you'),
                     KCard([
                       KText('Your money', b(18)),
                       if (waiting)
@@ -716,7 +759,12 @@ class _MyAnalytics extends StatelessWidget {
                       Row(
                         spacing: 14,
                         children: [
-                          Photo(c.photo, width: 64, height: 64, radius: 22),
+                          Photo(
+                            v.photo ?? c.photo,
+                            width: 64,
+                            height: 64,
+                            radius: 22,
+                          ),
                           Expanded(
                             child: TitleSub(
                               c.title,
@@ -725,10 +773,11 @@ class _MyAnalytics extends StatelessWidget {
                             ),
                           ),
                           PlayDot(
-                            onTap: () => VideoPreview.open(
+                            onTap: () => playEarn(
                               context,
-                              c.photo,
+                              v.photo ?? c.photo,
                               title: 'Your video',
+                              link: v.link,
                             ),
                           ),
                         ],
@@ -809,6 +858,7 @@ class EarnHubView extends StatelessWidget {
                 'TSH 1 for every view',
               ],
               views: mine.views,
+              days: earnDays(good),
             ),
             TilePair(
               NumberTile(

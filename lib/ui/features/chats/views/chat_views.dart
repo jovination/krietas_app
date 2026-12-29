@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -60,7 +62,8 @@ class _ChatsViewState extends State<ChatsView> {
           glow: true,
           bottomSpace: Room.bar,
           top: HomeBar(widget.role),
-          onRefresh: () async => setState(() {}),
+          onRefresh: () async =>
+              context.read<ChatRepository>().chats(widget.role),
           children: [
             KText('Chats', h(32)),
             SearchField(
@@ -76,7 +79,14 @@ class _ChatsViewState extends State<ChatsView> {
               label: (s) => s,
               onChanged: (s) => setState(() => _show = s),
             ),
-            if (all.isEmpty)
+            if (all.isEmpty && !context.read<ChatRepository>().loaded)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 80),
+                  child: Spinner(),
+                ),
+              )
+            else if (all.isEmpty)
               const EmptyState(
                 photos: [Photos.alice, Photos.jack, Photos.joyce],
                 title: 'Say hello',
@@ -200,11 +210,45 @@ class NewMessageView extends StatefulWidget {
 class _NewMessageViewState extends State<NewMessageView> {
   String _query = '';
 
+  /// People this account never wrote to.
+  List<Person> _people = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _meet();
+  }
+
+  Future<void> _meet() async {
+    try {
+      final people = await context.read<FeedRepository>().people();
+      if (mounted) setState(() => _people = people);
+    } on Exception {
+      // The chats themselves still show.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final home = _home(widget.role);
-    return _ChatList(widget.role, (context, all) {
+    final sample = isSample(context);
+    return _ChatList(widget.role, (context, recent) {
       void open(Chat c) => context.push('$home/chats/${c.id}');
+      final known = {for (final c in recent) c.person.id};
+      final all = [
+        ...recent,
+        if (!sample)
+          for (final p in _people)
+            if (known.add(p.id))
+              Chat(
+                id: p.id,
+                person: p,
+                last: '',
+                when: '',
+                about: p.isBrand ? p.handle : p.about,
+                messages: const [],
+              ),
+      ];
       final list = all
           .where(
             (c) => c.person.name.toLowerCase().contains(_query.toLowerCase()),
@@ -217,26 +261,26 @@ class _NewMessageViewState extends State<NewMessageView> {
             'Search people',
             onChanged: (v) => setState(() => _query = v),
           ),
-          if (_query.isEmpty) ...[
+          if (_query.isEmpty && recent.isNotEmpty) ...[
             KText('Recent', b(16)),
             SizedBox(
               height: 100,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,
-                itemCount: all.length,
+                itemCount: recent.length,
                 separatorBuilder: (_, _) => const Gap(14),
                 itemBuilder: (context, i) => Tap(
-                  label: 'Message ${all[i].person.name}',
-                  onTap: () => open(all[i]),
+                  label: 'Message ${recent[i].person.name}',
+                  onTap: () => open(recent[i]),
                   child: SizedBox(
                     width: 74,
                     child: Column(
                       spacing: 6,
                       children: [
-                        Photo.round(all[i].person.photo, 74),
+                        Photo.round(recent[i].person.photo, 74),
                         KText(
-                          all[i].person.name.split(' ').first,
+                          recent[i].person.name.split(' ').first,
                           b(12),
                           max: 1,
                         ),
@@ -251,7 +295,7 @@ class _NewMessageViewState extends State<NewMessageView> {
             KText('No one with that name yet.', r(14), color: context.k.muted)
           else
             RowsCard(lines: false, [
-              for (final c in list)
+              for (final c in list.take(40))
                 LinkRow(
                   c.person.name,
                   sub: c.about,
@@ -308,8 +352,8 @@ class _ConversationState extends State<_Conversation> {
     super.dispose();
   }
 
-  void _send(ChatViewModel vm, ChatMessage message) {
-    vm.send(message);
+  Future<void> _send(ChatViewModel vm, ChatMessage message) async {
+    unawaited(_deliver(vm, message));
     if (!_scroll.hasClients || _scroll.offset == 0) return;
     if (Motion.still(context)) {
       _scroll.jumpTo(0);
@@ -318,10 +362,30 @@ class _ConversationState extends State<_Conversation> {
     }
   }
 
+  /// What was typed comes back when it could not be sent.
+  Future<void> _deliver(ChatViewModel vm, ChatMessage message) async {
+    final sent = await worked(vm.send(message));
+    if (sent || !mounted || message.file != null || message.photo != null) {
+      return;
+    }
+    if (_text.text.isEmpty) _text.text = message.text;
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<ChatViewModel>();
     final chat = vm.chat;
+    if (vm.loading) {
+      return const KPage(
+        title: '',
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: 120),
+            child: Center(child: Spinner()),
+          ),
+        ],
+      );
+    }
     if (chat == null) {
       return KPage(
         title: 'Chat unavailable',
@@ -331,7 +395,8 @@ class _ConversationState extends State<_Conversation> {
     final p = chat.person;
     final k = context.k;
     final messages = vm.messages;
-    _old ??= messages.length;
+    // The first messages are there already, only later ones move in.
+    if (messages.isNotEmpty) _old ??= messages.length;
     return Scaffold(
       backgroundColor: k.page,
       body: Center(
@@ -353,7 +418,8 @@ class _ConversationState extends State<_Conversation> {
                       bottomInset(context) + 100,
                     ),
                     children: [
-                      for (final (i, x) in messages.indexed.toList().reversed)
+                      for (final (i, x)
+                          in messages.indexed.toList().reversed) ...[
                         Padding(
                           padding: const EdgeInsets.only(top: 14),
                           child: i < (_old ?? messages.length)
@@ -365,6 +431,14 @@ class _ConversationState extends State<_Conversation> {
                                   scale: .9,
                                 ),
                         ),
+                        if (i == 0 || messages[i - 1].day != x.day)
+                          Padding(
+                            padding: EdgeInsets.only(top: i == 0 ? 0 : 18),
+                            child: Center(
+                              child: KText(x.day, m(12), color: k.muted),
+                            ),
+                          ),
+                      ],
                       if (messages.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 30),
@@ -374,9 +448,7 @@ class _ConversationState extends State<_Conversation> {
                             sub:
                                 'This is the start of your chat with ${p.name}.',
                           ),
-                        )
-                      else
-                        Center(child: KText('Today', m(12), color: k.muted)),
+                        ),
                     ],
                   ),
                 ),
@@ -443,22 +515,24 @@ class _ConversationState extends State<_Conversation> {
         RoundBtn(
           KIcons.moreH,
           () => showActions(context, '', [
-            (
-              KIcons.bell,
-              _muted ? 'Unmute chat' : 'Mute chat',
-              _muted
-                  ? 'Get alerts from this chat again'
-                  : 'Stop alerts from this chat',
-              () {
-                setState(() => _muted = !_muted);
-                toast(
-                  context,
-                  _muted ? 'Muted' : 'Alerts are on',
-                  icon: KIcons.bell,
-                );
-              },
-            ),
-            (KIcons.flag, 'Report', null, () => reportSheet(context)),
+            // Only the phone of the design can mute one chat.
+            if (isSample(context))
+              (
+                KIcons.bell,
+                _muted ? 'Unmute chat' : 'Mute chat',
+                _muted
+                    ? 'Get alerts from this chat again'
+                    : 'Stop alerts from this chat',
+                () {
+                  setState(() => _muted = !_muted);
+                  toast(
+                    context,
+                    _muted ? 'Muted' : 'Alerts are on',
+                    icon: KIcons.bell,
+                  );
+                },
+              ),
+            (KIcons.flag, 'Report', null, () => reportSheet(context, p.id)),
           ]),
           label: 'More',
           glass: true,
@@ -558,6 +632,13 @@ class _ConversationState extends State<_Conversation> {
   Widget _bubble(BuildContext context, ChatViewModel vm, int i, ChatMessage x) {
     final k = context.k;
     final c = x.campaign;
+    final sample = isSample(context);
+    if (x.removed) {
+      return Align(
+        alignment: x.mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: KText(x.text, r(14), color: k.muted),
+      );
+    }
     final Widget body;
     if (c != null) {
       body = Container(
@@ -577,7 +658,7 @@ class _ConversationState extends State<_Conversation> {
                   KText(x.campaignLabel, m(12), color: k.tintText),
                   KText(c.title, b(14), color: k.tintText),
                   KText(
-                    'TSH ${short(c.min)} – ${short(c.max)} · due ${c.closes}',
+                    'TSH ${short(c.min)} – ${short(c.max)} · ${c.dueText}',
                     r(12),
                     color: k.tintText,
                   ),
@@ -587,6 +668,27 @@ class _ConversationState extends State<_Conversation> {
           ),
           SmallBtn('Open campaign', () => context.push(x.campaignRoute!)),
         ]),
+      );
+    } else if (x.file case final file? when isWebFile(file)) {
+      body = Tap(
+        label: 'Open ${x.text}',
+        onTap: () => openPublicWebsite(context, file),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 290),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: k.card,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              const IconDot(KIcons.document, size: 40, iconSize: 20),
+              Flexible(child: KText(x.text, b(14), max: 2)),
+            ],
+          ),
+        ),
       );
     } else if (x.file ?? x.photo case final file?
         when x.file != null || isLocalAttachment(file)) {
@@ -613,7 +715,7 @@ class _ConversationState extends State<_Conversation> {
         GestureDetector(
           onLongPress: () => _options(context, vm, i, x),
           onSecondaryTap: () => _options(context, vm, i, x),
-          onDoubleTap: () => vm.like(i),
+          onDoubleTap: sample ? () => vm.like(i) : null,
           onTap: x.mine && x.photo == null
               ? () => _options(context, vm, i, x)
               : null,
@@ -650,27 +752,28 @@ class _ConversationState extends State<_Conversation> {
         }
 
         return VStack(18, [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (final (icon, name) in const [
-                (KIcons.heart, 'Love'),
-                (KIcons.star, 'Star'),
-                (KIcons.check, 'Done'),
-                (KIcons.flag, 'Flag'),
-                (KIcons.plus, 'More reactions'),
-              ])
-                RoundBtn(
-                  icon,
-                  () => leave(() => vm.like(i)),
-                  label: name,
-                  size: 56,
-                  bg: sheet.k.card,
-                ),
-            ],
-          ),
+          if (isSample(context))
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final (icon, name) in const [
+                  (KIcons.heart, 'Love'),
+                  (KIcons.star, 'Star'),
+                  (KIcons.check, 'Done'),
+                  (KIcons.flag, 'Flag'),
+                  (KIcons.plus, 'More reactions'),
+                ])
+                  RoundBtn(
+                    icon,
+                    () => leave(() => vm.like(i)),
+                    label: name,
+                    size: 56,
+                    bg: sheet.k.card,
+                  ),
+              ],
+            ),
           RowsCard([
-            if (x.mine && x.text.isNotEmpty)
+            if (x.mine && x.text.isNotEmpty && x.file == null)
               LinkRow(
                 'Edit',
                 sub: 'Shows as edited',
@@ -691,15 +794,20 @@ class _ConversationState extends State<_Conversation> {
                     quiet: true,
                   );
                   if (!yes || !context.mounted) return;
-                  vm.unsend(i);
-                  toast(context, 'Message removed');
+                  final done = await worked(vm.unsend(i));
+                  if (done && context.mounted) {
+                    toast(context, 'Message removed');
+                  }
                 }),
               ),
             if (!x.mine)
               LinkRow(
                 'Report',
                 icon: KIcons.flag,
-                onTap: () => leave(() => reportSheet(context)),
+                onTap: () => leave(() {
+                  final person = vm.chat?.person;
+                  if (person != null) reportSheet(context, person.id);
+                }),
               ),
           ]),
         ]);
@@ -712,11 +820,11 @@ class _ConversationState extends State<_Conversation> {
       'Edit message',
       (sheet) => VStack(18, [
         Field('Message', value: text, lines: 4, onChanged: (v) => text = v),
-        Btn('Save', () {
+        Btn('Save', () async {
           Navigator.pop(sheet);
           if (text.trim().isEmpty) return;
-          vm.edit(i, text.trim());
-          toast(context, 'Message edited');
+          final done = await worked(vm.edit(i, text.trim()));
+          if (done && context.mounted) toast(context, 'Message edited');
         }),
       ]),
     );
@@ -756,9 +864,11 @@ class _NoticesViewState extends State<NoticesView> {
         onRefresh: loader.load,
         action: RoundBtn(
           KIcons.checklist,
-          () {
-            context.read<FeedRepository>().readNotices(widget.role);
-            toast(context, 'Marked as read');
+          () async {
+            final done = await worked(
+              context.read<FeedRepository>().readNotices(widget.role),
+            );
+            if (done && context.mounted) toast(context, 'Marked as read');
           },
           label: 'Mark all as read',
           glass: true,
@@ -790,7 +900,9 @@ class _NoticesViewState extends State<NoticesView> {
 
   Widget _row(BuildContext context, Notice n) {
     void open() {
-      context.read<FeedRepository>().readNotice(widget.role, n);
+      unawaited(
+        worked(context.read<FeedRepository>().readNotice(widget.role, n)),
+      );
       context.push(n.route);
     }
 

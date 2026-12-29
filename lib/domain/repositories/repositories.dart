@@ -1,12 +1,76 @@
+import '../models/earn.dart';
 import '../models/models.dart';
+import 'admin_repository.dart';
+import 'brand_repository.dart';
+import 'earn_repository.dart';
+import 'mobile_money.dart';
+
+/// Everything the app reads and writes, from sample data or the Krietas API.
+abstract interface class AppData
+    implements
+        AuthRepository,
+        AccountRepository,
+        ProfileRepository,
+        FeedRepository,
+        CampaignRepository,
+        WorkRepository,
+        MoneyRepository,
+        BrandRepository,
+        AdminRepository,
+        EarnRepository,
+        DataChanges {
+  ChatRepository get messages;
+  MobileMoney get mobileMoney;
+
+  /// True for the made-up people and numbers of the design.
+  bool get isSample;
+
+  /// An address that shows a stored file, also a private one.
+  Future<String> fileLink(String ref);
+
+  /// Sentences about something that did not work, to show to the person.
+  Stream<String> get problems;
+
+  /// Fires when the sign-in ran out.
+  Stream<void> get signedOut;
+}
 
 /// What the app needs from the outside world. The screens only know these
 /// interfaces, so sample data can be swapped for the Krietas API in one place.
 abstract interface class AuthRepository {
-  Future<void> sendCode(String email);
+  /// A [name] opens a new account, without one the account must exist.
+  Future<void> sendCode(String email, {String? name});
+  Future<SignInStep> checkCode(String email, String code, {String? name});
 
-  /// Returns false when the code is wrong.
-  Future<bool> checkCode(String email, String code);
+  /// The code from an authenticator app, or a backup code.
+  Future<SignInStep> checkTwoStep(String code);
+
+  /// A new account picks this once, before it is set up.
+  Future<void> chooseRole(Role role);
+  Future<void> finishSetup();
+  Future<void> signOut();
+}
+
+/// What follows after a code was checked.
+sealed class SignInStep {
+  const SignInStep();
+}
+
+class WrongCode extends SignInStep {
+  const WrongCode();
+}
+
+class NeedsTwoStep extends SignInStep {
+  const NeedsTwoStep();
+}
+
+class NeedsSetup extends SignInStep {
+  const NeedsSetup();
+}
+
+class SignedIn extends SignInStep {
+  const SignedIn(this.role);
+  final Role role;
 }
 
 abstract interface class SettingsRepository {
@@ -28,6 +92,7 @@ abstract interface class ProfileRepository {
   Future<PublicProfile> publicProfile(String id);
   Future<Counts> counts(Role role);
   Future<List<SocialAccount>> accounts();
+  Future<CreatorInsights> insights();
   Future<SocialAccount> connect(Platform platform, String handle);
   Future<SocialAccount> refresh(Platform platform);
   Future<void> remove(Platform platform);
@@ -37,6 +102,40 @@ abstract interface class AccountRepository {
   Future<Account> account();
   Future<void> saveAccount(Account account);
   Future<void> submitVerification(Account account);
+
+  /// The name other people see.
+  Future<void> rename(Role role, String name);
+  Future<void> changeLegalName(String name);
+  Future<void> sendEmailCode(String email);
+  Future<void> changeEmail(String email, String code, {String twoStep = ''});
+
+  /// Starts 2-step verification and returns the key for the other app.
+  Future<String> setupKey();
+
+  /// Both return new backup codes.
+  Future<List<String>> turnOnTwoStep(String code);
+  Future<List<String>> newBackupCodes(String code);
+  Future<void> turnOffTwoStep(String code);
+  Future<void> removePasskey(int index);
+
+  Future<void> sendDeleteCode();
+  Future<void> deleteAccount(String email, String code, {String twoStep = ''});
+
+  Future<Invites> invites(Role role);
+
+  /// Returns the address to share.
+  Future<String> makeLink(String place, String use, String name);
+  Future<void> removeLink(TrackedLink link);
+
+  Future<void> contactSupport(String topic, String email, String message);
+
+  /// Tells the Krietas team about a person or a campaign.
+  Future<void> report(
+    String id,
+    String reason,
+    String words, {
+    bool campaign = false,
+  });
 }
 
 abstract interface class FeedRepository {
@@ -49,6 +148,7 @@ abstract interface class FeedRepository {
   Future<void> readNotices(Role role);
   Future<List<Person>> people();
   Future<List<Review>> reviews();
+  Future<List<GrowthTip>> tips();
 }
 
 abstract interface class CampaignRepository {
@@ -76,14 +176,24 @@ abstract interface class WorkRepository {
 
 abstract interface class MoneyRepository {
   Future<Wallet> wallet();
-  Future<MoneyMove> withdraw(int amount);
+  Future<MoneyMove> withdraw(int amount, {String twoStep = ''});
   Future<void> cancelWithdrawal(String id);
-  Future<void> setBank(String name, String holder, String account);
-  Future<void> setNumber(String network, String phone);
+  Future<void> setBank(
+    String name,
+    String holder,
+    String account, {
+    String twoStep = '',
+  });
+  Future<void> setNumber(String network, String phone, {String twoStep = ''});
 }
 
-/// Local messaging state. Listeners read a fresh snapshot after [changes].
+/// Conversations as they are known now. Listeners read again after [changes].
 abstract interface class ChatRepository implements DataChanges {
+  /// False until the conversations came in for the first time.
+  bool get loaded;
+
+  /// Keeps one open conversation up to date. Null when it closes.
+  void watch(String? id);
   List<Chat> chats(Role role);
   Chat? chat(Role role, String id);
   Future<void> send(Role role, String id, ChatMessage message);
@@ -99,4 +209,14 @@ abstract interface class DataChanges {
 /// Thrown by a repository when the phone has no connection.
 class OfflineException implements Exception {
   const OfflineException();
+}
+
+/// Thrown when the API said no. [message] can be shown as it is.
+class ApiException implements Exception {
+  const ApiException(this.message, {this.status = 0});
+  final String message;
+  final int status;
+
+  @override
+  String toString() => message;
 }

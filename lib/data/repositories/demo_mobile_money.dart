@@ -1,13 +1,14 @@
 import '../../domain/models/brand.dart';
 import '../../domain/models/earn.dart';
 import '../../domain/models/models.dart';
+import '../../domain/repositories/mobile_money.dart';
 import '../../domain/use_cases/fees.dart';
 
-enum PaymentStatus { pending, confirmed, cancelled, failed, timedOut }
+export '../../domain/repositories/mobile_money.dart';
 
 /// In-memory checkout. No network calls, device prompts or money movement.
 /// A test can supply a status source. The app's default source stays pending.
-class DemoMobileMoney {
+class DemoMobileMoney implements MobileMoney {
   DemoMobileMoney({
     required this._grantBadge,
     required this._recordFunding,
@@ -26,11 +27,13 @@ class DemoMobileMoney {
   final _sessionId = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
   int _sequence = 0;
 
+  @override
   DemoPayment? find(String purchase, String? id) {
     final payment = _purchases[purchase];
     return payment?.id == id ? payment : null;
   }
 
+  @override
   DemoPayment badge(Role role, String network, String phone) {
     final brand = role == Role.brand;
     return _begin(
@@ -42,6 +45,7 @@ class DemoMobileMoney {
     );
   }
 
+  @override
   DemoPayment funding(Proposal p, String network, String phone) => _begin(
     '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
     FundingTotal(p.price).total,
@@ -50,7 +54,7 @@ class DemoMobileMoney {
     () => _recordFunding(p),
   );
 
-  /// Paying for views in Create and earn.
+  @override
   DemoPayment views(EarnCampaign c, String network, String phone) => _begin(
     '/b/earn/${c.id}/pay',
     FundingTotal(c.budget).total,
@@ -87,7 +91,7 @@ class DemoMobileMoney {
   }
 }
 
-class DemoPayment {
+class DemoPayment implements PhonePayment {
   DemoPayment._(
     this.id,
     this.amount,
@@ -99,18 +103,26 @@ class DemoPayment {
     this._settle,
   );
 
+  @override
   final String id, network, phone;
+  @override
   final int amount;
   final DateTime expires;
   final DateTime Function() _now;
   final PaymentStatus Function(String)? _statusFor;
   final void Function() _settle;
   PaymentStatus _status = PaymentStatus.pending;
+  @override
   PaymentStatus get status => _status;
 
+  @override
+  String? get problem => null;
+
+  @override
   int get secondsLeft =>
       (expires.difference(_now()).inMilliseconds / 1000).ceil().clamp(0, 120);
 
+  @override
   void refresh() {
     if (_status != PaymentStatus.pending) return;
     final result = _statusFor?.call(id) ?? PaymentStatus.pending;
@@ -120,6 +132,7 @@ class DemoPayment {
         : result;
   }
 
+  @override
   void cancel() {
     refresh();
     if (_status == PaymentStatus.pending) _status = PaymentStatus.cancelled;

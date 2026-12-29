@@ -99,7 +99,7 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
               KCard([
                 ...earnFacts(c),
                 Fact('Creators paid', '${c.payAfter} days after approval'),
-                Fact('Money held', tsh(c.budget)),
+                Fact('Money held', tsh(c.held ?? c.budget)),
               ]),
               KCard([KText('The brief', b(16)), KText(c.brief, r(14))]),
               if (widget.role == Role.brand && c.stage == EarnStage.review)
@@ -246,7 +246,7 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
             Expanded(
               child: VStack(6, align: CrossAxisAlignment.start, [
                 KText('Held by Krietas', r(14), color: const Color(0xB3FFFFFF)),
-                MoneyText(c.budget - paid, size: 40),
+                MoneyText(c.held ?? c.budget - paid, size: 40),
               ]),
             ),
             const IconDot(
@@ -258,7 +258,11 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
             ),
           ],
         ),
-        Track(paid / c.budget, height: 6, bg: const Color(0x33FFFFFF)),
+        Track(
+          c.budget == 0 ? 0 : paid / c.budget,
+          height: 6,
+          bg: const Color(0x33FFFFFF),
+        ),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           spacing: 8,
@@ -294,8 +298,10 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
 
   List<Widget> _check(BuildContext context, EarnCampaign c) => [
     Btn('Approve', () async {
-      await context.read<EarnRepository>().setEarnStage(c.id, EarnStage.open);
-      if (!context.mounted) return;
+      final done = await worked(
+        context.read<EarnRepository>().setEarnStage(c.id, EarnStage.open),
+      );
+      if (!done || !context.mounted) return;
       await showDone(
         context,
         title: '${c.title} is live',
@@ -315,12 +321,14 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
         action: 'Send back',
         quiet: false,
         onDone: (t) async {
-          await context.read<EarnRepository>().setEarnStage(
-            c.id,
-            EarnStage.changes,
-            note: t,
+          final done = await worked(
+            context.read<EarnRepository>().setEarnStage(
+              c.id,
+              EarnStage.changes,
+              note: t,
+            ),
           );
-          if (!context.mounted) return;
+          if (!done || !context.mounted) return;
           toast(context, 'Sent back to the brand');
           context.go('/a/earn');
         },
@@ -372,11 +380,10 @@ void earnActions(BuildContext context, Role role, EarnCampaign c) {
           quiet: true,
         );
         if (!yes || !context.mounted) return;
-        await context.read<EarnRepository>().setEarnStage(
-          c.id,
-          EarnStage.closed,
+        final done = await worked(
+          context.read<EarnRepository>().setEarnStage(c.id, EarnStage.closed),
         );
-        if (!context.mounted) return;
+        if (!done || !context.mounted) return;
         toast(context, 'Campaign closed');
         context.go(role == Role.admin ? '/a/earn' : '/b/campaigns?show=earn');
       },

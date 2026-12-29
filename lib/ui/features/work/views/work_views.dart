@@ -283,7 +283,7 @@ class JobView extends StatelessWidget {
                 job.version > 1
                     ? 'Version ${job.version} sent'
                     : 'Sent for review',
-                'Today, 14:20',
+                isSample(context) ? 'Today, 14:20' : _sentence(job.when),
               ),
               (
                 Stage.now,
@@ -307,8 +307,7 @@ class JobView extends StatelessWidget {
                   job.link,
                   sub: 'Content link',
                   icon: KIcons.link,
-                  onTap: () =>
-                      toast(context, 'Opening link', icon: KIcons.link),
+                  onTap: () => openPublicWebsite(context, job.link),
                 ),
             ]),
           ],
@@ -320,7 +319,9 @@ class JobView extends StatelessWidget {
                   f,
                   title: 'Version ${job.version}',
                   sub: f == 'Version ${job.version}'
-                      ? 'Sent 26 Dec, 14:20'
+                      ? isSample(context)
+                            ? 'Sent 26 Dec, 14:20'
+                            : _sentence(job.when)
                       : attachmentName(f),
                   poster: c.photo,
                 ),
@@ -339,7 +340,11 @@ class JobView extends StatelessWidget {
                 'Project funds secured',
                 'Held by Krietas until your work is approved',
               ),
-              (Stage.now, 'Make your content', 'Due ${c.deadline}'),
+              (
+                Stage.now,
+                'Make your content',
+                c.deadline.isEmpty ? 'Closes when full' : 'Due ${c.deadline}',
+              ),
               (
                 Stage.later,
                 'Brand review',
@@ -381,7 +386,7 @@ class _ChangeCard extends StatelessWidget {
         Expanded(
           child: TitleSub(
             'What needs to change',
-            '${job.campaign.brand.name} · yesterday',
+            '${job.campaign.brand.name} · ${isSample(context) ? 'yesterday' : job.when}',
             subSize: 12,
           ),
         ),
@@ -390,6 +395,9 @@ class _ChangeCard extends StatelessWidget {
     KText(job.change ?? '', r(14)),
   ]);
 }
+
+String _sentence(String s) =>
+    s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
 class _Gone extends StatelessWidget {
   const _Gone();
@@ -599,7 +607,7 @@ class _SubmitStepsState extends State<_SubmitSteps> {
             KCard(padding: const EdgeInsets.all(18), [
               KText('What the brand asked for', b(16)),
               for (final n in c.needs) TickLine(n),
-              Fact('Due', c.deadline),
+              Fact('Due', c.lastDay),
             ]),
             Note(
               '${c.brand.name} will approve it or ask for ${again ? 'another' : 'a'} change.',

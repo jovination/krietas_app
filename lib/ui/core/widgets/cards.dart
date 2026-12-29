@@ -1,7 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../../../app/public_website.dart';
 import '../../../domain/models/models.dart';
+import '../../../domain/repositories/repositories.dart';
 import '../kit.dart';
 
 extension PlatformIcon on Platform {
@@ -335,14 +339,19 @@ class PhotoSetCard extends StatelessWidget {
 }
 
 /// "Post options" and "Campaign options".
-void postOptions(BuildContext context, {required String profile}) => showSheet(
+void postOptions(BuildContext context, Person author) => showSheet(
   context,
   null,
   (sheet) => RowsCard([
     for (final (icon, name, sub, run) in [
-      (KIcons.profile, 'View profile', null, () => context.push(profile)),
-      (KIcons.send, 'Share', null, () => shareSheet(context)),
-      (KIcons.flag, 'Report', null, () => reportSheet(context)),
+      (
+        KIcons.profile,
+        'View profile',
+        null,
+        () => context.push('/people/${author.id}'),
+      ),
+      (KIcons.send, 'Share', null, () => sharePerson(context, author)),
+      (KIcons.flag, 'Report', null, () => reportSheet(context, author.id)),
     ])
       LinkRow(
         name,
@@ -356,11 +365,25 @@ void postOptions(BuildContext context, {required String profile}) => showSheet(
   ]),
 );
 
+/// Where a person can be seen on the web.
+String personLink(BuildContext context, Person p) => !p.isBrand
+    ? 'krietas.com/c/${p.handle.isEmpty ? p.id : p.handle.replaceFirst('@', '')}'
+    : isSample(context)
+    ? 'krietas.com/b/${p.id}'
+    : 'krietas.com/creator/brands/${p.id}';
+
+void sharePerson(BuildContext context, Person p, {String? sub}) => shareSheet(
+  context,
+  link: personLink(context, p),
+  sub: sub ?? p.name,
+  photo: p.photo,
+);
+
 void shareSheet(
   BuildContext context, {
-  String link = 'krietas.com/c/jovination',
-  String sub = 'Your public profile',
-  String photo = Photos.jovination,
+  required String link,
+  required String sub,
+  required String photo,
 }) => showSheet(
   context,
   'Share',
@@ -382,17 +405,13 @@ void shareSheet(
           (KIcons.whatsapp, 'WhatsApp'),
           (KIcons.instagram, 'Instagram'),
           (KIcons.tiktok, 'TikTok'),
-          (KIcons.moreH, 'More'),
+          (KIcons.send, 'Telegram'),
         ])
           Tap(
             label: name,
             onTap: () {
               Navigator.pop(sheet);
-              if (icon == KIcons.link) {
-                copyText(context, 'https://$link', 'Link copied');
-                return;
-              }
-              toast(context, 'Opening $name', icon: KIcons.send);
+              _share(context, name, 'https://$link');
             },
             child: ExcludeSemantics(
               child: Column(
@@ -409,41 +428,120 @@ void shareSheet(
   ]),
 );
 
-void reportSheet(BuildContext context) => showSheet(context, 'Report', (sheet) {
-  var reason = 'Fraud';
-  return StatefulBuilder(
-    builder: (sheet, set) => VStack(18, [
-      KCard([
-        for (final (i, x) in const [
-          'Spam',
-          'Fraud',
-          'Harassment',
-          'Inappropriate',
-          'Misleading',
-          'Something else',
-        ].indexed) ...[
-          if (i > 0) const HairLine(),
-          Tap(
-            label: x,
-            selected: x == reason,
-            onTap: () => set(() => reason = x),
-            child: SizedBox(
-              height: 36,
-              child: Row(
-                children: [
-                  Expanded(child: KText(x, m(16))),
-                  RadioDot(x == reason),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ]),
-      const Field('Details', hint: 'What happened?', lines: 4),
-      Btn('Submit report', () {
+/// WhatsApp and Telegram take a link along. Instagram and TikTok do not, so
+/// it is copied for pasting there.
+Future<void> _share(BuildContext context, String place, String link) async {
+  final to = switch (place) {
+    'WhatsApp' => Uri.https('wa.me', '/', {'text': link}),
+    'Telegram' => Uri.https('t.me', '/share/url', {'url': link}),
+    'Instagram' => Uri.https('www.instagram.com', '/'),
+    'TikTok' => Uri.https('www.tiktok.com', '/'),
+    _ => null,
+  };
+  if (to == null || to.query.isEmpty) {
+    copyText(
+      context,
+      link,
+      to == null ? 'Link copied' : 'Link copied. Paste it in $place',
+    );
+  }
+  if (to != null) await openPublicWebsite(context, '$to');
+}
+
+/// Opens a web page outside the app.
+Future<void> openPublicWebsite(BuildContext context, String address) async {
+  final uri = Uri.tryParse(
+    address.contains('://') ? address : 'https://$address',
+  );
+  if (uri != null &&
+      const {'http', 'https'}.contains(uri.scheme) &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty) {
+    try {
+      if (await context.read<OpenWebsite>()(uri)) {
+        return;
+      }
+    } on PlatformException {
+      // A browser may be absent or restricted on this device.
+    } on MissingPluginException {
+      // Other platforms can still copy the public address.
+    }
+  }
+  if (!context.mounted) return;
+  showSheet(
+    context,
+    'Browser unavailable',
+    (sheet) => VStack(14, [
+      KText(address, r(16)),
+      Btn('Copy website address', () {
         Navigator.pop(sheet);
-        toast(context, 'Report sent');
+        copyText(context, address, 'Website copied');
       }),
     ]),
   );
-});
+}
+
+/// Shows a file that Krietas keeps, also one that only some people may see.
+Future<void> openStoredFile(BuildContext context, String ref) async {
+  String? address;
+  await worked(() async {
+    address = await context.read<AppData>().fileLink(ref);
+  }());
+  if (address != null && context.mounted) {
+    await openPublicWebsite(context, address!);
+  }
+}
+
+/// Reports a person, or a campaign, by its [id].
+void reportSheet(BuildContext context, String id, {bool campaign = false}) =>
+    showSheet(context, 'Report', (sheet) {
+      var reason = 'Fraud', words = '';
+      return StatefulBuilder(
+        builder: (sheet, set) => VStack(18, [
+          KCard([
+            for (final (i, x) in const [
+              'Spam',
+              'Fraud',
+              'Harassment',
+              'Inappropriate',
+              'Misleading',
+              'Something else',
+            ].indexed) ...[
+              if (i > 0) const HairLine(),
+              Tap(
+                label: x,
+                selected: x == reason,
+                onTap: () => set(() => reason = x),
+                child: SizedBox(
+                  height: 36,
+                  child: Row(
+                    children: [
+                      Expanded(child: KText(x, m(16))),
+                      RadioDot(x == reason),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ]),
+          Field(
+            'What happened?',
+            hint: 'A sentence or two helps our team',
+            lines: 4,
+            onChanged: (v) => set(() => words = v.trim()),
+          ),
+          Btn('Submit report', () async {
+            Navigator.pop(sheet);
+            final sent = await worked(
+              context.read<AccountRepository>().report(
+                id,
+                reason,
+                words,
+                campaign: campaign,
+              ),
+            );
+            if (sent && context.mounted) toast(context, 'Report sent');
+          }, enabled: words.length >= 10),
+        ]),
+      );
+    });

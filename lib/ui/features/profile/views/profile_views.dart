@@ -1,12 +1,9 @@
 import 'dart:math';
 
-import 'package:flutter/services.dart';
-
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/public_website.dart';
 import '../../../../app/session.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
@@ -93,12 +90,12 @@ class ProfileCover extends StatelessWidget implements KeepsStill {
           ),
           const Gap(4),
           KText(
-            [
+            dots([
               person.isBrand ? person.name : person.handle,
               if (person.isBrand) person.handle,
-              if (person.city.isNotEmpty) person.city,
-              if (person.about.isNotEmpty) person.about.split(' · ').first,
-            ].join(' · '),
+              person.city,
+              person.about.split(' · ').first,
+            ]),
             r(16),
             color: Colors.white,
           ),
@@ -269,20 +266,20 @@ class _MyProfileViewState extends State<MyProfileView> {
       builder: (context, me, loader) => CoverPage(onRefresh: loader.load, [
         ProfileCover(
           me,
-          photo: Photos.reach,
+          photo: isSample(context) ? Photos.reach : me.photo,
           buttons: [
             Btn('Edit profile', () => context.push('/c/profile/edit')),
-            Btn('Share', () => shareSheet(context), kind: BtnKind.glass),
+            Btn('Share', () => _share(context, me), kind: BtnKind.glass),
           ],
           onMore: () => showActions(context, '', [
-            (KIcons.send, 'Share profile', null, () => shareSheet(context)),
+            (KIcons.send, 'Share profile', null, () => _share(context, me)),
             (
               KIcons.link,
               'Copy link',
-              'krietas.com/c/jovination',
+              personLink(context, me),
               () => copyText(
                 context,
-                'https://krietas.com/c/jovination',
+                'https://${personLink(context, me)}',
                 'Link copied',
               ),
             ),
@@ -318,13 +315,21 @@ class _MyProfileViewState extends State<MyProfileView> {
             RowsCard([
               LinkRow(
                 'Reviews',
-                sub: '4.9 from 11 campaigns',
+                sub: switch (me.stats
+                    .where((s) => s.$2 == 'Rating')
+                    .firstOrNull) {
+                  _ when isSample(context) => '4.9 from 11 campaigns',
+                  (final rating, _) => '$rating out of 5',
+                  null => 'No reviews yet',
+                },
                 icon: KIcons.star,
                 onTap: () => context.push('/c/reviews'),
               ),
               LinkRow(
                 'Social accounts',
-                sub: 'Instagram and TikTok',
+                sub: isSample(context)
+                    ? 'Instagram and TikTok'
+                    : 'Instagram, TikTok and YouTube',
                 icon: KIcons.link,
                 onTap: () => context.push('/c/socials'),
               ),
@@ -335,76 +340,52 @@ class _MyProfileViewState extends State<MyProfileView> {
     ),
   );
 
-  void _item(BuildContext context, Person owner, Work w) =>
-      showActions(context, w.title, [
-        (
-          KIcons.eye,
-          'Open',
-          null,
-          () => context.push(
-            '/c/work-full',
-            extra: WorkSelection(w, author: owner),
-          ),
-        ),
-        (KIcons.share, 'Share', null, () => shareSheet(context)),
-        (
-          KIcons.trash2,
-          'Remove from portfolio',
-          'It leaves your profile',
-          () async {
-            final yes = await confirm(
-              context,
-              title: 'Remove this work?',
-              sub: 'Brands will no longer see it on your profile.',
-              action: 'Remove',
-              quiet: true,
-            );
-            if (!yes || !context.mounted) return;
-            await context.read<ProfileRepository>().editOwner(
-              Role.creator,
-              (current) => current.edited(
-                portfolio: [
-                  for (final item in current.portfolio)
-                    if (!identical(item, w)) item,
-                ],
-              ),
-            );
-            if (context.mounted) toast(context, 'Removed from portfolio');
-          },
-        ),
-      ]);
-}
+  void _share(BuildContext context, Person me) =>
+      sharePerson(context, me, sub: 'Your public profile');
 
-Future<void> openPublicWebsite(BuildContext context, String address) async {
-  final uri = Uri.tryParse(
-    address.contains('://') ? address : 'https://$address',
-  );
-  if (uri != null &&
-      const {'http', 'https'}.contains(uri.scheme) &&
-      uri.host.isNotEmpty &&
-      uri.userInfo.isEmpty) {
-    try {
-      if (await context.read<OpenWebsite>()(uri)) {
-        return;
-      }
-    } on PlatformException {
-      // A browser may be absent or restricted on this device.
-    } on MissingPluginException {
-      // Other platforms can still copy the public address.
-    }
-  }
-  if (!context.mounted) return;
-  showSheet(
-    context,
-    'Browser unavailable',
-    (sheet) => VStack(14, [
-      KText(address, r(16)),
-      Btn('Copy website address', () {
-        Navigator.pop(sheet);
-        copyText(context, address, 'Website copied');
-      }),
-    ]),
-  );
+  void _item(
+    BuildContext context,
+    Person owner,
+    Work w,
+  ) => showActions(context, w.title, [
+    (
+      KIcons.eye,
+      'Open',
+      null,
+      () =>
+          context.push('/c/work-full', extra: WorkSelection(w, author: owner)),
+    ),
+    (KIcons.share, 'Share', null, () => _share(context, owner)),
+    (
+      KIcons.trash2,
+      'Remove from portfolio',
+      'It leaves your profile',
+      () async {
+        final yes = await confirm(
+          context,
+          title: 'Remove this work?',
+          sub: 'Brands will no longer see it on your profile.',
+          action: 'Remove',
+          quiet: true,
+        );
+        if (!yes || !context.mounted) return;
+        final done = await worked(
+          context.read<ProfileRepository>().editOwner(
+            Role.creator,
+            (current) => current.edited(
+              portfolio: [
+                for (final item in current.portfolio)
+                  if ((item.photo, item.title, item.link) !=
+                      (w.photo, w.title, w.link))
+                    item,
+              ],
+            ),
+          ),
+        );
+        if (done && context.mounted) toast(context, 'Removed from portfolio');
+      },
+    ),
+  ]);
 }
 
 /// Public page of a creator or a brand.
@@ -437,12 +418,7 @@ class _PersonViewState extends State<PersonView> {
       final hires = role == Role.brand && !p.isBrand;
       final preview = role == Role.admin;
       final creatorPreview = preview && !p.isBrand;
-      void share() => shareSheet(
-        context,
-        link: 'krietas.com/${p.isBrand ? 'b' : 'c'}/${p.id}',
-        sub: p.name,
-        photo: p.photo,
-      );
+      void share() => sharePerson(context, p);
       return CoverPage(onRefresh: loader.load, [
         if (preview)
           Semantics(
@@ -452,7 +428,7 @@ class _PersonViewState extends State<PersonView> {
         ProfileCover(
           p,
           photo: p.cover ?? p.photo,
-          onMore: () => reportSheet(context),
+          onMore: () => reportSheet(context, p.id),
           onShare: hires || creatorPreview ? share : null,
           shareBeside: creatorPreview,
           buttons: [
@@ -604,7 +580,49 @@ class MyReviewsView extends StatelessWidget {
   Widget build(BuildContext context) => LoadPage(
     load: context.read<FeedRepository>().reviews,
     placeholder: Sample.reviews,
-    builder: (context, list, loader) => KPage(
+    builder: (context, list, loader) => list.isEmpty
+        ? KPage(
+            title: 'Reviews',
+            onRefresh: loader.load,
+            children: const [
+              EmptyState(
+                photos: [Photos.joyce, Photos.ben, Photos.jack],
+                title: 'No reviews yet',
+                sub: 'Brands can review you after they approve your work.',
+              ),
+            ],
+          )
+        : _page(context, list, loader),
+  );
+
+  /// How many campaigns got each number of stars, and the average. The design
+  /// counts more campaigns than it shows reviews for.
+  static ({String average, List<(int, int)> stars, int count}) _sum(
+    BuildContext context,
+    List<Review> list,
+  ) => isSample(context)
+      ? (
+          average: '4.9',
+          stars: const [(5, 10), (4, 1), (3, 0), (2, 0), (1, 0)],
+          count: 11,
+        )
+      : (
+          average: (list.fold(0.0, (a, r) => a + r.stars) / list.length)
+              .toStringAsFixed(1),
+          stars: [
+            for (var n = 5; n > 0; n--)
+              (n, list.where((r) => r.stars.round() == n).length),
+          ],
+          count: list.length,
+        );
+
+  Widget _page(
+    BuildContext context,
+    List<Review> list,
+    Loader<List<Review>> loader,
+  ) {
+    final sum = _sum(context, list);
+    return KPage(
       title: 'Reviews',
       onRefresh: loader.load,
       children: [
@@ -616,26 +634,28 @@ class MyReviewsView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 4,
                 children: [
-                  KText('4.9', amount(46)),
-                  const Stars(5, size: 14),
-                  KText('11 campaigns', r(12), color: context.k.muted),
+                  KText(sum.average, amount(46)),
+                  Stars(double.parse(sum.average), size: 14),
+                  KText(
+                    sum.count == 1 ? '1 campaign' : '${sum.count} campaigns',
+                    r(12),
+                    color: context.k.muted,
+                  ),
                 ],
               ),
               Expanded(
                 child: VStack(8, [
-                  for (final (n, c) in const [
-                    (5, 10),
-                    (4, 1),
-                    (3, 0),
-                    (2, 0),
-                    (1, 0),
-                  ])
+                  for (final (n, c) in sum.stars)
                     Row(
                       spacing: 8,
                       children: [
                         SizedBox(width: 10, child: KText('$n', b(12))),
                         Expanded(
-                          child: Track(c / 11, height: 8, bg: context.k.quiet),
+                          child: Track(
+                            c / sum.count,
+                            height: 8,
+                            bg: context.k.quiet,
+                          ),
                         ),
                         SizedBox(
                           width: 16,
@@ -655,8 +675,8 @@ class MyReviewsView extends StatelessWidget {
         ]),
         MoreList([for (final x in list) ReviewCard(x)]),
       ],
-    ),
-  );
+    );
+  }
 }
 
 /// Three steps: names, about, what you make.
@@ -669,21 +689,37 @@ class EditProfileView extends StatefulWidget {
 
 class _EditProfileViewState extends State<EditProfileView> {
   int _step = 1;
-  String _photo = Photos.jovination;
-  String _name = 'Jovination', _user = 'jovination', _city = cities.first;
-  String _bio = Sample.jovination.bio;
-  final Set<String> _makes = {'Food', 'Tech', 'Fashion'};
+  bool _busy = false;
+  late final _owner = context.read<ProfileRepository>().ownerProfile(
+    Role.creator,
+  );
+  late String _photo = _owner.photo, _name = _owner.name;
+  late String _user = _owner.handle.replaceFirst(RegExp(r'^@'), '');
+  late String _bio = _owner.bio, _city = _owner.city;
+  late final Set<String> _makes = {..._owner.makes};
 
-  @override
-  void initState() {
-    super.initState();
-    final owner = context.read<ProfileRepository>().ownerProfile(Role.creator);
-    _photo = owner.photo;
-    _name = owner.name;
-    _user = owner.handle.replaceFirst(RegExp(r'^@'), '');
-    _bio = owner.bio;
-    _city = owner.city;
-  }
+  /// The ones that are on offer, then any other the profile already has.
+  late final _kinds = [
+    for (final (p, n) in const [
+      (Photos.coffee, 'Food'),
+      (Photos.skincare, 'Beauty'),
+      (Photos.laptop, 'Tech'),
+      (Photos.goldenHour, 'Travel'),
+      (Photos.handbags, 'Fashion'),
+      (Photos.friends, 'Lifestyle'),
+    ])
+      (p, n),
+    for (final n in _owner.makes)
+      if (!const {
+        'Food',
+        'Beauty',
+        'Tech',
+        'Travel',
+        'Fashion',
+        'Lifestyle',
+      }.contains(n))
+        (Photos.reach, n),
+  ];
 
   void _to(int s) => setState(() => _step = s);
 
@@ -756,32 +792,32 @@ class _EditProfileViewState extends State<EditProfileView> {
         sub: 'Campaigns you see first come from these.',
         next: 'Save changes',
         enabled: _makes.isNotEmpty,
+        busy: _busy,
         onBack: () => _to(2),
         onNext: () async {
-          await context.read<ProfileRepository>().editOwner(
-            Role.creator,
-            (p) => p.edited(
-              photo: _photo,
-              name: _name,
-              handle: '@${_user.trim().replaceFirst(RegExp(r'^@'), '')}',
-              city: _city,
-              bio: _bio,
+          setState(() => _busy = true);
+          final done = await worked(
+            context.read<ProfileRepository>().editOwner(
+              Role.creator,
+              (p) => p.edited(
+                photo: _photo,
+                name: _name,
+                handle: '@${_user.trim().replaceFirst(RegExp(r'^@'), '')}',
+                city: _city,
+                bio: _bio,
+                makes: _makes.toList(),
+              ),
             ),
           );
-          if (!context.mounted) return;
+          if (!mounted) return;
+          setState(() => _busy = false);
+          if (!done || !context.mounted) return;
           toast(context, 'Profile saved');
           goBack(context, '/c/profile');
         },
         children: [
           TileRow([
-            for (final (p, n) in const [
-              (Photos.coffee, 'Food'),
-              (Photos.skincare, 'Beauty'),
-              (Photos.laptop, 'Tech'),
-              (Photos.goldenHour, 'Travel'),
-              (Photos.handbags, 'Fashion'),
-              (Photos.friends, 'Lifestyle'),
-            ])
+            for (final (p, n) in _kinds)
               PhotoTile(
                 p,
                 n,
@@ -865,10 +901,13 @@ class _PriceRangeViewState extends State<PriceRangeView> {
         Role.creator,
         (p) => p.edited(priceRange: (_v.start.round(), _v.end.round())),
       );
-    } catch (_) {
+    } on Object catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        toast(context, 'Could not save your price range. Try again.');
+        // The app said why already when the API refused.
+        if (e is! ApiException && e is! OfflineException) {
+          toast(context, 'Could not save your price range. Try again.');
+        }
       }
       return;
     }
@@ -961,28 +1000,36 @@ class _AddWorkViewState extends State<AddWorkView> {
     title: 'Add work',
     gap: 20,
     footer: [
-      Btn('Add to portfolio', () async {
-        if (_saving) return;
-        setState(() => _saving = true);
-        await context.read<ProfileRepository>().editOwner(
-          Role.creator,
-          (person) => person.edited(
-            portfolio: [
-              Work(
-                _photos.first,
-                '',
-                title: _title.trim(),
-                files: List.unmodifiable(_photos),
-                link: _link.trim(),
+      Btn(
+        'Add to portfolio',
+        () async {
+          if (_saving) return;
+          setState(() => _saving = true);
+          final done = await worked(
+            context.read<ProfileRepository>().editOwner(
+              Role.creator,
+              (person) => person.edited(
+                portfolio: [
+                  Work(
+                    _photos.first,
+                    '',
+                    title: _title.trim(),
+                    files: List.unmodifiable(_photos),
+                    link: _link.trim(),
+                  ),
+                  ...person.portfolio,
+                ],
               ),
-              ...person.portfolio,
-            ],
-          ),
-        );
-        if (!context.mounted) return;
-        toast(context, 'Added to portfolio');
-        context.go('/c/profile');
-      }, enabled: !_saving && _title.trim().isNotEmpty && _photos.isNotEmpty),
+            ),
+          );
+          if (!context.mounted) return;
+          if (!done) return setState(() => _saving = false);
+          toast(context, 'Added to portfolio');
+          context.go('/c/profile');
+        },
+        enabled: _title.trim().isNotEmpty && _photos.isNotEmpty,
+        busy: _saving,
+      ),
     ],
     children: [
       for (final (index, photo) in _photos.indexed)
@@ -1034,15 +1081,92 @@ class InsightsView extends StatefulWidget {
   State<InsightsView> createState() => _InsightsViewState();
 }
 
+typedef _Growth = ({
+  String change,
+  List<(String, double)> bars,
+  List<String> notes,
+});
+
 class _InsightsViewState extends State<InsightsView> {
   String _period = '6 months';
 
+  static const _Growth _designed = (
+    change: '+12% since July',
+    bars: [
+      ('Jul', .44),
+      ('Aug', .5),
+      ('Sep', .57),
+      ('Oct', .65),
+      ('Nov', .81),
+      ('Dec', 1),
+    ],
+    notes: ['', '+3%', '+4%', '+5%', '+9%'],
+  );
+
+  /// Up to six moments of the chosen time, each with its last count.
+  _Growth _growth(List<(DateTime, int)> all) {
+    final now = DateTime.now();
+    final from = switch (_period) {
+      '7 days' => now.subtract(const Duration(days: 7)),
+      '30 days' => now.subtract(const Duration(days: 30)),
+      '90 days' => now.subtract(const Duration(days: 90)),
+      '6 months' => DateTime(now.year, now.month - 5),
+      _ => DateTime(now.year),
+    };
+    final days = all.where((d) => !d.$1.isBefore(from)).toList();
+    if (days.length < 2) {
+      return (
+        change: 'Growth shows after a few days',
+        bars: const [],
+        notes: const [],
+      );
+    }
+    final months = _period == '6 months' || _period == 'This year';
+    final Iterable<(String, int)> picked;
+    if (months) {
+      picked = {for (final (d, n) in days) shortDay(d).split(' ').last: n}
+          .entries
+          .map((e) => (e.key, e.value));
+    } else {
+      final step = max(1, (days.length / 6).ceil());
+      picked = [
+        for (var i = days.length - 1; i >= 0; i -= step)
+          (shortDay(days[i].$1), days[i].$2),
+      ].reversed;
+    }
+    final list = picked.toList();
+    final shown = list.sublist(max(0, list.length - 6));
+    final top = shown.map((x) => x.$2).reduce(max);
+    String change(int a, int b) {
+      if (a == 0) return '';
+      final c = ((b - a) * 100 / a).round();
+      return '${c > 0 ? '+' : ''}$c%';
+    }
+
+    final whole = change(days.first.$2, days.last.$2);
+    return (
+      change: whole.isEmpty ? '' : '$whole since ${shortDay(days.first.$1)}',
+      bars: [for (final (l, n) in shown) (l, top == 0 ? 0 : n / top)],
+      notes: [
+        '',
+        for (var i = 1; i < shown.length - 1; i++)
+          change(shown[i - 1].$2, shown[i].$2),
+      ],
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => LoadPage<List<SocialAccount>>(
-    load: context.read<ProfileRepository>().accounts,
-    placeholder: Sample.accounts,
-    builder: (context, accounts, loader) {
-      final on = accounts.where((a) => a.connected).toList();
+  Widget build(BuildContext context) => LoadPage<CreatorInsights>(
+    load: context.read<ProfileRepository>().insights,
+    placeholder: const CreatorInsights(
+      accounts: Sample.accounts,
+      followers: '34.2K',
+      er: '6.8%',
+    ),
+    builder: (context, v, loader) {
+      final sample = isSample(context) || Skeleton.of(context);
+      final growth = sample ? _designed : _growth(v.history);
+      final on = v.accounts.where((a) => a.connected).toList();
       if (on.isEmpty) {
         return KPage(
           title: 'Insights',
@@ -1062,15 +1186,16 @@ class _InsightsViewState extends State<InsightsView> {
         onRefresh: loader.load,
         action: RoundBtn(
           KIcons.refresh,
-          () {
-            loader.load();
+          () async {
+            await loader.load();
+            if (!context.mounted || loader.failed) return;
             toast(context, 'Numbers updated', icon: KIcons.refresh);
           },
           label: 'Update numbers',
           glass: true,
         ),
         children: [
-          const StatRow([('34.2K', 'Total followers'), ('6.8%', 'Avg ER')]),
+          StatRow([(v.followers, 'Total followers'), (v.er, 'Avg ER')]),
           KCard(color: Brand.green, [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1078,8 +1203,8 @@ class _InsightsViewState extends State<InsightsView> {
                 Expanded(
                   child: VStack(2, align: CrossAxisAlignment.start, [
                     KText('Followers', b(14), color: Colors.black),
-                    KText('34.2K', h(32), color: Colors.black),
-                    KText('+12% since July', r(12), color: Brand.forest),
+                    KText(v.followers, h(32), color: Colors.black),
+                    KText(growth.change, r(12), color: Brand.forest),
                   ]),
                 ),
                 PeriodPill(_period, () async {
@@ -1100,19 +1225,13 @@ class _InsightsViewState extends State<InsightsView> {
                 }),
               ],
             ),
-            const BarsChart(
-              [
-                ('Jul', .44),
-                ('Aug', .5),
-                ('Sep', .57),
-                ('Oct', .65),
-                ('Nov', .81),
-                ('Dec', 1),
-              ],
-              '34.2K',
-              height: 200,
-              notes: ['', '+3%', '+4%', '+5%', '+9%'],
-            ),
+            if (growth.bars.length > 1)
+              BarsChart(
+                growth.bars,
+                v.followers,
+                height: 200,
+                notes: growth.notes,
+              ),
           ]),
           const MyVideosCard(),
           RowsCard(title: 'By account', gap: 14, [
@@ -1130,48 +1249,46 @@ class _InsightsViewState extends State<InsightsView> {
               onTap: () => context.push('/c/socials'),
             ),
           ]),
-          KText('Where your audience is', b(18)),
-          const AudienceStack([
-            ('Dar es Salaam', '62%'),
-            ('Arusha', '24%'),
-            ('Mwanza', '14%'),
-          ]),
-          KText('Top posts', b(18)),
-          Row(
-            spacing: 10,
-            children: [
-              for (final w in const [
-                Work(
-                  Photos.redPhone,
-                  '8.4K',
-                  title: 'Breakfast shoot',
-                  comments: '212',
-                ),
-                Work(
-                  Photos.goldenHour,
-                  '6.1K',
-                  title: 'Golden hour',
-                  comments: '148',
-                ),
-              ])
-                Expanded(
-                  child: Tap(
-                    label:
-                        '${w.title}, ${w.likes} likes · ${w.comments} comments',
-                    onTap: () => context.push(
-                      '/c/work-full',
-                      extra: WorkSelection(w, author: Sample.jovination),
-                    ),
-                    child: PhotoCaption(
-                      w.photo,
-                      w.title,
-                      '${w.likes} likes · ${w.comments} comments',
-                      height: 190,
+          // The platforms don't say where followers live.
+          if (sample) ...[
+            KText('Where your audience is', b(18)),
+            const AudienceStack([
+              ('Dar es Salaam', '62%'),
+              ('Arusha', '24%'),
+              ('Mwanza', '14%'),
+            ]),
+          ],
+          if (v.top.isNotEmpty) KText('Top posts', b(18)),
+          for (var i = 0; i < v.top.length; i += 2)
+            Row(
+              spacing: 10,
+              children: [
+                for (final w in v.top.skip(i).take(2))
+                  Expanded(
+                    child: Tap(
+                      label:
+                          '${w.title}, ${w.likes} likes · ${w.comments} comments',
+                      onTap: () => w.link.isNotEmpty
+                          ? openPublicWebsite(context, w.link)
+                          : context.push(
+                              '/c/work-full',
+                              extra: WorkSelection(
+                                w,
+                                author: context
+                                    .read<ProfileRepository>()
+                                    .ownerProfile(Role.creator),
+                              ),
+                            ),
+                      child: PhotoCaption(
+                        w.photo,
+                        w.title,
+                        '${w.likes} likes · ${w.comments} comments',
+                        height: 190,
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
         ],
       );
     },

@@ -1,6 +1,7 @@
 import Flutter
 import QuickLook
 import QuickLookThumbnailing
+import Security
 import UIKit
 import UniformTypeIdentifiers
 
@@ -23,10 +24,49 @@ import UniformTypeIdentifiers
       .setMethodCallHandler { call, result in
         guard call.method == "open" else { result(FlutterMethodNotImplemented); return }
         guard let address = call.arguments as? String, let url = URL(string: address),
-              let scheme = url.scheme, ["https", "http"].contains(scheme),
-              url.host?.isEmpty == false else { result(false); return }
+              let scheme = url.scheme, ["https", "http", "mailto"].contains(scheme),
+              scheme == "mailto" || url.host?.isEmpty == false else { result(false); return }
         UIApplication.shared.open(url, options: [:]) { opened in result(opened) }
       }
+    FlutterMethodChannel(name: "krietas/secrets", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { call, result in Secrets.handle(call, result) }
+  }
+}
+
+/// The sign-in, kept in the Keychain of this phone only.
+private enum Secrets {
+  private static let item: [String: Any] = [
+    kSecClass as String: kSecClassGenericPassword,
+    kSecAttrService as String: "com.krietas.session",
+    kSecAttrAccount as String: "tokens",
+  ]
+
+  static func handle(_ call: FlutterMethodCall, _ result: FlutterResult) {
+    var status = errSecSuccess
+    switch call.method {
+    case "read":
+      var found: CFTypeRef?
+      status = SecItemCopyMatching(item.merging([kSecReturnData as String: true]) { $1 } as CFDictionary, &found)
+      if status == errSecItemNotFound { result(nil); return }
+      if status == errSecSuccess {
+        result((found as? Data).flatMap { String(data: $0, encoding: .utf8) })
+        return
+      }
+    case "write":
+      SecItemDelete(item as CFDictionary)
+      let value: [String: Any] = [
+        kSecValueData as String: Data((call.arguments as? String ?? "").utf8),
+        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+      ]
+      status = SecItemAdd(item.merging(value) { $1 } as CFDictionary, nil)
+    case "delete":
+      status = SecItemDelete(item as CFDictionary)
+      if status == errSecItemNotFound { status = errSecSuccess }
+    default:
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    result(status == errSecSuccess ? nil : FlutterError(code: "secrets", message: "Keychain error \(status)", details: nil))
   }
 }
 

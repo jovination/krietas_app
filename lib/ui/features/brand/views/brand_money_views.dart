@@ -199,7 +199,13 @@ class BillingView extends StatelessWidget {
           QuickActions([
             (KIcons.plus, 'Add funds', () => _toFund(context)),
             (KIcons.users, 'Creators', () => context.push('/b/hired')),
-            (KIcons.receipt, 'Receipt', () => showReceipt(context, paid.first)),
+            (
+              KIcons.receipt,
+              'Receipt',
+              () => paid.isEmpty
+                  ? toast(context, 'No payments yet', icon: KIcons.receipt)
+                  : showReceipt(context, paid.first),
+            ),
             (
               KIcons.mobile,
               'Number',
@@ -372,7 +378,14 @@ class AnalyticsView extends StatefulWidget {
   State<AnalyticsView> createState() => _AnalyticsViewState();
 }
 
-typedef _Numbers = ({List<BrandCampaign> campaigns, BrandWallet wallet});
+typedef _Numbers = ({
+  List<BrandCampaign> campaigns,
+  BrandWallet wallet,
+  int hired,
+
+  /// How many days ago each proposal came in. Null shows the design.
+  List<int>? ages,
+});
 
 class _AnalyticsViewState extends State<AnalyticsView> {
   static const _periods = {
@@ -402,7 +415,53 @@ class _AnalyticsViewState extends State<AnalyticsView> {
       () async => (
         campaigns: await repo.brandCampaigns(),
         wallet: await repo.brandWallet(),
+        hired: (await repo.hired()).length,
+        ages: await repo.proposalAges(),
       );
+
+  /// Counts proposals in the days, weeks or months of the chosen time.
+  List<(String, int)> _bars(List<int> ages) {
+    final now = DateTime.now();
+    int between(int from, int to) =>
+        ages.where((a) => a >= from && a < to).length;
+    if (_period == '7 days') {
+      return [
+        for (var i = 6; i >= 0; i--)
+          (
+            const [
+              'Mon',
+              'Tue',
+              'Wed',
+              'Thu',
+              'Fri',
+              'Sat',
+              'Sun',
+            ][now.subtract(Duration(days: i)).weekday - 1],
+            between(i, i + 1),
+          ),
+      ];
+    }
+    if (_period == '30 days') {
+      return [
+        for (var i = 3; i >= 0; i--)
+          ('Week ${4 - i}', between(i * 7, i == 3 ? 30 : (i + 1) * 7)),
+      ];
+    }
+    final months = _period == '90 days' ? 3 : 6;
+    return [
+      for (var i = months - 1; i >= 0; i--)
+        () {
+          final month = DateTime(now.year, now.month - i);
+          return (
+            shortDay(month).split(' ').last,
+            ages.where((a) {
+              final day = now.subtract(Duration(days: a));
+              return day.year == month.year && day.month == month.month;
+            }).length,
+          );
+        }(),
+    ];
+  }
 
   Future<void> _pick() async {
     final p = await pickOne(
@@ -418,9 +477,14 @@ class _AnalyticsViewState extends State<AnalyticsView> {
   @override
   Widget build(BuildContext context) => LoadPage<_Numbers>(
     load: _load(context.read()),
-    placeholder: (campaigns: SampleBrand.campaigns, wallet: SampleBrand.wallet),
+    placeholder: (
+      campaigns: SampleBrand.campaigns,
+      wallet: SampleBrand.wallet,
+      hired: 7,
+      ages: null,
+    ),
     builder: (context, v, loader) {
-      final bars = _periods[_period]!;
+      final bars = v.ages == null ? _periods[_period]! : _bars(v.ages!);
       final total = bars.fold(0, (a, x) => a + x.$2);
       final top = bars.fold(1, (a, x) => x.$2 > a ? x.$2 : a);
       final live = v.campaigns
@@ -443,7 +507,7 @@ class _AnalyticsViewState extends State<AnalyticsView> {
         children: [
           StatRow([('$live', 'Active campaigns'), ('$total', 'Applications')]),
           StatRow([
-            ('7', 'Hired creators'),
+            (v.ages == null ? '7' : '${v.hired}', 'Hired creators'),
             ('TSH ${short(v.wallet.heldTotal)}', 'Funds held'),
           ]),
           KCard(color: Brand.green, [
@@ -464,15 +528,16 @@ class _AnalyticsViewState extends State<AnalyticsView> {
               for (final x in bars) (x.$1, x.$2 / top),
             ], '${bars.last.$2}'),
           ]),
-          KCard(title: 'By campaign', [
-            for (final c in v.campaigns)
-              if (c.applications > 0)
-                Tap(
-                  label: 'Open ${c.campaign.title}',
-                  onTap: () => context.push('/b/campaigns/${c.id}'),
-                  child: Fact(c.campaign.title, '${c.applications}'),
-                ),
-          ]),
+          if (v.campaigns.any((c) => c.applications > 0))
+            KCard(title: 'By campaign', [
+              for (final c in v.campaigns)
+                if (c.applications > 0)
+                  Tap(
+                    label: 'Open ${c.campaign.title}',
+                    onTap: () => context.push('/b/campaigns/${c.id}'),
+                    child: Fact(c.campaign.title, '${c.applications}'),
+                  ),
+            ]),
         ],
       );
     },

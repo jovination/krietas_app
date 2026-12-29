@@ -9,6 +9,7 @@ Future<String?> choosePhoto(
   String title = 'Choose a photo',
   FileUse use = FileUse.image,
 }) async {
+  if (!isSample(context)) return chooseAttachment(context, use);
   const device = 'pick-from-device';
   final choice = await showSheet<String>(
     context,

@@ -106,7 +106,10 @@ OverlayEntry? _toast;
 
 /// Short glass message at the top, such as "Link copied". It drops in, leaves
 /// by itself and can be flicked away.
-void toast(BuildContext context, String text, {KIcons icon = KIcons.check}) {
+void toast(BuildContext context, String text, {KIcons icon = KIcons.check}) =>
+    toastOn(Overlay.of(context, rootOverlay: true), text, icon: icon);
+
+void toastOn(OverlayState overlay, String text, {KIcons icon = KIcons.check}) {
   _toast?.remove();
   late final OverlayEntry entry;
   entry = OverlayEntry(
@@ -117,7 +120,7 @@ void toast(BuildContext context, String text, {KIcons icon = KIcons.check}) {
     }),
   );
   _toast = entry;
-  Overlay.of(context, rootOverlay: true).insert(entry);
+  overlay.insert(entry);
 }
 
 class _Toast extends StatefulWidget {

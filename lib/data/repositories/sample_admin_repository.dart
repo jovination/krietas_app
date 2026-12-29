@@ -1,8 +1,10 @@
 import '../../domain/models/admin.dart';
+import '../../domain/models/admin_numbers.dart';
 import '../../domain/models/brand.dart';
 import '../../domain/models/models.dart';
 import '../../domain/repositories/admin_repository.dart';
 import '../services/sample_admin.dart';
+import '../services/sample_admin_numbers.dart';
 import 'sample_store.dart';
 import 'attachment_records.dart';
 
@@ -209,8 +211,11 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
   @override
   Future<List<PayoutRequest>> payouts() => after(() => _payouts);
   @override
-  Future<void> savePayout(PayoutRequest payout) =>
+  Future<void> savePayout(PayoutRequest payout, {String reason = ''}) =>
       change(() => _payouts = _put(_payouts, payout, (x) => x.id == payout.id));
+  @override
+  Future<void> markPaid(PayoutRequest payout, String reference, String note) =>
+      savePayout(payout.at(MoveStatus.done));
 
   @override
   Future<List<PlatformMove>> moves() => after(() => _moves);
@@ -250,8 +255,211 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
       change(() => _mail = _put(_mail, thread, (x) => x.id == thread.id));
 
   @override
+  Future<AdminUser?> user(String id) =>
+      after(() => _users.where((u) => u.id == id).firstOrNull);
+
+  @override
+  Future<List<LogEntry>> userLog(AdminUser user) => after(
+    () => [
+      const LogEntry('Signed in', 'Today, 08:51', LogKind.security),
+      LogEntry(
+        user.brand ? 'Funded a project' : 'Sent work',
+        '27 Dec, 14:02',
+        user.brand ? LogKind.money : LogKind.campaigns,
+      ),
+      LogEntry(
+        'Sent identity details',
+        '16 Dec, 10:40',
+        LogKind.security,
+        route: '/a/reviews/${user.id}',
+      ),
+    ],
+  );
+
+  @override
+  Future<void> syncSocial(AdminUser user, Platform platform) => change(() {});
+
+  @override
+  Future<MoveStatus> checkMove(String id) => after(
+    () =>
+        _moves.where((m) => m.id == id).firstOrNull?.status ??
+        MoveStatus.rejected,
+  );
+
+  @override
+  Future<void> contactLead(Lead lead) => saveLead(
+    lead.stage == LeadStage.toContact
+        ? lead.copyWith(stage: LeadStage.emailed)
+        : lead,
+  );
+  @override
+  Future<void> draftLead(Lead lead) => change(() {});
+  @override
+  Future<void> readLeadAgain(Lead lead) => change(() {});
+  @override
+  Future<void> findBusiness(String website, String country, String category) =>
+      change(() {});
+
+  var _mailTasks = SampleNumbers.mailTasks;
+  @override
+  Future<MailBox> mailBox() => after(
+    () => MailBox(
+      auto: _platform['simpleMail'] == true,
+      sent: SampleNumbers.mailSent,
+      tasks: _mailTasks,
+    ),
+  );
+  @override
+  Future<void> setAutoMail(bool on) => savePlatform({'simpleMail': on});
+  @override
+  Future<void> cancelMailTask(String id) =>
+      change(() => _mailTasks = _mailTasks.where((t) => t.id != id).toList());
+  @override
+  Future<List<MailTarget>> mailTargets(String search) =>
+      after(() => SampleNumbers.targets);
+  @override
+  Future<void> writeMail(
+    MailTarget to, {
+    String? draft,
+    String subject = '',
+    String message = '',
+    String brief = '',
+  }) => change(() {});
+
+  @override
+  Future<PlatformNumbers> numbers() => after(() => SampleNumbers.platform);
+
+  var _held = SampleNumbers.referrals.held;
+  @override
+  Future<ReferralNumbers> referralNumbers() => after(() {
+    final r = SampleNumbers.referrals;
+    return ReferralNumbers(
+      earned: r.earned,
+      budget: r.budget,
+      visits: r.visits,
+      joined: r.joined,
+      verified: r.verified,
+      badges: r.badges,
+      trends: r.trends,
+      places: r.places,
+      top: r.top,
+      held: _held,
+    );
+  });
+  @override
+  Future<void> decideReward(
+    HeldReward reward, {
+    required bool approve,
+    required String reason,
+  }) => change(() => _held = _held.where((r) => r.id != reward.id).toList());
+
+  @override
+  Future<SourceNumbers> sources(int days) =>
+      after(() => SampleNumbers.sources(days));
+  @override
+  Future<SocialNumbers> socialNumbers() => after(() => SampleNumbers.social);
+  @override
+  Future<List<LogEntry>> activityLog() => after(() => SampleNumbers.log);
+  @override
+  Future<List<ServiceUse>> budgets() => after(() => SampleNumbers.budgets);
+
+  var _aiReports = SampleNumbers.reports;
+  var _knowledge = SampleNumbers.knowledge;
+
+  @override
+  Future<Assistant> assistant() => after(
+    () => Assistant(
+      on: _platform['agents'] == true,
+      tools: _platform['tools'] == true,
+      routines: [
+        for (final (name, next) in SampleNumbers.routines)
+          Routine(name, name, next, _platform[name] == true),
+      ],
+      runs: SampleNumbers.runs,
+      calls: 214,
+      cost: .41,
+      tokens: 412000,
+      emailsLeft: '61 of 100',
+      growth: SampleNumbers.growth,
+      reports: _aiReports,
+    ),
+  );
+  @override
+  Future<String> ask(String question, {String? before}) =>
+      after(() => 'I’m working on it. The answer shows here.');
+  @override
+  Future<AiReport> aiReport(String id) =>
+      after(() => _aiReports.firstWhere((r) => r.id == id));
+  @override
+  Future<void> newAiReport() => change(() {});
+  @override
+  Future<void> reviewAiReport(String id) => change(
+    () => _aiReports = [
+      for (final r in _aiReports)
+        r.id == id
+            ? AiReport(
+                id: r.id,
+                title: r.title,
+                when: r.when,
+                summary: r.summary,
+                points: r.points,
+                reviewed: true,
+              )
+            : r,
+    ],
+  );
+  @override
+  Future<void> sendAiReport(String id) => after(() {});
+  @override
+  Future<List<Learned>> knowledge() => after(() => _knowledge);
+  @override
+  Future<void> useKnowledge(Learned item, bool on, String reason) => change(
+    () => _knowledge = [
+      for (final k in _knowledge)
+        k.id == item.id
+            ? Learned(
+                id: k.id,
+                text: k.text,
+                who: k.who,
+                level: k.level,
+                proof: k.proof,
+                source: k.source,
+                used: on,
+              )
+            : k,
+    ],
+  );
+  @override
+  Future<void> turnAgent(String id, bool on) => savePlatform({id: on});
+  @override
+  Future<void> retryAgent(String agent) => after(() {});
+
+  @override
   Future<Map<String, Object>> platform() => after(() => _platform);
   @override
-  Future<void> savePlatform(Map<String, Object> changes) =>
+  Future<void> savePlatform(Map<String, Object> changes, {String code = ''}) =>
       change(() => _platform = {..._platform, ...changes});
+  @override
+  Future<void> saveKeys(Map<String, String> keys, {String code = ''}) =>
+      after(() {});
+  @override
+  Future<void> testService(String name) => after(() {});
+  @override
+  Future<void> testPayment(String phone, int amount) => after(() {});
+
+  List<String> get _invited => '${_platform['invited'] ?? ''}'
+      .split('\n')
+      .where((x) => x.contains(','))
+      .toList();
+  @override
+  Future<void> inviteAdmin(String email, String role) => savePlatform({
+    'invited': [
+      '$email,$role,7',
+      ..._invited.where((x) => !x.startsWith('$email,')),
+    ].join('\n'),
+  });
+  @override
+  Future<void> cancelAdminInvite(String email) => savePlatform({
+    'invited': _invited.where((x) => !x.startsWith('$email,')).join('\n'),
+  });
 }

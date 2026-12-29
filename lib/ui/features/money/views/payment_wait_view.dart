@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../data/repositories/demo_mobile_money.dart';
+import '../../../../domain/repositories/mobile_money.dart';
 import '../../../core/kit.dart';
 
 const demoCheckoutNotice =
@@ -27,7 +27,7 @@ class PaymentWaitView extends StatefulWidget {
     required this.checkout,
     required this.confirmed,
   });
-  final DemoPayment? payment;
+  final PhonePayment? payment;
   final List<(String, String)> rows;
   final String checkout;
   final WidgetBuilder confirmed;
@@ -129,7 +129,12 @@ class _PaymentWaitViewState extends State<PaymentWaitView>
     );
   }
 
-  Widget _request(BuildContext context, DemoPayment? payment, String? outcome) {
+  Widget _request(
+    BuildContext context,
+    PhonePayment? payment,
+    String? outcome,
+  ) {
+    final sample = isSample(context);
     if (payment?.status == PaymentStatus.pending) {
       return MoneyResult(
         mark: const PhonePulse(),
@@ -146,8 +151,9 @@ class _PaymentWaitViewState extends State<PaymentWaitView>
         chip: PaymentTimeLeft(payment.secondsLeft),
         rows: widget.rows,
         buttons: [
-          _demoLabel(),
-          Btn('Cancel payment', () {
+          if (sample) _demoLabel(),
+          // A request that is on the phone can't be called back.
+          Btn(sample ? 'Cancel payment' : 'Stop waiting', () {
             payment.cancel();
             _tick();
           }, kind: BtnKind.onDark),
@@ -163,8 +169,13 @@ class _PaymentWaitViewState extends State<PaymentWaitView>
           : KIcons.clock,
       title: outcome ?? 'No payment request',
       sub: payment == null
-          ? 'Return to checkout to start a demo payment.'
-          : 'This demo request has ended. No money was moved.',
+          ? 'Return to checkout to start a ${sample ? 'demo ' : ''}payment.'
+          : sample
+          ? 'This demo request has ended. No money was moved.'
+          : payment.problem ??
+                (payment.status == PaymentStatus.failed
+                    ? 'No money was taken. Check your balance and try again.'
+                    : 'If you approve it on your phone later, it still counts and shows here after a few minutes.'),
       rows: payment == null
           ? const []
           : [

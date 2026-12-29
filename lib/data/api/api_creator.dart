@@ -1,0 +1,1056 @@
+import 'dart:async';
+
+import '../../domain/models/earn.dart';
+import '../../domain/models/models.dart';
+import '../../domain/repositories/repositories.dart';
+import '../../domain/use_cases/fees.dart';
+import '../../domain/use_cases/format.dart';
+import '../../ui/core/theme/photos.dart';
+import '../uploads/upload.dart';
+import 'api_json.dart';
+import 'api_store.dart';
+
+/// Profiles, home, campaigns, work and money of a creator.
+mixin ApiCreator on ApiStore
+    implements
+        ProfileRepository,
+        FeedRepository,
+        CampaignRepository,
+        WorkRepository,
+        MoneyRepository {
+  // Profiles ------------------------------------------------------------------
+
+  static const _nobody = Person(id: '', name: '', handle: '', photo: '');
+  final _owners = <Role, Person>{};
+
+  /// The API's own name for each piece of work.
+  final _workIds = Expando<String>();
+
+  @override
+  void forgetPerson() {
+    super.forgetPerson();
+    _owners.clear();
+    _accountIds.clear();
+  }
+
+  @override
+  Person ownerProfile(Role role) => _owners[role] ?? _nobody;
+
+  @override
+  Future<Person> me(Role role) async {
+    if (role == Role.admin) {
+      final me = await whoAmI();
+      return _owners[role] = Person(
+        id: me.str('id'),
+        name: me.str('name', 'Krietas team'),
+        handle: '',
+        photo: Photos.krietasMark,
+      );
+    }
+    if (role == Role.brand) {
+      final b = await api.map('/brands/me');
+      return _owners[role] = brandPerson(b);
+    }
+    final own = api.map('/creators/me');
+    final work = api.map('/creators/me/insights');
+    await Future.wait([own, work]);
+    final c = await own, content = await work;
+    final items = await api.list('/creators/${c.str('user_id')}/portfolio');
+    return _owners[role] = creatorPerson(
+      c,
+      er: _engagement(content.rows('accounts')),
+      portfolio: _portfolio(items),
+    ).edited(makes: c.strings('categories'));
+  }
+
+  double? _engagement(List<Json> accounts) {
+    final all = [for (final a in accounts) ?a.decimal('engagement_rate')];
+    return all.isEmpty ? null : all.reduce((a, b) => a + b) / all.length;
+  }
+
+  List<Work> _portfolio(List<Json> items) => [
+    for (final x in items)
+      if (x.text('image_url') ?? x.text('url') case final address?)
+        _named(
+          Work(
+            api.link(address),
+            '',
+            title: x.str('description'),
+            link: x.text('image_url') == null ? '' : x.str('url'),
+          ),
+          x.str('id'),
+        ),
+  ];
+
+  Work _named(Work w, String id) {
+    _workIds[w] = id;
+    return w;
+  }
+
+  @override
+  Future<void> editOwner(
+    Role role,
+    Person Function(Person) update,
+  ) => change(() async {
+    final now = await me(role);
+    final next = update(now);
+    final photo = next.photo == now.photo
+        ? null
+        : await sendPicture(next.photo, 'avatar');
+    String? changedTo(String a, String b) => a == b ? null : b.trim();
+    final body = <String, Object?>{
+      'name': ?changedTo(now.name, next.name),
+      'location': ?changedTo(now.city, next.city),
+      if (role == Role.brand) ...{
+        'logo_url': ?photo,
+        'description': ?changedTo(now.bio, next.bio),
+        'industry': ?changedTo(now.handle, next.handle),
+        'website': ?changedTo(now.website ?? '', next.website ?? ''),
+      } else ...{
+        'avatar_url': ?photo,
+        'bio': ?changedTo(now.bio, next.bio),
+        if (!identical(next.makes, now.makes)) 'categories': next.makes,
+        'username': ?changedTo(now.handle, next.handle)?.replaceFirst('@', ''),
+        if (next.priceRange != now.priceRange) ...{
+          'price_min': next.priceRange?.$1,
+          'price_max': next.priceRange?.$2,
+        },
+      },
+    };
+    if (body.isNotEmpty) {
+      await api.patch(role == Role.brand ? '/brands/me' : '/creators/me', body);
+    }
+    if (role == Role.creator) {
+      await _savePortfolio(now.portfolio, next.portfolio);
+    }
+    forgetPeople();
+    await me(role);
+  });
+
+  Future<void> _savePortfolio(List<Work> before, List<Work> after) async {
+    final kept = {for (final w in after) ?_workIds[w]};
+    for (final w in before) {
+      if (_workIds[w] case final id? when !kept.contains(id)) {
+        await api.delete('/creators/me/portfolio/$id');
+      }
+    }
+    // New work goes first on the profile, as it does in the app.
+    for (final (i, w) in after.indexed) {
+      if (_workIds[w] != null) continue;
+      final files = w.files.isEmpty ? [w.photo] : w.files;
+      for (final f in files) {
+        await api.post('/creators/me/portfolio', {
+          if (f.isNotEmpty) 'image_url': await sendPicture(f, 'portfolio'),
+          if (w.link.isNotEmpty) 'url': w.link,
+          if (w.title.isNotEmpty) 'description': w.title,
+          'sort_order': i,
+        });
+      }
+    }
+  }
+
+  @override
+  Future<Person> person(String id) async => (await publicProfile(id)).person;
+
+  @override
+  Future<PublicProfile> publicProfile(String id) async {
+    final Json c;
+    try {
+      c = await api.map('/creators/$id');
+    } on ApiException catch (e) {
+      if (e.status != 404) rethrow;
+      return _publicBrand(id);
+    }
+    final work = api.list('/creators/$id/portfolio');
+    final content = api.map('/creators/$id/content');
+    final written = api.list('/creators/$id/reviews');
+    await Future.wait([work, content, written]);
+    final person = creatorPerson(
+      c,
+      er: _engagement((await content).rows('accounts')),
+      portfolio: _portfolio(await work),
+    );
+    return PublicProfile(
+      person,
+      rating: c.decimal('rating_avg'),
+      completedGigs: '${c.count('completed_gigs')}',
+      reviews: [for (final r in await written) _review(r, '', '', '')],
+    );
+  }
+
+  Future<PublicProfile> _publicBrand(String id) async {
+    final b = await api.map('/brands/$id');
+    final open = [
+      for (final c in await _public())
+        if (c.brand.id == id) c,
+    ];
+    final person = brandPerson(b, campaigns: open.length);
+    return PublicProfile(
+      person,
+      openCampaigns: [for (final c in open) Campaign.by(person, c)],
+    );
+  }
+
+  Review _review(Json r, String title, String person, String photo) => Review(
+    title,
+    person,
+    photo,
+    r.count('rating').toDouble(),
+    r.str('feedback'),
+  );
+
+  @override
+  Future<Counts> counts(Role role) async {
+    final c = await api.map('/me/counts');
+    return Counts(
+      chats: c.count('chats'),
+      notices: c.count('notices'),
+      work: c.count('work'),
+      toFix: c.count('to_fix'),
+      payouts: c.count('payouts'),
+      reports: c.count('reports'),
+    );
+  }
+
+  // Social accounts -----------------------------------------------------------
+
+  final _accountIds = <Platform, String>{};
+  final _followers = <Platform, int>{};
+
+  @override
+  Future<List<SocialAccount>> accounts() async {
+    final all = (await api.map('/creators/me/social/accounts'))
+        .rows('accounts');
+    _accountIds.clear();
+    _followers.clear();
+    return [
+      for (final p in Platform.values)
+        _account(
+          p,
+          all
+              .where(
+                (a) => a.str('platform') == p.name && a.str('status') != 'none',
+              )
+              .firstOrNull,
+        ),
+    ];
+  }
+
+  SocialAccount _account(Platform p, Json? a) {
+    if (a == null) return SocialAccount(p);
+    _accountIds[p] = a.str('id');
+    _followers[p] = a.count('followers');
+    final er = a.decimal('engagement_rate');
+    return SocialAccount(
+      p,
+      handle: '@${a.str('username')}',
+      followers: shortCount(a.count('followers')),
+      er: er == null ? '–' : percent(er),
+    );
+  }
+
+  @override
+  Future<CreatorInsights> insights() async {
+    final i = await api.map('/creators/me/insights');
+    final list = await accounts();
+    final total = list.fold(0, (a, x) => a + (_followers[x.platform] ?? 0));
+    final er = _engagement(i.rows('accounts'));
+    return CreatorInsights(
+      accounts: list,
+      followers: shortCount(total),
+      er: er == null ? '–' : percent(er),
+      history: [
+        for (final d in i.rows('daily_analytics'))
+          (DateTime.parse(d.str('date')), d.count('followers')),
+      ],
+      top: [
+        for (final c in i.rows('top_content').take(4))
+          Work(
+            api.link(c.text('thumbnail_url')),
+            shortCount(c.count('likes')),
+            title: c.str('caption', 'Your post'),
+            comments: shortCount(c.count('comments')),
+            link: c.str('url'),
+          ),
+      ],
+    );
+  }
+
+  /// Looking up an account can take a while on the platform's side.
+  static const _slow = Duration(seconds: 90);
+
+  Future<SocialAccount> _lookUp(Platform p) async =>
+      (await accounts()).firstWhere((a) => a.platform == p);
+
+  @override
+  Future<SocialAccount> connect(
+    Platform platform,
+    String handle,
+  ) => change(() async {
+    await api.write(
+      'POST',
+      '/creators/me/social/connect',
+      query: {
+        'platform': platform.name,
+        'username': handle.replaceFirst('@', ''),
+        'wait': true,
+      },
+      wait: _slow,
+    );
+    final a = await _lookUp(platform);
+    if (!a.connected) {
+      throw const ApiException(
+        'We couldn’t find that account. Check the name and that it is public.',
+      );
+    }
+    return a;
+  });
+
+  @override
+  Future<SocialAccount> refresh(Platform platform) => change(() async {
+    await api.write(
+      'POST',
+      '/creators/me/social/refresh',
+      query: {'platform': platform.name, 'wait': true},
+      wait: _slow,
+    );
+    return _lookUp(platform);
+  });
+
+  @override
+  Future<void> remove(Platform platform) => change(() async {
+    if (_accountIds[platform] == null) await accounts();
+    final id = _accountIds[platform];
+    if (id != null) await api.delete('/creators/me/social/accounts/$id');
+  });
+
+  // Home ----------------------------------------------------------------------
+
+  /// Videos sent to Create and earn, from the earn part.
+  Future<List<EarnVideo>> myEarnVideos();
+
+  @override
+  Future<CreatorHomeData> creatorHome() async {
+    if (api.tokens.tokens == null) {
+      // A guest sees what is open to everyone.
+      final open = await _public();
+      final brands = {for (final c in open.reversed) c.brand.id: c};
+      return CreatorHomeData(
+        stories: [
+          for (final c in brands.values.toList().reversed)
+            Story(c.brand, campaignId: c.id),
+        ],
+        next: const [],
+        feed: [for (final c in open) CampaignItem(c)],
+      );
+    }
+    final home = await api.map('/creators/me/home');
+    final campaigns = [for (final c in home.rows('campaigns')) campaignFrom(c)];
+    final work = [
+      for (final w in home.rows('work'))
+        PostItem(
+          author: creatorPerson(w.child('creator') ?? Json()),
+          forBrand: '',
+          photo: api.link(w.text('image_url')),
+          caption: w.str('description'),
+          likes: '',
+          comments: '',
+        ),
+    ];
+    final brands = [for (final b in home.rows('new_brands')) brandPerson(b)];
+    // A campaign, then something else, so the page never feels like a list.
+    final sections = [
+      if (home.rows('earn').isNotEmpty) HomeSection.earn,
+      HomeSection.tips,
+      if (brands.isNotEmpty) HomeSection.newBrands,
+      HomeSection.share,
+    ];
+    final feed = <FeedItem>[];
+    for (
+      var i = 0;
+      i < campaigns.length || i < work.length || i < sections.length;
+      i++
+    ) {
+      if (i < sections.length) feed.add(SectionItem(sections[i]));
+      if (i < campaigns.length) feed.add(CampaignItem(campaigns[i]));
+      if (i < work.length) feed.add(work[i]);
+    }
+    return CreatorHomeData(
+      stories: [
+        for (final s in home.rows('stories'))
+          if (s.rows('campaigns').firstOrNull case final first?)
+            Story(
+              brandPerson(s.child('brand') ?? Json()),
+              campaignId: first.str('id'),
+              fresh: s.flag('fresh'),
+            ),
+      ],
+      next: [for (final n in home.rows('next')) _step(n)],
+      newBrands: brands,
+      feed: feed,
+    );
+  }
+
+  NextStep _step(Json n) {
+    final photo = api.link(n.text('thumbnail_url'));
+    final title = n.str('title');
+    return switch (n.str('kind')) {
+      'withdraw' => NextStep(
+        'Withdraw your money',
+        '${tsh(n.count('amount'))} is ready',
+        '/c/withdraw',
+      ),
+      'fix_video' => NextStep(
+        'Fix your video',
+        title,
+        '/c/earn/${n.str('earn_campaign_id')}/video',
+        photo: photo,
+        icon: NextIcon.edit,
+      ),
+      'send_work' => NextStep(
+        'Send your work',
+        title,
+        '/c/work/${n.str('campaign_id')}',
+        photo: photo,
+        icon: NextIcon.plus,
+      ),
+      _ => NextStep(
+        'Fix your work',
+        title,
+        '/c/work/${n.str('campaign_id')}',
+        photo: photo,
+        icon: NextIcon.edit,
+      ),
+    };
+  }
+
+  @override
+  Future<void> seeStories(String brandId) =>
+      change(() => api.post('/creators/me/stories/$brandId/seen'));
+
+  @override
+  Future<List<GrowthTip>> tips() async {
+    const covers = {
+      'proposal': Photos.joel,
+      'portfolio': Photos.limeCase,
+      'price': Photos.joJackson,
+      'filming': Photos.reach,
+      'profile': Photos.joyce,
+      'delivery': Photos.laptop,
+      'earn': Photos.goldenHour,
+      'growth': Photos.friends,
+    };
+    return [
+      for (final t in await api.list('/growth-tips'))
+        GrowthTip(
+          covers[t.str('topic')] ?? Photos.coffee,
+          t.str('title'),
+          t.strings('steps'),
+          t.str('action'),
+          switch (t.str('opens')) {
+            'campaigns' => '/c/campaigns',
+            'portfolio' => '/c/portfolio/add',
+            'price' => '/c/price',
+            'profile' => '/c/profile/edit',
+            'socials' => '/c/socials',
+            'earn' => '/c/earn',
+            'work' => '/c/work',
+            _ => '/c',
+          },
+        ),
+    ];
+  }
+
+  final _noticeIds = Expando<String>();
+
+  @override
+  Future<List<Notice>> notices(Role role) async => [
+    for (final n in await api.list('/notifications', {'limit': 100}))
+      _notice(role, n),
+  ];
+
+  Notice _notice(Role role, Json n) {
+    final type = n.str('type');
+    final (kind, action) = switch (type) {
+      'accepted' || 'approved' => (NoticeKind.accepted, 'Open'),
+      'escrow' => (NoticeKind.secured, 'View'),
+      'message' => (NoticeKind.message, 'Reply'),
+      'payment' => (NoticeKind.money, 'View'),
+      'revision' => (NoticeKind.revision, 'Fix'),
+      'deliverable' => (NoticeKind.revision, 'Open'),
+      'review' => (NoticeKind.review, 'Read'),
+      _ => (NoticeKind.alert, 'Open'),
+    };
+    final at = n.time('created_at');
+    final when = ago(at), text = n.str('description');
+    final notice = Notice(
+      kind,
+      n.str('title'),
+      text.isEmpty ? when : '$text · $when',
+      '',
+      action,
+      appRoute(role, n.str('href')),
+      unread: !n.flag('read'),
+      needsAction: !n.flag('read') && n.str('priority') == 'attention',
+      today: at != null && daysAgo(at) == 0,
+    );
+    _noticeIds[notice] = n.str('id');
+    return notice;
+  }
+
+  @override
+  Future<void> readNotice(Role role, Notice notice) async {
+    final id = _noticeIds[notice];
+    if (id == null || !notice.unread) return;
+    await change(() => api.patch('/notifications/$id/read'));
+  }
+
+  @override
+  Future<void> readNotices(Role role) =>
+      change(() => api.post('/notifications/read-all'));
+
+  /// A creator sees creators with work on the home page and brands that have
+  /// campaigns. The full list of creators is for brands.
+  @override
+  Future<List<Person>> people() async {
+    final me = await whoAmI();
+    final found = <String, Person>{};
+    for (final c in await _public()) {
+      found[c.brand.id] = c.brand;
+    }
+    if (me.str('role') == 'creator') {
+      final home = await api.map('/creators/me/home');
+      for (final w in home.rows('work')) {
+        final p = creatorPerson(w.child('creator') ?? Json());
+        found[p.id] = Person(
+          id: p.id,
+          name: p.name,
+          handle: p.handle,
+          photo: p.photo,
+          verified: p.verified,
+        );
+      }
+    } else {
+      final all = await api.all(
+        me.str('role') == 'admin' ? '/creators/admin/list' : '/creators',
+        {'limit': 50},
+      );
+      for (final c in all) {
+        final p = creatorPerson(c);
+        found[p.id] = p;
+      }
+    }
+    return found.values.toList();
+  }
+
+  @override
+  Future<List<Review>> reviews() async {
+    final mine = await api.list('/reviews/me');
+    final jobs = {
+      for (final a in await api.list('/applications/mine'))
+        a.str('campaign_id'): a.str('campaign_title'),
+    };
+    return each(mine, (r) async {
+      final who = await brand(r.str('reviewer_id'));
+      return _review(
+        r,
+        jobs[r.str('campaign_id')] ?? 'Campaign',
+        who.name,
+        who.photo,
+      );
+    });
+  }
+
+  // Campaigns -----------------------------------------------------------------
+
+  Future<List<Campaign>> _public() async => [
+    for (final c in await pages('/campaigns/public'))
+      if (c.str('status') == 'OPEN') campaignFrom(c),
+  ];
+
+  @override
+  Future<List<Campaign>> open() => _public();
+
+  @override
+  Future<Campaign> byId(String id) async {
+    if (api.tokens.tokens != null) return campaign(id);
+    // Without an account only the open campaigns can be read.
+    final open = (await _public()).where((c) => c.id == id).firstOrNull;
+    return open ??
+        (throw const ApiException('This campaign is not open any more.'));
+  }
+
+  // Work ----------------------------------------------------------------------
+
+  /// What was sent for each campaign, to change it later.
+  final _deliveries = <String, String>{};
+
+  @override
+  Future<List<Job>> jobs() async {
+    final parts = [
+      api.list('/applications/mine', {'limit': 100}),
+      api.list('/deliverables/mine'),
+      api.list('/escrow/mine'),
+    ];
+    final fees = rates();
+    await Future.wait([...parts, fees]);
+    final [applied, sent, funds] = await Future.wait(parts);
+    final work = {for (final d in sent) d.str('campaign_id'): d};
+    final paid = {for (final e in funds) e.str('campaign_id'): e};
+    _deliveries
+      ..clear()
+      ..addAll({for (final d in sent) d.str('campaign_id'): d.str('id')});
+    return each(applied, (a) async {
+      final id = a.str('campaign_id');
+      Campaign c;
+      try {
+        c = await campaign(id);
+      } on ApiException {
+        // A campaign that was taken down still belongs to the job.
+        c = campaignFrom({
+          'id': id,
+          'title': a['campaign_title'],
+          'brand_id': a['brand_id'],
+          'brand_name': a['brand_name'],
+        });
+      }
+      return _job(a, c, work[id], paid[id]);
+    });
+  }
+
+  Job _job(Json a, Campaign c, Json? d, Json? fund) {
+    final money = fund?.str('status') ?? '';
+    final status = switch ((a.str('status'), d?.str('status'))) {
+      ('REJECTED', _) => JobStatus.notChosen,
+      ('PENDING', _) => JobStatus.pending,
+      (_, 'SUBMITTED') => JobStatus.review,
+      (_, 'REVISION_REQUESTED') => JobStatus.revision,
+      (_, 'APPROVED') => JobStatus.approved,
+      _ => JobStatus.accepted,
+    };
+    // Work starts once the brand's money is held.
+    final funded = !const {'', 'initiated', 'cancelled'}.contains(money);
+    return Job(
+      id: a.str('id'),
+      campaign: c,
+      price: fund?.count('amount_total') ?? a.count('price_bid'),
+      status: status,
+      funded: funded,
+      idea: a.str('proposal'),
+      pastWork: [
+        for (final w in a.rows('past_work'))
+          api.link(w.text('image_url') ?? w.text('url')),
+      ],
+      when: switch (status) {
+        JobStatus.pending ||
+        JobStatus.notChosen => 'sent ${daysAgoText(a.time('applied_at'))}',
+        JobStatus.accepted when !funded => 'waiting for the brand’s payment',
+        JobStatus.accepted =>
+          c.deadline.isEmpty ? 'ready to start' : 'due ${c.closes}',
+        JobStatus.approved =>
+          'approved ${daysAgoText(fund?.time('released_at') ?? d?.time('updated_at'))}',
+        JobStatus.revision => 'asked ${daysAgoText(d?.time('updated_at'))}',
+        JobStatus.review =>
+          (d?.count('version', 1) ?? 1) > 1
+              ? 'version ${d!.count('version')} sent ${daysAgoText(d.time('submitted_at'))}'
+              : 'sent ${daysAgoText(d?.time('submitted_at'))}',
+      },
+      change: status == JobStatus.revision ? d?.text('revision_notes') : null,
+      changeTopics: d?.strings('revision_topics') ?? const [],
+      changeFile: d?.text('revision_file_url') == null
+          ? null
+          : api.link(d!.text('revision_file_url')),
+      note: d?.str('description') ?? '',
+      postedOn: d?.str('posted_on') ?? '',
+      link: d?.str('content_link') ?? '',
+      files: d == null ? const [] : _files(d),
+      version: d?.count('version', 1) ?? 1,
+      earlier: [
+        for (final e in d?.rows('earlier') ?? const <Json>[]) _files(e),
+      ],
+    );
+  }
+
+  final _fileKeys = <String, String>{};
+
+  List<String> _files(Json d) => [
+    for (final f in d.rows('files'))
+      _remember(api.link(f.text('url')), f.str('key')),
+    if (d.rows('files').isEmpty) ?d.text('url'),
+  ];
+
+  /// Links to private files change each time, so the last key behind one is
+  /// kept to send the same file again.
+  String _remember(String url, String key) {
+    if (key.isNotEmpty) _fileKeys[url] = key;
+    return url;
+  }
+
+  @override
+  Future<Job?> job(String campaignId) async =>
+      (await jobs()).where((j) => j.campaign.id == campaignId).firstOrNull;
+
+  @override
+  Future<void> apply(
+    Campaign campaign,
+    int price,
+    String idea, {
+    List<String> pastWork = const [],
+  }) => change(() async {
+    if (_owners[Role.creator] == null) await me(Role.creator);
+    await api.post('/campaigns/${campaign.id}/applications', {
+      'proposal': idea,
+      'price_bid': price,
+      'past_work_ids': [
+        for (final w in ownerProfile(Role.creator).portfolio)
+          if (pastWork.contains(w.photo)) ?_workIds[w],
+      ],
+    });
+  });
+
+  @override
+  Future<void> submit(
+    String campaignId,
+    List<String> files, {
+    String note = '',
+    String postedOn = '',
+    String link = '',
+  }) => change(() async {
+    final body = {
+      'file_keys': [
+        for (final f in files)
+          if (isLocalAttachment(f))
+            await sendFile(f, 'deliverable')
+          else
+            ?_fileKeys[f],
+      ],
+      'description': note,
+      if (link.isNotEmpty)
+        'content_link': link.startsWith('http') ? link : 'https://$link',
+      if (postedOn.isNotEmpty) 'posted_on': postedOn,
+    };
+    if (!_deliveries.containsKey(campaignId)) await jobs();
+    final id = _deliveries[campaignId];
+    await (id == null
+        ? api.post('/campaigns/$campaignId/deliverables', body)
+        : api.patch('/deliverables/$id', body));
+  });
+
+  // Money ---------------------------------------------------------------------
+
+  static MoveStatus moveStatus(String s) => switch (s) {
+    'completed' || 'paid' || 'released' => MoveStatus.done,
+    'failed' || 'rejected' || 'cancelled' || 'expired' => MoveStatus.rejected,
+    _ => MoveStatus.pending,
+  };
+
+  String referenceOf(String id) =>
+      'KRT-${id.replaceAll('-', '').substring(0, 6).toUpperCase()}';
+
+  MoneyMove _withdrawal(Json w) {
+    final at = w.time('created_at');
+    final to = w['destination_details'];
+    final bank = to is Map ? Json.from(to) : Json();
+    final phone = w.str('phone', bank.str('phone'));
+    final status = moveStatus(w.str('status'));
+    final name = bank.str('bank_name', networkOf(phone));
+    return MoneyMove(
+      id: w.str('id'),
+      kind: MoveKind.withdrawal,
+      title: name,
+      party: bank.text('account_number') ?? phoneText(phone),
+      amount: w.count('amount'),
+      day: dayTitle(at),
+      date: fullTime(at),
+      time: at == null ? '' : clock(at),
+      status: status,
+      reference: referenceOf(w.str('id')),
+      note: switch (status) {
+        MoveStatus.done => 'Paid to your $name.',
+        MoveStatus.rejected => w.str(
+          'rejection_reason',
+          'It didn’t go through. The money is back in your balance.',
+        ),
+        MoveStatus.pending => 'Krietas is checking it.',
+      },
+    );
+  }
+
+  @override
+  Future<Wallet> wallet() async {
+    final earnings = api.map('/creators/me/earnings');
+    final target = api.get('/me/payment-destination');
+    final parts = [
+      api.list('/creators/me/withdrawals', {'limit': 100}),
+      api.list('/escrow/mine'),
+      api.list('/payments/mine', {'limit': 200}),
+      api.list('/earn/videos/mine'),
+    ];
+    await Future.wait([earnings, target, ...parts, rates()]);
+    final e = await earnings;
+    final saved = await target;
+    final [out, funds, payments, videos] = await Future.wait(parts);
+    Fees.now = Fees.now.copyWith(
+      minWithdrawal: e.count('min_withdrawal', Fees.now.minWithdrawal),
+    );
+    final moves = <(DateTime, MoneyMove)>[
+      for (final w in out)
+        (w.time('created_at') ?? DateTime.now(), _withdrawal(w)),
+      for (final f in funds)
+        if (f.str('status') == 'released')
+          (
+            f.time('released_at') ?? DateTime.now(),
+            _received(
+              f.str('id'),
+              f.str('campaign_title', 'Campaign'),
+              f.str('brand_name', 'Brand'),
+              f.count('creator_payout'),
+              f.count('amount_total'),
+              f.time('released_at'),
+            ),
+          ),
+      for (final v in videos)
+        if (v.time('paid_at') case final at?)
+          (
+            at,
+            _received(
+              v.str('id'),
+              v.str('campaign_title', 'Create and earn'),
+              'Create and earn',
+              v.count('earned'),
+              v.count('earned'),
+              at,
+              photo: api.link(
+                v.text('thumbnail_url') ?? v.text('campaign_thumbnail_url'),
+              ),
+            ),
+          ),
+      for (final p in payments)
+        if (p.str('direction') == 'inbound')
+          (
+            p.time('created_at') ?? DateTime.now(),
+            MoneyMove(
+              id: p.str('id'),
+              kind: MoveKind.payment,
+              title: p.str('title', 'Payment'),
+              party: p.str('method', 'Mobile money'),
+              amount: p.count('amount'),
+              gross: p.count('amount'),
+              day: dayTitle(p.time('created_at')),
+              date: fullTime(p.time('created_at')),
+              status: moveStatus(p.str('status')),
+              reference: p.str('receipt_number', referenceOf(p.str('id'))),
+            ),
+          ),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+
+    // The last six months, as parts of the best one.
+    final now = DateTime.now();
+    final months = [
+      for (var i = 5; i >= 0; i--) DateTime(now.year, now.month - i),
+    ];
+    final sums = [
+      for (final month in months)
+        moves
+            .where(
+              (x) =>
+                  x.$2.kind == MoveKind.received &&
+                  x.$1.year == month.year &&
+                  x.$1.month == month.month,
+            )
+            .fold(0, (a, x) => a + x.$2.amount),
+    ];
+    final best = sums.fold(1, (a, b) => a > b ? a : b);
+    final to = saved is Map ? Json.from(saved) : Json();
+    final kyc = to.isEmpty ? (await api.map('/kyc/me')) : Json();
+    final phone = to.str(
+      'phone',
+      (kyc.child('submission') ?? kyc).child('creator_kyc')?.str('phone') ?? '',
+    );
+    return Wallet(
+      available: e.count('available'),
+      held: e.count('in_escrow'),
+      total: e.count('lifetime_earnings'),
+      onTheWay: e.count('pending_withdrawal'),
+      month: sums.last,
+      paid: moves
+          .where(
+            (x) =>
+                x.$2.kind == MoveKind.withdrawal &&
+                x.$2.status == MoveStatus.done,
+          )
+          .fold(0, (a, x) => a + x.$2.amount),
+      months: [
+        for (final (i, month) in months.indexed)
+          (monthName(month).substring(0, 3), sums[i] / best),
+      ],
+      moves: [for (final x in moves) x.$2],
+      bank: to.str('method') == 'bank_transfer'
+          ? (
+              name: to.str('bank_name'),
+              holder: to.str('account_name'),
+              account: to.str('account_number'),
+            )
+          : null,
+      network: to.str('network', networkOf(phone)),
+      phone: phoneText(phone),
+    );
+  }
+
+  MoneyMove _received(
+    String id,
+    String title,
+    String from,
+    int amount,
+    int gross,
+    DateTime? at, {
+    String photo = '',
+  }) => MoneyMove(
+    id: id,
+    kind: MoveKind.received,
+    title: title,
+    party: from,
+    amount: amount,
+    gross: gross,
+    day: dayTitle(at),
+    date: fullTime(at),
+    time: at == null ? '' : clock(at),
+    photo: photo,
+    reference: referenceOf(id),
+  );
+
+  /// The same request is never sent twice, also when the first answer got lost.
+  String? _request;
+  (int, String)? _requestFor;
+
+  @override
+  Future<MoneyMove> withdraw(int amount, {String twoStep = ''}) =>
+      change(() async {
+        final w = await wallet();
+        final what = (amount, w.payoutAccount);
+        if (_requestFor != what) {
+          _requestFor = what;
+          _request = uuid();
+        }
+        final bank = w.bank;
+        final Json answer;
+        try {
+          answer = Json.from(
+            await api.post('/creators/me/withdraw', {
+              'request_id': _request,
+              'amount': amount,
+              'payment_method': bank == null ? 'mobile_money' : 'bank_transfer',
+              if (bank == null)
+                'phone': phoneDigits(w.phone)
+              else
+                'destination': {
+                  'bank_name': bank.name,
+                  'account_name': bank.holder,
+                  'account_number': bank.account,
+                },
+              if (twoStep.isNotEmpty) 'totp_code': twoStep,
+            }) as Map,
+          );
+        } on ApiException catch (e) {
+          // The API answered, so the next try is a new request.
+          if (e.status >= 400 && e.status < 500) _requestFor = null;
+          rethrow;
+        }
+        _requestFor = null;
+        final id = answer.str('id', answer.str('withdrawal_id'));
+        return (await wallet()).moves.firstWhere(
+          (m) => m.id == id,
+          orElse: () => _withdrawal({
+            'id': id.isEmpty ? uuid() : id,
+            'amount': amount,
+            'phone': w.phone,
+            'status': 'pending',
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+          }),
+        );
+      });
+
+  @override
+  Future<void> cancelWithdrawal(String id) =>
+      change(() => api.delete('/creators/me/withdrawals/$id'));
+
+  @override
+  Future<void> setBank(
+    String name,
+    String holder,
+    String account, {
+    String twoStep = '',
+  }) => change(
+    () => api.put('/me/payment-destination', {
+      'method': 'bank_transfer',
+      'bank_name': name,
+      'account_name': holder,
+      'account_number': account,
+      if (twoStep.isNotEmpty) 'totp_code': twoStep,
+    }),
+  );
+
+  @override
+  Future<void> setNumber(String network, String phone, {String twoStep = ''}) =>
+      change(
+        () => api.put('/me/payment-destination', {
+          'method': 'mobile_money',
+          'network': network,
+          'phone': phoneDigits(phone),
+          if (twoStep.isNotEmpty) 'totp_code': twoStep,
+        }),
+      );
+}
+
+/// Turns an address of the website into a page of the app.
+String appRoute(Role role, String href) {
+  final home = switch (role) {
+    Role.creator => '/c',
+    Role.brand => '/b',
+    Role.admin => '/a',
+  };
+  final uri = Uri.tryParse(href);
+  if (uri == null) return home;
+  final parts = uri.pathSegments.where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty || parts.first != role.name) return home;
+  final page = parts.elementAtOrNull(1) ?? '';
+  final id = parts.elementAtOrNull(2);
+  final rest = id == null ? '' : '/$id';
+  return switch ((role, page)) {
+    (_, 'messages' || 'chats') =>
+      '$home/chats${id == null
+          ? uri.queryParameters['conversation'] == null
+                ? ''
+                : '/${uri.queryParameters['conversation']}'
+          : rest}',
+    (Role.creator, 'campaigns') => '/c/campaigns$rest',
+    (Role.creator, 'applications') => '/c/applications',
+    (Role.creator, 'deliverables') => '/c/work',
+    (Role.creator, 'earn') => '/c/earn$rest',
+    (Role.creator, 'earnings' || 'payments' || 'insights' || 'profile') =>
+      '/c/$page',
+    (Role.creator, 'reviews' || 'invite') => '/c/$page',
+    (Role.brand, 'campaigns') => '/b/campaigns$rest',
+    (Role.brand, 'earn') when id == 'videos' && parts.length > 3 =>
+      '/b/earn/video/${parts[3]}',
+    (Role.brand, 'earn') when id != null => '/b/earn/$id',
+    (Role.brand, 'deliverables' || 'billing' || 'payments' || 'profile') =>
+      '/b/$page',
+    (Role.brand, 'discover' || 'analytics' || 'invite') => '/b/$page',
+    (Role.admin, 'earn') when id == 'videos' && parts.length > 3 =>
+      '/a/earn/video/${parts[3]}',
+    (Role.admin, 'earn') when id != null => '/a/earn/$id',
+    (Role.admin, 'campaigns') when uri.queryParameters['tab'] == 'earn' =>
+      '/a/earn',
+    (Role.admin, 'campaigns') => '/a/campaigns$rest',
+    (Role.admin, 'kyc') => '/a/reviews$rest',
+    (Role.admin, 'escrow') => '/a/funds$rest',
+    (Role.admin, 'emails') => '/a/email',
+    (Role.admin, 'withdrawals' || 'reports') => '/a/$page$rest',
+    (Role.admin, 'transactions' || 'users' || 'insights') => '/a/$page',
+    (_, 'verification') => '$home/verification',
+    (_, 'settings') when id == 'kyc' => '$home/verification',
+    (_, 'settings') => '$home/settings',
+    _ => home,
+  };
+}

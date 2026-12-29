@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -5,19 +7,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/repositories/sample_repositories.dart';
-import '../data/repositories/demo_mobile_money.dart';
 import '../domain/repositories/admin_repository.dart';
 import '../domain/repositories/brand_repository.dart';
 import '../domain/repositories/earn_repository.dart';
+import '../domain/repositories/mobile_money.dart';
 import '../domain/repositories/repositories.dart';
-import '../ui/core/motion.dart';
+import '../ui/core/kit.dart';
 import '../ui/core/theme/app_theme.dart';
 import 'router.dart';
 import 'session.dart';
 import 'public_website.dart';
 import '../data/exports/export_service.dart';
 import '../data/previews/file_preview_service.dart';
-import '../data/uploads/upload.dart';
 import '../data/uploads/local_upload.dart';
 
 /// Connects repositories, session, routes and themes.
@@ -34,7 +35,9 @@ class KrietasApp extends StatefulWidget {
   });
 
   final SettingsRepository settings;
-  final SampleRepositories? repositories;
+
+  /// Sample data when left out.
+  final AppData? repositories;
   final String start;
   final UploadService uploads;
   final ExportService exports;
@@ -46,12 +49,23 @@ class KrietasApp extends StatefulWidget {
 }
 
 class _KrietasAppState extends State<KrietasApp> {
-  late final _data = widget.repositories ?? SampleRepositories();
-  late final _session = Session(widget.settings, _data, _data);
+  late final AppData _data = widget.repositories ?? SampleRepositories();
+  late final _session = Session(widget.settings, _data);
   late final GoRouter _router = buildRouter(_session, start: widget.start);
+  late final StreamSubscription<String> _problems;
+
+  @override
+  void initState() {
+    super.initState();
+    _problems = _data.problems.listen((text) {
+      final overlay = _router.routerDelegate.navigatorKey.currentState?.overlay;
+      if (overlay != null) toastOn(overlay, text, icon: KIcons.help);
+    });
+  }
 
   @override
   void dispose() {
+    _problems.cancel();
     _router.dispose();
     _session.dispose();
     super.dispose();
@@ -64,6 +78,7 @@ class _KrietasAppState extends State<KrietasApp> {
       Provider<UploadService>.value(value: widget.uploads),
       Provider<ExportService>.value(value: widget.exports),
       Provider<FilePreviewService>.value(value: widget.previews),
+      Provider<AppData>.value(value: _data),
       Provider<AuthRepository>.value(value: _data),
       Provider<AccountRepository>.value(value: _data),
       Provider<BrandRepository>.value(value: _data),
@@ -73,9 +88,9 @@ class _KrietasAppState extends State<KrietasApp> {
       Provider<FeedRepository>.value(value: _data),
       Provider<CampaignRepository>.value(value: _data),
       Provider<WorkRepository>.value(value: _data),
-      Provider<DemoMobileMoney>.value(value: _data.mobileMoney),
+      Provider<MobileMoney>.value(value: _data.mobileMoney),
       Provider<MoneyRepository>.value(value: _data),
-      Provider<ChatRepository>.value(value: _data),
+      Provider<ChatRepository>.value(value: _data.messages),
       Provider<DataChanges>.value(value: _data),
       ChangeNotifierProvider.value(value: _session),
     ],

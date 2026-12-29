@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/session.dart';
 import '../../../../domain/models/models.dart';
+import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
 import '../view_models/sign_in_view_model.dart';
 
@@ -290,7 +291,7 @@ class SignInView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (c) => SignInViewModel(c.read()),
+    create: (c) => SignInViewModel(c.read(), isNew: isNew),
     child: Consumer<SignInViewModel>(
       builder: (context, vm, _) =>
           vm.codeSent ? _code(context, vm) : _email(context, vm),
@@ -346,21 +347,13 @@ class SignInView extends StatelessWidget {
 
   Widget _code(BuildContext context, SignInViewModel vm) {
     Future<void> check() async {
-      if (!await vm.check() || !context.mounted) return;
+      final step = await vm.check();
+      if (step == null || !context.mounted) return;
       final campaign = GoRouterState.of(context)
           .uri
           .queryParameters['campaign'];
-      final session = context.read<Session>();
-      if (isNew) {
-        session.entryCampaign = campaign;
-        context.go('/setup/role');
-      } else {
-        final router = GoRouter.of(context);
-        await session.signIn(roleForEmail(vm.email));
-        if (campaign != null && session.role == Role.creator) {
-          router.go('/c/campaigns/${Uri.encodeComponent(campaign)}');
-        }
-      }
+      context.read<Session>().entryCampaign = campaign;
+      await followSignIn(context, step);
     }
 
     return AuthPage(
@@ -443,13 +436,23 @@ void moreWaysToSignIn(BuildContext context) => showSheet(
   ]),
 );
 
-/// Until the API says who someone is, the start of the email picks the account:
-/// "brand@…" opens the brand app and "admin@…" the admin app.
-Role roleForEmail(String email) => email.startsWith('brand')
-    ? Role.brand
-    : email.startsWith('admin')
-    ? Role.admin
-    : Role.creator;
+/// Goes where the answer to a code leads.
+Future<void> followSignIn(BuildContext context, SignInStep step) async {
+  final router = GoRouter.of(context), session = context.read<Session>();
+  switch (step) {
+    case WrongCode():
+      return;
+    case NeedsTwoStep():
+      router.push('/login/authenticator');
+    case NeedsSetup():
+      router.go('/setup/role');
+    case SignedIn(:final role):
+      await session.signIn(role);
+      if (session.entryCampaign != null) {
+        router.go(session.finishEntry(session.home));
+      }
+  }
+}
 
 class AuthenticatorView extends StatefulWidget {
   const AuthenticatorView({super.key});
@@ -460,19 +463,43 @@ class AuthenticatorView extends StatefulWidget {
 
 class _AuthenticatorViewState extends State<AuthenticatorView> {
   String _code = '';
+  bool _busy = false, _wrong = false;
 
-  void _done() => context.read<Session>().signIn(Role.creator);
+  Future<void> _done([String? backup]) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    SignInStep? step;
+    await worked(() async {
+      step = await context.read<AuthRepository>().checkTwoStep(backup ?? _code);
+    }());
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _wrong = step is WrongCode;
+    });
+    if (step case final step?) await followSignIn(context, step);
+  }
 
   @override
   Widget build(BuildContext context) => AuthPage(
     title: 'One more step',
     sub: 'Enter the code from your authenticator app, or a backup code.',
     children: [
-      CodeBoxes(6, _code, (v) {
-        setState(() => _code = v);
+      CodeBoxes(6, _code, wrong: _wrong, (v) {
+        setState(() {
+          _code = v;
+          _wrong = false;
+        });
         if (v.length == 6) _done();
       }),
-      Btn('Verify and sign in', _done, enabled: _code.length == 6),
+      if (_wrong)
+        KText(
+          'That code didn’t match. Check it and try again.',
+          m(14),
+          color: context.k.amberText,
+          align: TextAlign.center,
+        ),
+      Btn('Verify and sign in', _done, enabled: _code.length == 6, busy: _busy),
       Btn('Use a backup code', _backup, kind: BtnKind.outline),
       LinkText('', 'Back to sign in', () => goBack(context, '/login')),
     ],
@@ -494,8 +521,8 @@ class _AuthenticatorViewState extends State<AuthenticatorView> {
         ),
         Btn('Sign in', () {
           Navigator.pop(sheet);
-          _done();
-        }, enabled: text.length >= 8),
+          _done(text.trim());
+        }, enabled: text.trim().length >= 8),
       ]),
     );
   });

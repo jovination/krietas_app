@@ -1,11 +1,12 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
-import '../../../../data/services/sample_data.dart';
 import '../../../../data/services/sample_earn.dart';
 import '../../../../domain/models/earn.dart';
+import '../../../../domain/models/models.dart';
+import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
-import '../../account/views/invite_views.dart';
 
 /// Campaigns that pay for every view, side by side.
 class EarnCarousel extends StatelessWidget {
@@ -127,12 +128,14 @@ class _EarnCard extends StatelessWidget {
 
 /// Three short reads.
 class TipsCard extends StatelessWidget {
-  const TipsCard({super.key});
+  const TipsCard(this.tips, {super.key});
+
+  final List<GrowthTip> tips;
 
   @override
   Widget build(BuildContext context) => KCard([
     const TitleSub('Growth tips', 'Short reads you can use today', size: 18),
-    for (final (i, t) in SampleEarn.tips.indexed)
+    for (final (i, t) in tips.indexed)
       Tap(
         label: t.title,
         onTap: () => context.push('/c/tips/${i + 1}'),
@@ -156,7 +159,9 @@ class TipsCard extends StatelessWidget {
 }
 
 class NewBrandsCard extends StatelessWidget {
-  const NewBrandsCard({super.key});
+  const NewBrandsCard(this.brands, {super.key});
+
+  final List<Person> brands;
 
   @override
   Widget build(BuildContext context) {
@@ -176,7 +181,7 @@ class NewBrandsCard extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           children: [
-            for (final p in Sample.newBrands)
+            for (final p in brands)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Tap(
@@ -206,11 +211,13 @@ class NewBrandsCard extends StatelessWidget {
 
 /// The invite card in the look of krietas.com.
 class ShareEarnCard extends StatelessWidget {
-  const ShareEarnCard({super.key});
+  const ShareEarnCard(this.invites, {super.key});
+
+  final Invites invites;
 
   @override
   Widget build(BuildContext context) {
-    final link = InviteData.creator.link;
+    final link = invites.link;
     return KCard(
       color: const Color(0xFF183302),
       gap: 18,
@@ -233,7 +240,7 @@ class ShareEarnCard extends StatelessWidget {
           ),
         ),
         KText(
-          'Earn up to TSH 5,250 for each person you invite when they sign up, complete their profile and earn a verified badge.',
+          'Earn up to ${tsh(invites.reward)} for each person you invite when they sign up, complete their profile and earn a verified badge.',
           r(16),
           color: Colors.white,
         ),
@@ -266,7 +273,12 @@ class ShareEarnCard extends StatelessWidget {
         ),
         Btn(
           'Share',
-          () => shareSheet(context, link: link, sub: 'Your invite link'),
+          () => shareSheet(
+            context,
+            link: link,
+            sub: 'Your invite link',
+            photo: Photos.reach,
+          ),
         ),
       ],
     );
@@ -285,9 +297,7 @@ class TipView extends StatefulWidget {
 }
 
 class _TipViewState extends State<TipView> {
-  late final _pages = PageController(
-    initialPage: (widget.first - 1).clamp(0, SampleEarn.tips.length - 1),
-  );
+  late final _pages = PageController(initialPage: widget.first - 1);
 
   @override
   void dispose() {
@@ -296,14 +306,20 @@ class _TipViewState extends State<TipView> {
   }
 
   @override
-  Widget build(BuildContext context) => LightStatusBar(
+  Widget build(BuildContext context) => LoadPage(
+    load: context.read<FeedRepository>().tips,
+    placeholder: SampleEarn.tips,
+    builder: (context, tips, _) => _page(context, tips),
+  );
+
+  Widget _page(BuildContext context, List<GrowthTip> tips) => LightStatusBar(
     scrim: true,
     child: Scaffold(
       backgroundColor: Colors.black,
       body: PageView(
         controller: _pages,
         children: [
-          for (final (i, t) in SampleEarn.tips.indexed)
+          for (final (i, t) in tips.indexed)
             Photo(
               t.photo,
               shade: Shades.moment,
@@ -323,7 +339,7 @@ class _TipViewState extends State<TipView> {
                           children: [
                             Expanded(
                               child: KText(
-                                'Growth tip ${i + 1} of ${SampleEarn.tips.length}',
+                                'Growth tip ${i + 1} of ${tips.length}',
                                 b(14),
                                 color: Colors.white,
                               ),

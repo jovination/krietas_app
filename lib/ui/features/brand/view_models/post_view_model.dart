@@ -70,10 +70,13 @@ class PostViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// One id for all tries, so a second tap doesn't post it twice.
+  late final String _id = _from == null || again
+      ? 'c${DateTime.now().millisecondsSinceEpoch}'
+      : _from.id;
+
   Campaign get campaign => Campaign(
-    id: _from == null || again
-        ? 'c${DateTime.now().millisecondsSinceEpoch}'
-        : _from.id,
+    id: _id,
     title: title.trim().isEmpty ? 'New campaign' : title.trim(),
     brand: brand,
     photo: photo,
@@ -94,16 +97,19 @@ class PostViewModel extends ChangeNotifier {
   Future<void> save({required bool draft}) async {
     change(() => busy = true);
     final c = campaign;
-    await _repo.saveCampaign(
-      BrandCampaign(
-        id: c.id,
-        campaign: c,
-        places: places,
-        daysLeft: daysLeft,
-        stage: draft ? CampaignStage.draft : CampaignStage.review,
-        note: draft ? 'Not posted' : 'Sent today',
-      ),
-    );
-    change(() => busy = false);
+    try {
+      await _repo.saveCampaign(
+        BrandCampaign(
+          id: c.id,
+          campaign: c,
+          places: places,
+          daysLeft: daysLeft,
+          stage: draft ? CampaignStage.draft : CampaignStage.review,
+          note: draft ? 'Not posted' : 'Sent today',
+        ),
+      );
+    } finally {
+      change(() => busy = false);
+    }
   }
 }

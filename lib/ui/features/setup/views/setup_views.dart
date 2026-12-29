@@ -58,9 +58,19 @@ class ChooseRoleView extends StatelessWidget {
           vm.role == Role.creator
               ? 'Continue as a creator'
               : 'Continue as a brand',
-          () => context.push(
-            vm.role == Role.creator ? '/setup/profile' : '/setup/brand',
-          ),
+          () async {
+            if (vm.busy) return;
+            vm.change((v) => v.busy = true);
+            final done = await worked(
+              context.read<AuthRepository>().chooseRole(vm.role),
+            );
+            vm.change((v) => v.busy = false);
+            if (!done || !context.mounted) return;
+            context.push(
+              vm.role == Role.creator ? '/setup/profile' : '/setup/brand',
+            );
+          },
+          busy: vm.busy,
         ),
       ],
       children: [
@@ -384,7 +394,8 @@ class SetupReadyView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = context.read<Session>();
-    Future<void> finish() async {
+    Future<bool> finish() => worked(() async {
+      final auth = context.read<AuthRepository>();
       final vm = context.read<SetupViewModel>();
       final accounts = context.read<AccountRepository>();
       await context.read<ProfileRepository>().editOwner(
@@ -411,8 +422,9 @@ class SetupReadyView extends StatelessWidget {
           ),
         );
       }
+      await auth.finishSetup();
       await session.signIn(Role.creator);
-    }
+    }());
 
     return MomentPage(
       photo: Photos.hero,
@@ -422,13 +434,17 @@ class SetupReadyView extends StatelessWidget {
           : 'Your profile is live and campaigns are open. Verification is under review.',
       action: 'Browse campaigns',
       onAction: () async {
-        await finish();
-        if (context.mounted) context.go(session.finishEntry('/c/campaigns'));
+        if (!await finish() || !context.mounted) return;
+        context.go(session.finishEntry('/c/campaigns'));
       },
       second: 'Go to home',
       onSecond: () async {
-        await finish();
-        if (context.mounted) context.push('/setup/passkey');
+        // Passkeys need the website until the app is linked to it.
+        final next = isSample(context) ? '/setup/passkey' : null;
+        if (!await finish() || !context.mounted) return;
+        next == null
+            ? context.go(session.finishEntry('/c'))
+            : context.push(next);
       },
     );
   }

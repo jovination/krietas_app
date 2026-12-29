@@ -33,6 +33,8 @@ class EarnFit {
   final EarnCampaign campaign;
   final bool verified, followers, category;
   bool get ok => verified && followers && category;
+  ({bool verified, bool followers, bool category}) get rules =>
+      (verified: verified, followers: followers, category: category);
 }
 
 /// Finds the platform a link belongs to, or null when it is something else.

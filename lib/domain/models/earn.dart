@@ -32,6 +32,8 @@ class EarnCampaign {
     this.joined = 0,
     this.counted = 0,
     this.note = '',
+    this.fit,
+    this.held,
   });
 
   /// Krietas pays this for one view.
@@ -50,6 +52,12 @@ class EarnCampaign {
   final List<Platform> platforms;
   final EarnWho who;
   final EarnStage stage;
+
+  /// Which rules the signed-in creator meets, when the API checked them.
+  final ({bool verified, bool followers, bool category})? fit;
+
+  /// Money that is still held, when the API counted it.
+  final int? held;
 
   /// Views are shared equally.
   int get each => views ~/ creators;
@@ -81,6 +89,8 @@ class EarnCampaign {
     joined: joined ?? this.joined,
     counted: counted ?? this.counted,
     note: note ?? this.note,
+    fit: fit,
+    held: held,
   );
 }
 
@@ -108,7 +118,29 @@ class EarnVideo {
     this.file,
     this.topComment = '',
     this.topLikes = 0,
+    this.photo,
+    this.days,
+    this.average = (reacted: 6.1, shares: 80),
+    this.audience = true,
+    this.amount,
   });
+
+  /// The cover of the video itself.
+  final String? photo;
+
+  /// Views that came in on each day, oldest first. Null for sample videos,
+  /// which share one made-up week.
+  final List<(DateTime, int)>? days;
+
+  /// What is usual on Krietas, once there are enough videos to say.
+  final ({double reacted, int shares})? average;
+
+  /// Whether [watched], [fake] and who watched are known. Platforms don't
+  /// share these for someone else's video, so the API has none.
+  final bool audience;
+
+  /// The final amount, once it was paid.
+  final int? amount;
 
   final String id, campaignId, when, link, note, topComment;
   final String? file;
@@ -138,7 +170,7 @@ class EarnVideo {
 
   /// TSH 1 for each view, up to the creator's share of the campaign.
   int earned(EarnCampaign c) =>
-      (views < c.each ? views : c.each) * EarnCampaign.perView;
+      amount ?? (views < c.each ? views : c.each) * EarnCampaign.perView;
 
   EarnVideo decided(
     EarnStatus status, {
@@ -166,6 +198,11 @@ class EarnVideo {
     file: file,
     topComment: topComment,
     topLikes: topLikes,
+    photo: photo,
+    days: days,
+    average: average,
+    audience: audience,
+    amount: amount,
   );
 }
 
@@ -177,9 +214,12 @@ class FoundVideo {
     required this.comments,
     required this.shares,
     required this.length,
+    this.photo,
+    this.author = '',
   });
   final int views, likes, comments, shares;
-  final String length;
+  final String length, author;
+  final String? photo;
 }
 
 /// A short read for creators.

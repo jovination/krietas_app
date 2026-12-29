@@ -49,9 +49,20 @@ abstract interface class UploadService {
 }
 
 String attachmentName(String ref) {
-  if (!ref.startsWith('file:')) return ref;
-  return Uri.parse(ref).pathSegments.last;
+  final uri = Uri.tryParse(ref);
+  if (uri == null || !const {'file', 'http', 'https'}.contains(uri.scheme)) {
+    return ref;
+  }
+  return uri.pathSegments.where((x) => x.isNotEmpty).lastOrNull ?? ref;
 }
+
+/// A file on the web that is not a picture, such as a video or a PDF.
+bool isWebFile(String ref) =>
+    ref.startsWith('http') &&
+    RegExp(
+      r'\.(mp4|mov|m4v|webm|pdf|zip|docx?|txt)$',
+      caseSensitive: false,
+    ).hasMatch(Uri.tryParse(ref)?.path ?? '');
 
 bool isLocalAttachment(String ref) => ref.startsWith('file:');
 bool isImageAttachment(String ref) =>

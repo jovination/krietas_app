@@ -406,7 +406,7 @@ class Photo extends StatelessWidget {
         child: child == null ? null : Opacity(opacity: 0, child: child),
       );
     }
-    if (isLocalAttachment(src) && !isImageAttachment(src)) {
+    if (isWebFile(src) || isLocalAttachment(src) && !isImageAttachment(src)) {
       return Container(
         width: width,
         height: height,
@@ -420,7 +420,38 @@ class Photo extends StatelessWidget {
             child ??
             Semantics(
               label: attachmentName(src),
-              child: const KIcon(KIcons.document, size: 26),
+              child: KIcon(
+                RegExp(
+                      r'\.(mp4|mov|m4v|webm)$',
+                      caseSensitive: false,
+                    ).hasMatch(Uri.tryParse(src)?.path ?? src)
+                    ? KIcons.playFill
+                    : KIcons.document,
+                size: 26,
+              ),
+            ),
+      );
+    }
+    if (src.isEmpty) {
+      // Nobody has added a picture yet.
+      return Container(
+        width: width,
+        height: height,
+        padding: padding,
+        alignment: child == null ? Alignment.center : null,
+        decoration: BoxDecoration(
+          color: shade == null ? context.k.quiet : const Color(0xFF1F2A20),
+          borderRadius: br,
+          border: border,
+        ),
+        child:
+            child ??
+            LayoutBuilder(
+              builder: (context, box) => KIcon(
+                KIcons.profile,
+                size: (box.biggest.shortestSide * .42).clamp(12, 40),
+                color: context.k.muted,
+              ),
             ),
       );
     }
@@ -436,6 +467,8 @@ class Photo extends StatelessWidget {
           image: image,
           fit: BoxFit.cover,
           alignment: align,
+          // A picture that is gone leaves the quiet colour behind it.
+          onError: (_, _) {},
         ),
       ),
     );
@@ -589,7 +622,7 @@ class TitleSub extends StatelessWidget {
             KIcon(KIcons.verifiedFill, size: size + 1, color: Brand.green),
         ],
       ),
-      if (sub != null)
+      if (sub?.isNotEmpty ?? false)
         KText(sub!, r(subSize), color: subColor ?? context.k.muted),
     ],
   );

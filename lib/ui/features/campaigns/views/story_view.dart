@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../view_models/apply_view_model.dart';
 import 'campaign_views.dart';
@@ -233,7 +234,7 @@ class _CampaignStoryViewState extends State<CampaignStoryView> {
   );
 
   Future<void> _apply(Campaign c) async {
-    final vm = ApplyViewModel(context.read<WorkRepository>(), c);
+    final vm = newProposal(context, c);
     final price = await showSheet<int>(
       context,
       'Apply',
@@ -422,14 +423,23 @@ class _ApplySheet extends StatelessWidget {
           hint: 'My mum and I film breakfast every weekend…',
           onChanged: vm.setIdea,
         ),
-        VStack(10, [
-          KText('Show past work', m(15)),
-          TileRow([
-            for (final (p, n) in pastWork)
-              PhotoTile(p, n, vm.past.contains(n), () => vm.togglePast(n)),
+        if (vm.choices.isNotEmpty)
+          VStack(10, [
+            KText('Show past work', m(15)),
+            TileRow([
+              for (final (p, n, key) in vm.choices)
+                PhotoTile(
+                  p,
+                  n,
+                  vm.past.contains(key),
+                  () => vm.togglePast(key),
+                ),
+            ]),
           ]),
-        ]),
-        Fact('You receive after the 5% fee', tsh(vm.split.receives)),
+        Fact(
+          'You receive after the ${plainPercent(CreatorSplit.percent)} fee',
+          tsh(vm.split.receives),
+        ),
         Btn(
           'Send proposal',
           () async {
@@ -442,7 +452,8 @@ class _ApplySheet extends StatelessWidget {
               toast(context, 'You have already applied');
               nav.pop();
             } on Exception {
-              if (context.mounted) {
+              // A real answer was already shown.
+              if (context.mounted && isSample(context)) {
                 toast(context, 'That didn’t send. Try again', icon: KIcons.x);
               }
             }

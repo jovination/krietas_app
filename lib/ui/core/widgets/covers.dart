@@ -83,7 +83,7 @@ class CampaignMini extends StatelessWidget {
             Expanded(
               child: TitleSub(
                 campaign.title,
-                sub ?? '${campaign.brand.name} · due ${campaign.closes}',
+                sub ?? '${campaign.brand.name} · ${campaign.dueText}',
               ),
             ),
           ],

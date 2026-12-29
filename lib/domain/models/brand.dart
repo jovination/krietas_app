@@ -57,8 +57,14 @@ class Proposal {
     this.rating = 4.8,
     this.stage = ProposalStage.pending,
     this.age = 0,
+    this.id = '',
+    this.fundId = '',
+    this.pastWork = const [],
   });
 
+  /// [fundId] names the money of this project, once the creator was accepted.
+  final String id, fundId;
+  final List<Work> pastWork;
   final String campaignId, short, idea;
   final Person creator;
   final int price, age;
@@ -74,6 +80,9 @@ class Proposal {
     rating: rating,
     age: age,
     stage: stage,
+    id: id,
+    fundId: fundId,
+    pastWork: pastWork,
   );
 }
 
@@ -210,8 +219,11 @@ class Business {
     this.brelaFile,
     this.kyc = Kyc.approved,
     this.badge = false,
+    this.instagram = '',
+    this.tiktok = '',
   });
 
+  final String instagram, tiktok;
   final String type, name, address, industry, email, phone, tin, nida, brela;
   final String? tinFile, nidaFile, brelaFile;
   final Kyc kyc;
@@ -231,6 +243,8 @@ class Business {
     String? brela,
     String? Function()? brelaFile,
     Kyc? kyc,
+    String? instagram,
+    String? tiktok,
     bool? badge,
   }) => Business(
     type: type ?? this.type,
@@ -247,6 +261,8 @@ class Business {
     brelaFile: brelaFile == null ? this.brelaFile : brelaFile(),
     kyc: kyc ?? this.kyc,
     badge: badge ?? this.badge,
+    instagram: instagram ?? this.instagram,
+    tiktok: tiktok ?? this.tiktok,
   );
 }
 

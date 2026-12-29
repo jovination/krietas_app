@@ -358,13 +358,21 @@ class Donut extends StatelessWidget {
   final Widget child;
   final double size, stroke;
 
+  /// Long amounts get smaller so they stay inside the ring.
+  Widget get _middle => Center(
+    child: SizedBox.square(
+      dimension: (size - stroke * 2) * .82,
+      child: FittedBox(fit: BoxFit.scaleDown, child: child),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
     child: Skeleton.of(context)
         ? CustomPaint(
             painter: _Donut([(1, context.k.quiet)], stroke, 1),
-            child: Center(child: child),
+            child: _middle,
           )
         : _Values(
             [for (final p in parts) p.$1],
@@ -375,7 +383,7 @@ class Donut extends StatelessWidget {
                   stroke,
                   t,
                 ),
-                child: Center(child: child),
+                child: _middle,
               ),
             ),
           ),

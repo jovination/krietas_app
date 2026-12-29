@@ -3,9 +3,11 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:krietas/data/exports/export_service.dart';
 import 'package:krietas/data/exports/pdf.dart';
 import 'package:krietas/domain/models/models.dart';
+import 'package:krietas/ui/core/kit.dart';
 
 import 'helpers.dart';
 
@@ -139,14 +141,17 @@ void main() {
     await r.close();
   });
 
-  testWidgets('backup codes never claim to be saved', (t) async {
+  testWidgets('backup codes are saved as a PDF', (t) async {
     final files = FixtureExports();
     final r = Robot(t);
-    await r.open(Role.creator, '/c/settings/backup-codes', exports: files);
+    await r.open(Role.creator, '/c/settings', exports: files);
+    GoRouter.of(
+      t.element(find.byType(KPage)),
+    ).push('/c/settings/backup-codes', extra: ['4821-7730', '9914-0265']);
+    await r.settle();
     await r.tap('Download codes');
-    expect(find.text('Codes saved'), findsNothing);
-    expect(files.saved, isEmpty);
-    r.sees('Nothing was saved');
+    expect(files.saved.single.$1, 'krietas-backup-codes.pdf');
+    r.sees('Codes saved');
     await r.close();
   });
 
