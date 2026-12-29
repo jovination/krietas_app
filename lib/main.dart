@@ -13,10 +13,14 @@ import 'data/repositories/sample_repositories.dart';
 import 'data/repositories/settings_repository.dart';
 import 'domain/repositories/repositories.dart';
 
-/// The Krietas API, such as https://krietas.com/api/v1. Set it when building:
-/// flutter run --dart-define=KRIETAS_API=https://krietas.com/api/v1
-/// Without it the app shows sample data.
-const _api = String.fromEnvironment('KRIETAS_API');
+/// The Krietas API. The app uses the live one unless another is set:
+/// flutter run --dart-define=KRIETAS_API=http://127.0.0.1:8000/api/v1
+/// The made-up people and numbers of the design show with:
+/// flutter run --dart-define=KRIETAS_API=sample
+const _api = String.fromEnvironment(
+  'KRIETAS_API',
+  defaultValue: 'https://krietas.com/api/v1',
+);
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -44,7 +48,7 @@ Future<void> _openApp() async {
   try {
     final settings = await DeviceSettings.load();
     final AppData repositories;
-    if (_api.isEmpty) {
+    if (_api == 'sample') {
       repositories = SampleRepositories(
         attachmentStore: await openAttachmentStore(),
       );
