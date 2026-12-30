@@ -280,13 +280,6 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
   Future<void> syncSocial(AdminUser user, Platform platform) => change(() {});
 
   @override
-  Future<MoveStatus> checkMove(String id) => after(
-    () =>
-        _moves.where((m) => m.id == id).firstOrNull?.status ??
-        MoveStatus.rejected,
-  );
-
-  @override
   Future<void> contactLead(Lead lead) => saveLead(
     lead.stage == LeadStage.toContact
         ? lead.copyWith(stage: LeadStage.emailed)

@@ -771,6 +771,11 @@ class PlatformMovesView extends StatelessWidget {
                 groupDigits(m.amount),
                 const StatusBadge('Failed', Tone.bad),
               )
+            else if (m.status == MoveStatus.pending)
+              RowEnd(
+                groupDigits(m.amount),
+                const StatusBadge('Pending', Tone.wait),
+              )
             else
               Row(
                 spacing: 8,
@@ -791,7 +796,6 @@ class PlatformMovesView extends StatelessWidget {
 }
 
 void showPlatformMove(BuildContext context, PlatformMove m) {
-  final failed = m.status == MoveStatus.rejected;
   showSheet(context, null, (sheet) {
     void leave(VoidCallback run) {
       Navigator.pop(sheet);
@@ -802,7 +806,11 @@ void showPlatformMove(BuildContext context, PlatformMove m) {
       Row(
         children: [
           Expanded(child: KText(tsh(m.amount), h(32))),
-          failed ? const StatusBadge('Failed', Tone.bad) : const CheckDot(),
+          switch (m.status) {
+            MoveStatus.rejected => const StatusBadge('Failed', Tone.bad),
+            MoveStatus.pending => const StatusBadge('Pending', Tone.wait),
+            MoveStatus.done => const CheckDot(),
+          },
         ],
       ),
       KCard([
@@ -812,7 +820,11 @@ void showPlatformMove(BuildContext context, PlatformMove m) {
         Fact('Phone', m.phone),
         Fact('Method', m.network),
         const Fact('Provider', 'Snippe'),
-        Fact(failed ? 'Tried' : 'Paid', m.date),
+        Fact(switch (m.status) {
+          MoveStatus.rejected => 'Tried',
+          MoveStatus.pending => 'Started',
+          MoveStatus.done => 'Paid',
+        }, m.date),
       ]),
       Row(
         spacing: 10,
@@ -832,18 +844,6 @@ void showPlatformMove(BuildContext context, PlatformMove m) {
             ),
           ),
         ],
-      ),
-      Btn(
-        'Check with Snippe',
-        () => leave(() async {
-          MoveStatus? now;
-          await worked(() async {
-            now = await _repo(context).checkMove(m.id);
-          }());
-          if (now == null || !context.mounted) return;
-          toast(context, 'Payment checked: ${_said(now!).toLowerCase()}');
-        }),
-        kind: BtnKind.light,
       ),
       Btn(
         'Delete record',

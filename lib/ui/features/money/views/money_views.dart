@@ -46,13 +46,13 @@ class MoveRow extends StatelessWidget {
         spacing: 12,
         children: [
           MoneyIcon(
-            photo: m.photo,
-            icon: switch (m.kind) {
-              MoveKind.payment => KIcons.verified,
-              MoveKind.spent => KIcons.wallet,
-              _ => KIcons.mobile,
-            },
-            incoming: m.kind == MoveKind.payment ? null : into,
+            // What was paid to Krietas shows its logo.
+            photo: m.photo?.isNotEmpty == true
+                ? m.photo
+                : m.kind == MoveKind.payment || m.kind == MoveKind.spent
+                ? Photos.krietasMark
+                : null,
+            incoming: into,
             failed: failed,
           ),
           Expanded(

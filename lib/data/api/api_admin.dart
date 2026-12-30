@@ -9,6 +9,7 @@ import '../../domain/repositories/repositories.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
 import '../../domain/use_cases/log_text.dart';
+import '../../ui/core/theme/photos.dart';
 import 'api_auth.dart';
 import 'api_brand.dart';
 import 'api_creator.dart';
@@ -510,7 +511,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       name: krietas
           ? dots(['Krietas wallet', w.str('creator_name')])
           : w.str('creator_name', 'Creator'),
-      photo: krietas ? '' : _photo(people, id),
+      photo: krietas ? Photos.krietasMark : _photo(people, id),
       network: to.str('bank_name', networkOf(phone)),
       phone: to.str('account_number', phoneText(phone)),
       amount: w.count('amount'),
@@ -572,7 +573,10 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
     return PlatformMove(
       id: t.str('id'),
       name: t.str('user_name', t.str('user_email', 'Closed account')),
-      photo: _photo(people, id),
+      // Krietas pays for its own campaigns and wallet.
+      photo: !people.containsKey(id) && t.str('user_name') == 'Krietas'
+          ? Photos.krietasMark
+          : _photo(people, id),
       type: type,
       network: networkOf(t.str('phone')),
       amount: t.count('amount'),
@@ -597,15 +601,6 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   @override
   Future<void> deleteMove(String id) =>
       change(() => api.delete('/admin/transactions/$id'));
-
-  @override
-  Future<MoveStatus> checkMove(String id) => change(() async {
-    await api.post('/admin/transactions/$id/sync-status');
-    final now = (await pages('/admin/transactions'))
-        .where((t) => t.str('id') == id)
-        .firstOrNull;
-    return ApiCreator.moveStatus(now?.str('status') ?? '');
-  });
 
   // Reports and messages ------------------------------------------------------
 

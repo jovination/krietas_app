@@ -29,9 +29,9 @@ class PaymentRow extends StatelessWidget {
         spacing: 12,
         children: [
           MoneyIcon(
-            photo: p.photo,
-            icon: KIcons.verified,
-            incoming: p.photo == null ? null : false,
+            // Without a campaign it is something from Krietas, like the badge.
+            photo: p.photo?.isNotEmpty == true ? p.photo : Photos.krietasMark,
+            incoming: false,
             failed: failed,
           ),
           Expanded(

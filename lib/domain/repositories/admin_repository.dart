@@ -35,9 +35,6 @@ abstract interface class AdminRepository {
   Future<void> markPaid(PayoutRequest payout, String reference, String note);
   Future<List<PlatformMove>> moves();
   Future<void> deleteMove(String id);
-
-  /// Asks the payment provider how a payment went.
-  Future<MoveStatus> checkMove(String id);
   Future<List<Report>> reports();
   Future<void> saveReport(Report report);
   Future<List<ContactNote>> contactNotes();
