@@ -566,15 +566,15 @@ mixin ApiCreator on ApiStore
 
   Notice _notice(Role role, Json n) {
     final type = n.str('type');
-    final (kind, action) = switch (type) {
-      'accepted' || 'approved' => (NoticeKind.accepted, 'Open'),
-      'escrow' => (NoticeKind.secured, 'View'),
-      'message' => (NoticeKind.message, 'Reply'),
-      'payment' => (NoticeKind.money, 'View'),
-      'revision' => (NoticeKind.revision, 'Fix'),
-      'deliverable' => (NoticeKind.revision, 'Open'),
-      'review' => (NoticeKind.review, 'Read'),
-      _ => (NoticeKind.alert, 'Open'),
+    final kind = switch (type) {
+      'accepted' || 'approved' => NoticeKind.accepted,
+      'escrow' => NoticeKind.secured,
+      'message' => NoticeKind.message,
+      'payment' => NoticeKind.money,
+      'revision' => NoticeKind.revision,
+      'deliverable' => NoticeKind.revision,
+      'review' => NoticeKind.review,
+      _ => NoticeKind.alert,
     };
     final at = n.time('created_at');
     final when = ago(at), text = fileWords(n.str('description'));
@@ -587,7 +587,6 @@ mixin ApiCreator on ApiStore
       n.str('title'),
       text.isEmpty ? when : '$text · $when',
       picture,
-      action,
       appRoute(role, n.str('href')),
       unread: !n.flag('read'),
       needsAction: !n.flag('read') && n.str('priority') == 'attention',

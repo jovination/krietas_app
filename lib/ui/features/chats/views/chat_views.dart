@@ -1027,58 +1027,12 @@ class _NoticesViewState extends State<NoticesView> {
     ),
   ]);
 
+  /// Some only say something and have no page of their own.
+  bool _leads(Notice n) => n.route != _home(widget.role);
+
   void _open(Notice n) {
     unawaited(worked(_feed.readNotice(widget.role, n)));
-    context.push(n.route);
-  }
-
-  /// All of its words, with what to do about it.
-  void _read(Notice n) {
-    unawaited(worked(_feed.readNotice(widget.role, n)));
-    final (text, time) = _parts(n);
-    showSheet<void>(
-      context,
-      null,
-      (sheet) => VStack(18, [
-        Row(
-          spacing: 14,
-          children: [
-            _face(n),
-            Expanded(
-              child: VStack(2, [
-                Semantics(header: true, child: KText(n.title, b(18))),
-                if (time.isNotEmpty)
-                  KText(
-                    RegExp(r'^\d+ (min|h|d)$').hasMatch(time)
-                        ? '$time ago'
-                        : time,
-                    r(13),
-                    color: sheet.k.muted,
-                  ),
-              ]),
-            ),
-          ],
-        ),
-        if (text.isNotEmpty) KCard([KText(text, r(16))]),
-        Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: Btn('Clear', () {
-                Navigator.pop(sheet);
-                unawaited(_clear(n)());
-              }, kind: BtnKind.outline),
-            ),
-            Expanded(
-              child: Btn(n.action, () {
-                Navigator.pop(sheet);
-                context.push(n.route);
-              }),
-            ),
-          ],
-        ),
-      ]),
-    );
+    if (_leads(n)) context.push(n.route);
   }
 
   Widget _face(Notice n) => SizedBox.square(
@@ -1115,8 +1069,8 @@ class _NoticesViewState extends State<NoticesView> {
     final muted = context.k.muted;
     final (text, time) = _parts(n);
     return Tap(
-      label: '${n.title}, ${n.sub}',
-      onTap: () => _read(n),
+      label: [n.title, n.sub, if (n.unread) 'unread'].join(', '),
+      onTap: () => _open(n),
       child: Row(
         spacing: 12,
         children: [
@@ -1124,32 +1078,24 @@ class _NoticesViewState extends State<NoticesView> {
           Expanded(
             child: VStack(2, [
               KText(n.title, b(14), max: 1),
-              LayoutBuilder(
-                builder: (context, box) => Row(
-                  children: [
-                    if (text.isNotEmpty)
-                      Flexible(child: KText(text, r(12), color: muted, max: 1)),
-                    if (time.isNotEmpty)
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: box.maxWidth * .8,
-                        ),
-                        child: KText(
-                          text.isEmpty ? time : ' · $time',
-                          r(12),
-                          color: muted,
-                          max: 1,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+              if (text.isNotEmpty)
+                KText(text, r(12), color: muted, max: _leads(n) ? 2 : null),
             ]),
           ),
-          SmallBtn(
-            n.action,
-            () => _open(n),
-            kind: n.needsAction ? BtnKind.primary : BtnKind.light,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 7,
+            children: [
+              KText(time, r(12), color: muted),
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: n.unread && !Skeleton.of(context) ? Brand.green : null,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
           ),
         ],
       ),

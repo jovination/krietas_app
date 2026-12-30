@@ -7,24 +7,26 @@ import 'package:krietas/ui/core/kit.dart';
 import 'helpers.dart';
 
 void main() {
-  testWidgets('a notification opens in a sheet and can be cleared', (t) async {
-    final data = SampleRepositories(delay: Duration.zero);
-    final before = (await data.notices(Role.creator)).length;
-    final r = Robot(t);
-    await r.open(Role.creator, '/c/notifications', data: data);
-    await r.tap('Azania Foods accepted your proposal');
-    r.sees('9 min ago');
-    await r.tap('Clear');
-    expect(await data.notices(Role.creator), hasLength(before - 1));
-    r.misses('Azania Foods accepted your proposal');
-    await r.close();
-  });
-
   const first = 'Azania Foods accepted your proposal';
   final button = find.descendant(
     of: find.byType(SwipeToClear),
     matching: find.byWidgetPredicate((w) => w is Tap && w.label == 'Clear'),
   );
+
+  testWidgets('a tap marks it as read and opens its page', (t) async {
+    final data = SampleRepositories(delay: Duration.zero);
+    final r = Robot(t);
+    await r.open(Role.creator, '/c/notifications', data: data);
+    for (final word in ['Open', 'View', 'Reply', 'Fix', 'Read']) {
+      r.misses(word);
+    }
+    await r.tap(first);
+    expect(find.byType(KSheet), findsNothing);
+    expect(find.byType(SwipeToClear), findsNothing);
+    final now = await data.notices(Role.creator);
+    expect(now.firstWhere((n) => n.title == first).unread, isFalse);
+    await r.close();
+  });
 
   testWidgets('a short swipe shows Clear, a tap closes it again', (t) async {
     final data = SampleRepositories(delay: Duration.zero);

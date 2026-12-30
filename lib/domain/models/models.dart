@@ -641,7 +641,6 @@ class Notice {
     this.title,
     this.sub,
     this.photo,
-    this.action,
     this.route, {
     this.unread = false,
     this.needsAction = false,
@@ -655,7 +654,6 @@ class Notice {
     title,
     sub,
     photo,
-    action,
     route,
     needsAction: needsAction,
     today: today,
@@ -665,7 +663,7 @@ class Notice {
 
   final NoticeKind kind;
   final NoticeFace face;
-  final String title, sub, photo, action, route, id;
+  final String title, sub, photo, route, id;
   final bool unread, needsAction, today;
 }
 

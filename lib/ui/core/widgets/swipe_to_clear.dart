@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../kit.dart';
@@ -149,7 +150,16 @@ class _SwipeToClearState extends State<SwipeToClear>
                 Transform.translate(
                   offset: Offset(_x.value, 0),
                   // A tap on an open row only closes it.
-                  child: AbsorbPointer(absorbing: out > 0, child: child),
+                  child: AbsorbPointer(
+                    absorbing: out > 0,
+                    // For people who can't swipe.
+                    child: Semantics(
+                      customSemanticsActions: {
+                        const CustomSemanticsAction(label: 'Clear'): _clear,
+                      },
+                      child: child,
+                    ),
+                  ),
                 ),
                 if (out > 0)
                   Positioned.fill(
