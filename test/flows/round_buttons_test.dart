@@ -40,4 +40,22 @@ void main() {
       expect(squeezed, isEmpty);
     });
   }
+
+  testWidgets('the menu has a small close button that is easy to hit', (
+    t,
+  ) async {
+    final r = Robot(t);
+    await r.open(Role.creator, '/c/menu');
+    final close = find
+        .byWidgetPredicate((w) => w is Tap && w.label == 'Close')
+        .first;
+    final circle = find.descendant(of: close, matching: find.byType(RoundBtn));
+    expect(t.getSize(circle), const Size.square(36));
+    expect(t.getSize(close), const Size.square(48));
+    expect(t.getRect(circle).right, t.getRect(close).right);
+    await t.tapAt(t.getTopLeft(close) + const Offset(3, 3));
+    await r.settle();
+    expect(find.byType(MenuPanel), findsNothing);
+    await r.close();
+  });
 }

@@ -410,13 +410,27 @@ class MenuPanel extends StatelessWidget {
               const Wordmark(height: 30, color: Colors.white),
               const Spacer(),
               if (!pinned)
-                RoundBtn(
-                  KIcons.x,
-                  () => context.pop(),
+                // A small circle that is still easy to hit.
+                Tap(
                   label: 'Close',
-                  glass: true,
-                  bg: const Color(0x99FFFFFF),
-                  fg: Colors.black,
+                  dim: false,
+                  onTap: () => context.pop(),
+                  child: const SizedBox.square(
+                    dimension: Room.round,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: RoundBtn(
+                        KIcons.x,
+                        null,
+                        label: 'Close',
+                        size: 36,
+                        iconSize: 21,
+                        glass: true,
+                        bg: Color(0x99FFFFFF),
+                        fg: Colors.black,
+                      ),
+                    ),
+                  ),
                 ),
             ],
           ),
