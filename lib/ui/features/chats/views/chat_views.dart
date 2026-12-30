@@ -1027,12 +1027,41 @@ class _NoticesViewState extends State<NoticesView> {
     ),
   ]);
 
-  /// Some only say something and have no page of their own.
-  bool _leads(Notice n) => n.route != _home(widget.role);
-
+  /// Opens the page it is about. Some only say something and have no page, so
+  /// a sheet shows all of their words.
   void _open(Notice n) {
     unawaited(worked(_feed.readNotice(widget.role, n)));
-    if (_leads(n)) context.push(n.route);
+    if (n.route != _home(widget.role)) {
+      context.push(n.route);
+      return;
+    }
+    final (text, time) = _parts(n);
+    showSheet<void>(
+      context,
+      null,
+      (sheet) => VStack(18, [
+        Row(
+          spacing: 14,
+          children: [
+            _face(n),
+            Expanded(
+              child: VStack(2, [
+                Semantics(header: true, child: KText(n.title, b(18))),
+                if (time.isNotEmpty)
+                  KText(
+                    RegExp(r'^\d+ (min|h|d)$').hasMatch(time)
+                        ? '$time ago'
+                        : time,
+                    r(13),
+                    color: sheet.k.muted,
+                  ),
+              ]),
+            ),
+          ],
+        ),
+        if (text.isNotEmpty) KCard([KText(text, r(16))]),
+      ]),
+    );
   }
 
   Widget _face(Notice n) => SizedBox.square(
@@ -1078,8 +1107,7 @@ class _NoticesViewState extends State<NoticesView> {
           Expanded(
             child: VStack(2, [
               KText(n.title, b(14), max: 1),
-              if (text.isNotEmpty)
-                KText(text, r(12), color: muted, max: _leads(n) ? 2 : null),
+              if (text.isNotEmpty) KText(text, r(12), color: muted, max: 2),
             ]),
           ),
           Column(

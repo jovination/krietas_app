@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:krietas/data/api/api_creator.dart' show appRoute;
 import 'package:krietas/data/repositories/sample_repositories.dart';
 import 'package:krietas/domain/models/models.dart';
 import 'package:krietas/domain/repositories/repositories.dart';
@@ -26,6 +27,51 @@ void main() {
     final now = await data.notices(Role.creator);
     expect(now.firstWhere((n) => n.title == first).unread, isFalse);
     await r.close();
+  });
+
+  testWidgets('one without a page opens in a sheet with all its words', (
+    t,
+  ) async {
+    final long = 'The mail connection stopped working. ' * 8;
+    final r = Robot(t);
+    await r.open(Role.admin, '/a/notifications', data: _Says(long));
+    await r.tap('Finance: 2 payment items stuck');
+    expect(find.byType(KSheet), findsOneWidget);
+    final words = find.descendant(
+      of: find.byType(KSheet),
+      matching: find.text(long.trim()),
+    );
+    expect(words, findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(KSheet), matching: find.text('3 h ago')),
+      findsOneWidget,
+    );
+    await r.close();
+  });
+
+  test('links of notifications open their own page', () {
+    for (final (role, link, page) in [
+      (Role.admin, '/admin/users/creator/u1', '/a/users/u1'),
+      (Role.admin, '/admin/users/brand/u2?tab=social&account=3', '/a/users/u2'),
+      (Role.admin, '/admin/users', '/a/users'),
+      (Role.admin, '/admin/kyc', '/a/reviews'),
+      (Role.admin, '/admin/kyc/k1', '/a/reviews/k1'),
+      (Role.admin, '/admin/emails?tab=inbox&thread=t1', '/a/email/t1'),
+      (Role.admin, '/admin/emails?tab=agent', '/a/email'),
+      (Role.admin, '/admin/submissions', '/a/messages'),
+      (Role.admin, '/admin/operations?tab=leads', '/a/leads'),
+      (Role.admin, '/admin/operations', '/a'),
+      (Role.admin, '/admin/settings', '/a/settings'),
+      (Role.admin, '/admin/messages?conversation=c1', '/a/chats/c1'),
+      (Role.creator, '/creator/settings/kyc/trust', '/c/badge'),
+      (Role.creator, '/creator/verification', '/c/verification'),
+      (Role.creator, '/creator/deliverables/d1/edit', '/c/work'),
+      (Role.brand, '/brand/settings/kyc', '/b/verification'),
+      (Role.brand, '/brand/post', '/b/post'),
+      (Role.brand, '', '/b'),
+    ]) {
+      expect(appRoute(role, link), page, reason: link);
+    }
   });
 
   testWidgets('a short swipe shows Clear, a tap closes it again', (t) async {
@@ -103,6 +149,24 @@ void main() {
       await r.close();
     });
   }
+}
+
+class _Says extends SampleRepositories {
+  _Says(this.words) : super(delay: Duration.zero);
+
+  final String words;
+
+  @override
+  Future<List<Notice>> notices(Role role) async => [
+    Notice(
+      NoticeKind.alert,
+      'Finance: 2 payment items stuck',
+      '${words.trim()} · 3 h',
+      Photos.krietasMark,
+      '/a',
+      unread: true,
+    ),
+  ];
 }
 
 class _Refuses extends SampleRepositories {

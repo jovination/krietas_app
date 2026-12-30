@@ -1127,6 +1127,7 @@ String appRoute(Role role, String href) {
     (Role.creator, 'campaigns') => '/c/campaigns$rest',
     (Role.creator, 'applications') => '/c/applications',
     (Role.creator, 'deliverables') => '/c/work',
+    (Role.creator, 'withdrawals') => '/c/earnings',
     (Role.creator, 'earn') => '/c/earn$rest',
     (Role.creator, 'earnings' || 'payments' || 'insights' || 'profile') =>
       '/c/$page',
@@ -1138,7 +1139,17 @@ String appRoute(Role role, String href) {
     (Role.brand, 'billing') when id != null => '/b/billing/wallet',
     (Role.brand, 'deliverables' || 'billing' || 'payments' || 'profile') =>
       '/b/$page',
-    (Role.brand, 'discover' || 'analytics' || 'invite') => '/b/$page',
+    (Role.brand, 'discover' || 'analytics' || 'invite' || 'post') => '/b/$page',
+    (Role.admin, 'users') when parts.length > 3 => '/a/users/${parts[3]}',
+    (Role.admin, 'users') => '/a/users',
+    (Role.admin, 'submissions') => '/a/messages',
+    (Role.admin, 'operations') => switch (uri.queryParameters['tab']) {
+      'leads' => '/a/leads',
+      'knowledge' => '/a/knowledge',
+      'analytics' => '/a/ai-reports',
+      'routines' || 'workflows' => '/a/agents',
+      _ => home,
+    },
     (Role.admin, 'earn') when id == 'videos' && parts.length > 3 =>
       '/a/earn/video/${parts[3]}',
     (Role.admin, 'earn') when id != null => '/a/earn/$id',
@@ -1147,12 +1158,26 @@ String appRoute(Role role, String href) {
     (Role.admin, 'campaigns') => '/a/campaigns$rest',
     (Role.admin, 'kyc') => '/a/reviews$rest',
     (Role.admin, 'escrow') => '/a/funds$rest',
+    (Role.admin, 'emails') when uri.queryParameters['thread'] != null =>
+      '/a/email/${Uri.encodeComponent(uri.queryParameters['thread']!)}',
     (Role.admin, 'emails') => '/a/email',
+    (
+      Role.admin,
+      'applications' ||
+          'deliverables' ||
+          'reviews' ||
+          'activity' ||
+          'analytics',
+    ) =>
+      '/a/$page',
+    (Role.admin, 'settings') => '/a/settings',
     (Role.admin, 'withdrawals') when id == 'withdraw' || id == 'deposit' =>
       '/a/withdrawals/wallet',
     (Role.admin, 'withdrawals' || 'reports') => '/a/$page$rest',
-    (Role.admin, 'transactions' || 'users' || 'insights') => '/a/$page',
+    (Role.admin, 'transactions' || 'insights') => '/a/$page',
     (_, 'verification') => '$home/verification',
+    (_, 'settings') when id == 'kyc' && parts.elementAtOrNull(3) == 'trust' =>
+      '$home/badge',
     (_, 'settings') when id == 'kyc' => '$home/verification',
     (_, 'settings') => '$home/settings',
     _ => home,
