@@ -154,48 +154,56 @@ class AdminHomeView extends StatelessWidget {
                             r(14),
                             color: const Color(0xE6FFFFFF),
                           ),
-                          ShortMoney(
-                            n.earned.lastOrNull?.$2 ?? 0,
-                            currencyOpacity: .8,
-                          ),
+                          if (n.earned.isEmpty)
+                            KText(
+                              'Couldn’t load. Pull down to try again.',
+                              r(14),
+                              color: Colors.white,
+                            )
+                          else
+                            ShortMoney(n.earned.last.$2, currencyOpacity: .8),
                         ],
                       ),
                     ),
                     const GoDot(),
                   ],
                 ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  spacing: 8,
-                  children: [
-                    for (final (i, (label, _)) in n.earned.indexed)
-                      Expanded(
-                        child: Column(
-                          spacing: 6,
-                          children: [
-                            Container(
-                              height: math.max(6, barHeights(n.earned)[i] * 54),
-                              decoration: BoxDecoration(
-                                color: Skeleton.of(context)
-                                    ? context.k.quiet
-                                    : i == n.earned.length - 1
-                                    ? Brand.green
-                                    : const Color(0x808FF466),
-                                borderRadius: BorderRadius.circular(8),
+                if (n.earned.isNotEmpty)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: 8,
+                    children: [
+                      for (final (i, (label, _)) in n.earned.indexed)
+                        Expanded(
+                          child: Column(
+                            spacing: 6,
+                            children: [
+                              Container(
+                                height: math.max(
+                                  6,
+                                  barHeights(n.earned)[i] * 54,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Skeleton.of(context)
+                                      ? context.k.quiet
+                                      : i == n.earned.length - 1
+                                      ? Brand.green
+                                      : const Color(0x808FF466),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
                               ),
-                            ),
-                            KText(
-                              label,
-                              i == n.earned.length - 1 ? b(12) : r(12),
-                              color: i == n.earned.length - 1
-                                  ? Colors.white
-                                  : const Color(0xCCFFFFFF),
-                            ),
-                          ],
+                              KText(
+                                label,
+                                i == n.earned.length - 1 ? b(12) : r(12),
+                                color: i == n.earned.length - 1
+                                    ? Colors.white
+                                    : const Color(0xCCFFFFFF),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  ),
               ],
             ),
             KCard(title: 'Needs you', [

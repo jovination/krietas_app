@@ -77,10 +77,10 @@ class PlatformNumbers {
   final int fundingFees, platformFees, pendingFees, verified, rejected;
   final List<String> faces;
 
-  /// By month, the newest last.
+  /// By month, the newest last. [earned] is empty when it isn't known.
   final List<Bar> earned, heldAt, moved;
 
-  /// "This month", "6 months" and "All time".
+  /// "This month", "6 months" and "All time", or empty when it isn't known.
   final Map<String, EarningsPeriod> earnings;
 
   /// "6 months", "3 months" and "This month".

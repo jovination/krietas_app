@@ -107,4 +107,34 @@ void main() {
     Fees.now = const Fees();
     expect(n.latest.single.title, 'Talk about Krietas');
   });
+
+  test('the other figures still come when the earnings do not', () async {
+    final data = ApiRepositories(
+      ApiClient(
+        Uri.parse('https://test.example/api/v1'),
+        MemoryTokenStore((access: 'a', refresh: 'r')),
+        client: MockClient((r) async {
+          final path = r.url.path.replaceFirst('/api/v1', '');
+          final missing = path == '/admin/dashboard/earnings';
+          final Object body = switch (path) {
+            _ when missing => {'detail': 'Not Found'},
+            '/admin/dashboard/metrics' => {'creators_count': 7},
+            '/platform/commission-rates' => <String, Object?>{},
+            _ => {'items': <Object>[], 'has_more': false},
+          };
+          return http.Response(
+            jsonEncode(body),
+            missing ? 404 : 200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      ),
+    );
+    final n = await data.numbers();
+    expect(n.creators, 7);
+    // Unknown is not the same as nothing earned.
+    expect(n.earned, isEmpty);
+    expect(n.earnings, isEmpty);
+    expect(n.latest, isEmpty);
+  });
 }

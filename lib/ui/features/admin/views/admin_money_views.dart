@@ -1008,7 +1008,11 @@ class _PlatformEarningsViewState extends State<PlatformEarningsView> {
           final repo = _repo(context);
           final numbers = repo.numbers(), moves = repo.moves();
           await Future.wait([numbers, moves]);
-          return (await numbers, await moves);
+          final n = await numbers;
+          if (n.earnings.isEmpty) {
+            throw const ApiException('The earnings didn’t load.');
+          }
+          return (n, await moves);
         },
         placeholder: (SampleNumbers.platform, SampleAdmin.moves),
         builder: (context, v, loader) {

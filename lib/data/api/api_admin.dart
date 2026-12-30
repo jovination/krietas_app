@@ -947,7 +947,8 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   @override
   Future<PlatformNumbers> numbers() async {
     final totals = api.map('/admin/dashboard/metrics');
-    final income = api.map('/admin/dashboard/earnings');
+    // The other figures still show when this one doesn't come.
+    final income = _orNull(api.map('/admin/dashboard/earnings'));
     final parts = [
       api.list('/admin/escrow'),
       pages('/admin/transactions'),
@@ -957,7 +958,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       _checkRows(),
       pages('/admin/applications'),
     ];
-    await Future.wait([totals, income, ...parts, rates(again: true)]);
+    await Future.wait<Object?>([totals, income, ...parts, rates(again: true)]);
     final t = await totals, all = await income;
     final [funds, moves, earn, creators, brands, checks, applied] =
         await Future.wait(parts);
@@ -971,7 +972,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
 
     // Counted by the server over everything there ever was.
     final byDay = [
-      for (final d in all.rows('days'))
+      for (final d in all?.rows('days') ?? const <Json>[])
         if (_feeOf(d.str('fee')) case final fee?)
           (DateTime.parse(d.str('day')), fee, d.count('amount')),
     ];
@@ -1067,7 +1068,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
           .where((m) => m.str('direction') == 'outbound')
           .fold(0, (a, m) => a + m.count('amount')),
       spent: spent.fold(0, (a, x) => a + x.$2),
-      earned: _byMonth(amounts, 6),
+      earned: all == null ? const [] : _byMonth(amounts, 6),
       heldAt: [
         for (final m in _months(6))
           (
@@ -1086,11 +1087,13 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       moved: _byMonth([for (final m in done) (moved(m), m.count('amount'))], 6),
       movedIn: thisMonth('inbound'),
       movedOut: thisMonth('outbound'),
-      earnings: {
-        'This month': period(_byWeek(amounts), _months(1).single),
-        '6 months': period(_byMonth(amounts, 6), _months(6).first),
-        'All time': period(_byMonth(amounts, age.clamp(1, 12)), first),
-      },
+      earnings: all == null
+          ? const {}
+          : {
+              'This month': period(_byWeek(amounts), _months(1).single),
+              '6 months': period(_byMonth(amounts, 6), _months(6).first),
+              'All time': period(_byMonth(amounts, age.clamp(1, 12)), first),
+            },
       funded: {
         '6 months': _byMonth(spent, 6),
         '3 months': _byMonth(spent, 3),
@@ -1113,7 +1116,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       ),
       noBadge: (noBadge.length, noBadge.fold(0, (a, b) => a + b)),
       latest: [
-        for (final x in all.rows('latest'))
+        for (final x in all?.rows('latest') ?? const <Json>[])
           if (_feeOf(x.str('fee')) case final fee?)
             FeeLine(
               fee,
