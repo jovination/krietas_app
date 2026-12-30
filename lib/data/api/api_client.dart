@@ -164,8 +164,9 @@ class ApiClient {
   Future<List<Json>> all(String path, [Map<String, Object?>? query]) async {
     final found = <Json>[];
     String? cursor;
-    // The end is the API's to say. The limit only stops a broken cursor.
-    for (var page = 0; page < 50; page++) {
+    // The end is the API's to say. A cursor that comes back is broken.
+    final seen = <String?>{};
+    while (seen.add(cursor)) {
       final body = await map(path, {...?query, 'cursor': cursor});
       found.addAll(body.rows('items'));
       cursor = body['next_cursor']?.toString();

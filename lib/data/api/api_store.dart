@@ -27,7 +27,7 @@ abstract class ApiStore implements DataChanges, KnownBefore {
   /// Lists that count pages instead of using a cursor.
   Future<List<Json>> pages(String path, [Map<String, Object?>? query]) async {
     final all = <Json>[];
-    for (var page = 1; page < 200; page++) {
+    for (var page = 1; ; page++) {
       final body = await api.get(path, {...?query, 'page': page, 'limit': 100});
       final rows = [
         for (final x in (body is Map ? body['items'] : body) as List)
@@ -35,7 +35,10 @@ abstract class ApiStore implements DataChanges, KnownBefore {
       ];
       all.addAll(rows);
       // Some lists come plain, so a short page is their end.
-      if (body is Map ? body['has_more'] != true : rows.length < 100) break;
+      if (rows.isEmpty ||
+          (body is Map ? body['has_more'] != true : rows.length < 100)) {
+        break;
+      }
     }
     return all;
   }
@@ -98,10 +101,13 @@ abstract class ApiStore implements DataChanges, KnownBefore {
   DateTime? _ratesAt;
   void forgetRates() => _ratesAt = null;
 
-  /// Loads the fees at most every ten minutes.
-  Future<void> rates() async {
+  /// Loads the fees as they are set on the server, at most every ten minutes
+  /// or [again].
+  Future<void> rates({bool again = false}) async {
     final at = _ratesAt;
-    if (at != null && DateTime.now().difference(at).inMinutes < 10) return;
+    if (!again && at != null && DateTime.now().difference(at).inMinutes < 10) {
+      return;
+    }
     final r = await api.map('/platform/commission-rates');
     Fees.now = Fees.now.copyWith(
       brandPercent: r.decimal('brand_escrow_fee_percent'),

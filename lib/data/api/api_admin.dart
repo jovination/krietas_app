@@ -931,6 +931,8 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
     ];
   }
 
+  static Fee? _feeOf(String name) => Fee.values.asNameMap()[name];
+
   static List<(String, double)> _parts(Iterable<String> names) {
     final n = <String, int>{};
     var all = 0;
@@ -945,6 +947,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   @override
   Future<PlatformNumbers> numbers() async {
     final totals = api.map('/admin/dashboard/metrics');
+    final income = api.map('/admin/dashboard/earnings');
     final parts = [
       api.list('/admin/escrow'),
       pages('/admin/transactions'),
@@ -954,8 +957,8 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       _checkRows(),
       pages('/admin/applications'),
     ];
-    await Future.wait([totals, ...parts, rates()]);
-    final t = await totals;
+    await Future.wait([totals, income, ...parts, rates(again: true)]);
+    final t = await totals, all = await income;
     final [funds, moves, earn, creators, brands, checks, applied] =
         await Future.wait(parts);
 
@@ -966,71 +969,26 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
     DateTime funded(Json f) =>
         f.time('funded_at') ?? f.time('created_at') ?? DateTime(2000);
 
-    final income = <(DateTime, FeeLine)>[];
-    void earned(DateTime? at, Fee fee, String title, String who, int amount) {
-      if (at != null && amount > 0) {
-        income.add((at, FeeLine(fee, title, who, amount)));
-      }
-    }
-
-    for (final f in paid) {
-      final title = f.str('campaign_title', 'Project');
-      if (f.str('status') != 'refunded') {
-        final at = funded(f), who = f.str('brand_name');
-        earned(at, Fee.funding, title, who, f.count('brand_service_fee'));
-        earned(at, Fee.checkout, title, who, f.count('checkout_fee'));
-      }
-      earned(
-        f.time('released_at'),
-        Fee.platform,
-        title,
-        f.str('creator_name'),
-        f.count('amount_total') - f.count('creator_payout'),
-      );
-    }
-    for (final m in moves) {
-      if (m.str('transaction_type') == 'kyc_fee' &&
-          m.str('status') == 'completed') {
-        income.add((
-          m.time('completed_at') ?? m.time('created_at') ?? DateTime(2000),
-          FeeLine(
-            Fee.badge,
-            m.str('user_name', 'Verified badge'),
-            networkOf(m.str('phone')),
-            m.count('amount'),
-            moveId: m.str('id'),
-          ),
-        ));
-      }
-    }
-    for (final c in earn) {
-      if (c.time('funded_at') case final at?) {
-        earned(
-          at,
-          Fee.earn,
-          c.str('title'),
-          c.child('brand')?.str('name') ?? 'Krietas',
-          c.count('service_fee'),
-        );
-      }
-    }
-    income.sort((a, b) => b.$1.compareTo(a.$1));
-    final amounts = [for (final (at, x) in income) (at, x.amount)];
-    final first = income.lastOrNull?.$1 ?? DateTime.now();
+    // Counted by the server over everything there ever was.
+    final byDay = [
+      for (final d in all.rows('days'))
+        if (_feeOf(d.str('fee')) case final fee?)
+          (DateTime.parse(d.str('day')), fee, d.count('amount')),
+    ];
+    final amounts = [for (final (day, _, amount) in byDay) (day, amount)];
+    final first = byDay.firstOrNull?.$1 ?? DateTime.now();
     final now = DateTime.now();
     final age = (now.year - first.year) * 12 + now.month - first.month + 1;
 
     EarningsPeriod period(List<Bar> bars, DateTime from) {
-      final here = income.where((x) => !x.$1.isBefore(from)).toList();
+      final here = byDay.where((x) => !x.$1.isBefore(from)).toList();
       return EarningsPeriod(
-        here.fold(0, (a, x) => a + x.$2.amount),
+        here.fold(0, (a, x) => a + x.$3),
         bars,
         shortDay(from),
         {
           for (final fee in Fee.values)
-            fee: here
-                .where((x) => x.$2.fee == fee)
-                .fold(0, (a, x) => a + x.$2.amount),
+            fee: here.where((x) => x.$2 == fee).fold(0, (a, x) => a + x.$3),
         },
       );
     }
@@ -1154,7 +1112,17 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
         ),
       ),
       noBadge: (noBadge.length, noBadge.fold(0, (a, b) => a + b)),
-      latest: [for (final (_, x) in income.take(4)) x],
+      latest: [
+        for (final x in all.rows('latest'))
+          if (_feeOf(x.str('fee')) case final fee?)
+            FeeLine(
+              fee,
+              x.str('title', fee == Fee.badge ? 'Verified badge' : 'Project'),
+              fee == Fee.badge ? networkOf(x.str('who')) : x.str('who'),
+              x.count('amount'),
+              moveId: x.text('transaction_id'),
+            ),
+      ],
       verified: kyc.values.where((k) => k == Kyc.approved).length,
       rejected: kyc.values.where((k) => k == Kyc.declined).length,
       categories: _parts([

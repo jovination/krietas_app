@@ -7,6 +7,7 @@ import 'package:krietas/data/api/api_client.dart';
 import 'package:krietas/data/api/api_repositories.dart';
 import 'package:krietas/data/api/token_store.dart';
 import 'package:krietas/domain/models/admin_numbers.dart';
+import 'package:krietas/domain/use_cases/fees.dart';
 import 'package:krietas/ui/core/theme/photos.dart';
 
 void main() {
@@ -62,7 +63,7 @@ void main() {
   );
 
   test('the fee on Create and earn is part of platform earnings', () async {
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = DateTime.now().toIso8601String();
     final data = ApiRepositories(
       ApiClient(
         Uri.parse('https://test.example/api/v1'),
@@ -70,23 +71,23 @@ void main() {
         client: MockClient((r) async {
           final path = r.url.path.replaceFirst('/api/v1', '');
           final Object body = switch (path) {
-            '/admin/earn/campaigns' => {
-              'items': [
-                {
-                  'id': 'c1',
-                  'title': 'Talk about Krietas',
-                  'stage': 'open',
-                  'funded_at': now,
-                  'total_paid': 110000,
-                  'service_fee': 10000,
-                  'brand': {'name': 'Krietas'},
-                },
-                {'id': 'c2', 'title': 'Not paid', 'service_fee': 0},
+            '/admin/dashboard/earnings' => {
+              'days': [
+                {'day': '2020-01-05', 'fee': 'badge', 'amount': 5000},
+                {'day': now.substring(0, 10), 'fee': 'earn', 'amount': 15000},
+                {'day': now.substring(0, 10), 'fee': 'later', 'amount': 1},
               ],
-              'has_more': false,
+              'latest': [
+                {
+                  'fee': 'earn',
+                  'title': 'Talk about Krietas',
+                  'who': 'Krietas',
+                  'amount': 15000,
+                },
+              ],
             },
-            '/admin/dashboard/metrics' ||
-            '/platform/commission-rates' => <String, Object?>{},
+            '/platform/commission-rates' => {'brand_escrow_fee_percent': 15},
+            '/admin/dashboard/metrics' => <String, Object?>{},
             _ => {'items': <Object>[], 'has_more': false},
           };
           return http.Response(
@@ -99,7 +100,11 @@ void main() {
     );
     final n = await data.numbers();
     final month = n.earnings['This month']!;
-    expect((month.total, month.parts[Fee.earn]), (10000, 10000));
+    expect((month.total, month.parts[Fee.earn]), (15000, 15000));
+    expect(n.earnings['All time']!.total, 20000);
+    // The percentage shown is the one set on the server.
+    expect(FundingTotal.percent, 15);
+    Fees.now = const Fees();
     expect(n.latest.single.title, 'Talk about Krietas');
   });
 }
