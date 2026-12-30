@@ -943,13 +943,7 @@ class BarsCard extends StatelessWidget {
       KText(title, r(14), color: Colors.black),
       value,
     ]),
-    SmallBars(
-      bars,
-      tip,
-      inactiveOutline: Theme.brightnessOf(context) == Brightness.dark
-          ? Brand.leaf
-          : null,
-    ),
+    SmallBars(bars, tip),
     Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [

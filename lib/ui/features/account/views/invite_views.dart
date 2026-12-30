@@ -274,15 +274,7 @@ class _InviteViewState extends State<InviteView> {
 
 /// Ten slim bars, the last one black with its value on top.
 class SmallBars extends StatelessWidget {
-  const SmallBars(
-    this.values,
-    this.tip, {
-    super.key,
-    this.height = 130,
-    this.inactiveOutline,
-  });
-
-  final Color? inactiveOutline;
+  const SmallBars(this.values, this.tip, {super.key, this.height = 130});
 
   final List<double> values;
   final String tip;
@@ -320,9 +312,6 @@ class SmallBars extends StatelessWidget {
                     color: i == values.length - 1
                         ? Colors.black
                         : Brand.lightBar,
-                    border: i != values.length - 1 && inactiveOutline != null
-                        ? Border.all(color: inactiveOutline!)
-                        : null,
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),

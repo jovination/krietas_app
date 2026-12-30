@@ -57,10 +57,17 @@ void adminContrastChartFlows() {
         final router = GoRouter.of(t.element(card));
         await r.tap('Platform earnings');
         expect(router.state.uri.path, '/a/earnings');
-        expect(
-          t.widget<SmallBars>(find.byType(SmallBars)).inactiveOutline,
-          theme == 'dark' ? Brand.leaf : null,
+        // The bars have no line around them, in dark as in light.
+        final bars = t.widgetList<AnimatedContainer>(
+          find.descendant(
+            of: find.byType(SmallBars),
+            matching: find.byType(AnimatedContainer),
+          ),
         );
+        expect(bars, isNotEmpty);
+        for (final bar in bars) {
+          expect((bar.decoration! as BoxDecoration).border, isNull);
+        }
         await r.tap('6 months');
         router.pop();
         await r.settle();
