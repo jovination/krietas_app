@@ -640,7 +640,8 @@ class PayoutSentView extends StatelessWidget {
 class PlatformMovesView extends StatelessWidget {
   PlatformMovesView({super.key});
 
-  final _figures = ValueNotifier(SampleNumbers.platform);
+  /// Null until the server has said them.
+  final _figures = ValueNotifier<PlatformNumbers?>(null);
 
   static bool _within(PlatformMove m, int days) =>
       m.at == null || DateTime.now().difference(m.at!).inDays < days;
@@ -715,7 +716,19 @@ class PlatformMovesView extends StatelessWidget {
       fg: Colors.white,
     ),
     wallet: (context, all) {
-      final n = _figures.value;
+      final n =
+          _figures.value ??
+          (Skeleton.of(context) ? SampleNumbers.platform : null);
+      if (n == null) {
+        return [
+          KText(
+            'The totals didn’t load. Pull down to try again.',
+            r(14),
+            color: Colors.white,
+            align: TextAlign.center,
+          ),
+        ];
+      }
       final now = n.moved.lastOrNull?.$2 ?? 0;
       final heights = barHeights(n.moved);
       return [

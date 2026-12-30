@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../feel.dart';
 import '../theme/palette.dart';
+import 'basics.dart';
 
 /// Shared single- and dual-thumb control. While dragging, the pill follows the
 /// finger continuously and the parent receives only changes to a discrete stop.
@@ -225,6 +226,21 @@ class _PillSliderState extends State<PillSlider> {
 
   @override
   Widget build(BuildContext context) {
+    // Only the track, until there is a value to show and to change.
+    if (Skeleton.of(context)) {
+      return SizedBox(
+        height: widget.height,
+        child: Center(
+          child: Container(
+            height: 10,
+            decoration: BoxDecoration(
+              color: Skeleton.tone(context),
+              borderRadius: BorderRadius.circular(5),
+            ),
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;

@@ -304,10 +304,11 @@ class SmallBars extends StatelessWidget {
                     ),
                   ),
                 AnimatedContainer(
+                  key: ValueKey(('bar', Skeleton.of(context))),
                   duration: Motion.move,
                   curve: Motion.smooth,
                   constraints: const BoxConstraints(maxWidth: 28),
-                  height: 6 + (height - 6) * v,
+                  height: 6 + (height - 6) * (Skeleton.of(context) ? .4 : v),
                   decoration: BoxDecoration(
                     color: i == values.length - 1
                         ? Colors.black

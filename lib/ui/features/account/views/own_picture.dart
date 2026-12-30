@@ -17,7 +17,8 @@ class OwnPicture extends StatefulWidget {
 }
 
 class _OwnPictureState extends State<OwnPicture> {
-  late String? _photo = _known();
+  /// Empty while nobody knows yet, so no other face shows in the meantime.
+  late String? _photo = _known() ?? '';
 
   /// What the app already has, so nothing changes in front of the user.
   String? _known() {
@@ -48,7 +49,7 @@ class _OwnPictureState extends State<OwnPicture> {
       final me = await context.read<ProfileRepository>().me(widget.role);
       if (mounted) setState(() => _photo = _use(me));
     } on Exception {
-      // The usual photo stays.
+      if (mounted && _photo == '') setState(() => _photo = null);
     }
   }
 

@@ -970,7 +970,7 @@ class _MailViewState extends State<MailView> {
     builder: (context, x, _) {
       final t = x.copyWith(draft: _draft);
       return KPage(
-        title: t.name,
+        title: Skeleton.of(context) ? 'Email' : t.name,
         onBack: () => goBack(context, '/a/email'),
         footer: [
           if (!t.sent) ...[

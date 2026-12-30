@@ -931,6 +931,7 @@ class MomentPage extends StatelessWidget {
   Widget _backdrop(Widget child) {
     final own = portrait;
     if (own == null) return Photo(photo, shade: Shades.moment, child: child);
+    if (own.isEmpty) return ColoredBox(color: Colors.black, child: child);
     return Stack(
       fit: StackFit.expand,
       children: [

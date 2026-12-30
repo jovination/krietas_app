@@ -1161,17 +1161,30 @@ String creatorPriceLabel(Person person) => switch (person.priceRange) {
   null => 'Unavailable',
 };
 
-class PriceRangeView extends StatefulWidget {
+class PriceRangeView extends StatelessWidget {
   const PriceRangeView({super.key});
 
   @override
-  State<PriceRangeView> createState() => _PriceRangeViewState();
+  Widget build(BuildContext context) => LoadPage<Person>(
+    load: () => context.read<ProfileRepository>().me(Role.creator),
+    placeholder: Sample.jovination,
+    builder: (context, me, _) =>
+        _PriceRangeForm(me, key: ValueKey(Skeleton.of(context))),
+  );
 }
 
-class _PriceRangeViewState extends State<PriceRangeView> {
+class _PriceRangeForm extends StatefulWidget {
+  const _PriceRangeForm(this.me, {super.key});
+
+  final Person me;
+
+  @override
+  State<_PriceRangeForm> createState() => _PriceRangeFormState();
+}
+
+class _PriceRangeFormState extends State<_PriceRangeForm> {
   late final _owner = context.read<ProfileRepository>();
-  late final _initial =
-      _owner.ownerProfile(Role.creator).priceRange ?? (50000, 2000000);
+  late final _initial = widget.me.priceRange ?? (50000, 2000000);
   late RangeValues _v = RangeValues(
     _initial.$1.toDouble(),
     _initial.$2.toDouble(),

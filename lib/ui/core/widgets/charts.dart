@@ -24,7 +24,7 @@ class CurveChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Chart. ${points.last.$1}: $tip',
+    label: Skeleton.of(context) ? null : 'Chart. ${points.last.$1}: $tip',
     child: ExcludeSemantics(
       child: Column(
         spacing: 10,
@@ -47,13 +47,12 @@ class CurveChart extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (final (i, p) in points.indexed)
-                  Text(
+                  KText(
                     p.$1,
-                    style: (i == points.length - 1 ? b(12) : r(12)).copyWith(
-                      color: i == points.length - 1
-                          ? color
-                          : color.withValues(alpha: .62),
-                    ),
+                    i == points.length - 1 ? b(12) : r(12),
+                    color: i == points.length - 1
+                        ? color
+                        : color.withValues(alpha: .62),
                   ),
               ],
             ),
@@ -220,7 +219,7 @@ class BarsChart extends StatelessWidget {
     mainAxisAlignment: MainAxisAlignment.end,
     spacing: 8,
     children: [
-      if (selected)
+      if (selected && !Skeleton.of(context))
         FittedBox(
           alignment: !constrainTip || (i != 0 && i != bars.length - 1)
               ? Alignment.center
@@ -242,12 +241,11 @@ class BarsChart extends StatelessWidget {
           ),
         )
       else if (i < notes.length && notes[i].isNotEmpty)
-        Text(notes[i], style: b(11).copyWith(color: Brand.forest)),
+        KText(notes[i], b(11), color: Brand.forest),
       TweenAnimationBuilder(
-        tween: Tween(
-          begin: .04,
-          end: bars[i].$2 * (Skeleton.of(context) ? .6 : 1),
-        ),
+        // Real bars grow from the ground, never from those of the placeholder.
+        key: ValueKey(Skeleton.of(context)),
+        tween: Tween(begin: .04, end: Skeleton.of(context) ? .4 : bars[i].$2),
         duration: Motion.of(context, Motion.fill),
         curve: Motion.smooth,
         builder: (_, v, bar) => SizedBox(
@@ -263,10 +261,7 @@ class BarsChart extends StatelessWidget {
         ),
       ),
       if (bars[i].$1.isNotEmpty)
-        Text(
-          bars[i].$1,
-          style: (selected ? b(12) : r(12)).copyWith(color: Colors.black),
-        ),
+        KText(bars[i].$1, selected ? b(12) : r(12), color: Colors.black),
     ],
   );
 
@@ -275,7 +270,7 @@ class BarsChart extends StatelessWidget {
     final select = onSelected;
     if (select == null) {
       return Semantics(
-        label: 'Chart. ${bars.last.$1}: $tip',
+        label: Skeleton.of(context) ? null : 'Chart. ${bars.last.$1}: $tip',
         child: ExcludeSemantics(
           child: SizedBox(
             height: height + 30,
@@ -522,9 +517,14 @@ class Track extends StatelessWidget {
       borderRadius: BorderRadius.circular(height),
     ),
     child: TweenAnimationBuilder(
+      key: ValueKey(Skeleton.of(context)),
       tween: Tween(
         begin: 0.0,
-        end: part == 0 ? 0.0 : part.clamp(.04, 1).toDouble(),
+        end: Skeleton.of(context)
+            ? .5
+            : part == 0
+            ? 0.0
+            : part.clamp(.04, 1).toDouble(),
       ),
       duration: Motion.of(context, slow ? Motion.fill : Duration.zero),
       curve: Motion.smooth,

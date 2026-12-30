@@ -33,7 +33,11 @@ class MoneyText extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = color ?? Colors.white;
     return Semantics(
-      label: hidden ? 'Balance hidden' : 'TSH ${group(value)}',
+      label: Skeleton.of(context)
+          ? null
+          : hidden
+          ? 'Balance hidden'
+          : 'TSH ${group(value)}',
       child: ExcludeSemantics(
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -491,21 +495,25 @@ class AmountParty extends StatelessWidget {
                 ExcludeSemantics(child: KText(label, r(12), color: k.muted)),
                 Semantics(
                   label: '$label, $hint in TSH',
-                  child: TextField(
-                    controller: controller,
-                    onChanged: onChanged,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9,]')),
-                    ],
-                    style: style,
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      border: InputBorder.none,
-                      prefixText: 'TSH ',
-                      prefixStyle: style,
-                    ),
-                  ),
+                  child: Skeleton.of(context)
+                      ? KText('TSH 000,000', style)
+                      : TextField(
+                          controller: controller,
+                          onChanged: onChanged,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9,]'),
+                            ),
+                          ],
+                          style: style,
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            prefixText: 'TSH ',
+                            prefixStyle: style,
+                          ),
+                        ),
                 ),
               ],
             ),

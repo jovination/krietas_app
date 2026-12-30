@@ -714,55 +714,71 @@ class _KSwitchState extends State<KSwitch> {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    toggled: widget.on,
-    label: widget.label,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _hold(true),
-      onTapUp: (_) => _hold(false),
-      onTapCancel: () => _hold(false),
-      onTap: () => _set(!widget.on),
-      onHorizontalDragStart: (_) => _hold(true),
-      onHorizontalDragUpdate: (d) {
-        if (d.localPosition.dx > 34) _set(true);
-        if (d.localPosition.dx < 18) _set(false);
-      },
-      onHorizontalDragEnd: (_) => _hold(false),
-      onHorizontalDragCancel: () => _hold(false),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: AnimatedContainer(
-          duration: Motion.of(context, Motion.quick),
-          curve: Motion.smooth,
-          width: 52,
-          height: 32,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: widget.on
-                ? Brand.green
-                : widget.inactiveTrack ?? context.k.quietStrong,
-            borderRadius: BorderRadius.circular(32),
-          ),
-          child: AnimatedAlign(
+  Widget build(BuildContext context) {
+    // Nobody knows yet whether it is on, so there is nothing to change.
+    if (Skeleton.of(context)) {
+      return Container(
+        width: 52,
+        height: 32,
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+          color: Skeleton.tone(context),
+          borderRadius: BorderRadius.circular(32),
+        ),
+      );
+    }
+    return Semantics(
+      toggled: widget.on,
+      label: widget.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _hold(true),
+        onTapUp: (_) => _hold(false),
+        onTapCancel: () => _hold(false),
+        onTap: () => _set(!widget.on),
+        onHorizontalDragStart: (_) => _hold(true),
+        onHorizontalDragUpdate: (d) {
+          if (d.localPosition.dx > 34) _set(true);
+          if (d.localPosition.dx < 18) _set(false);
+        },
+        onHorizontalDragEnd: (_) => _hold(false),
+        onHorizontalDragCancel: () => _hold(false),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: AnimatedContainer(
             duration: Motion.of(context, Motion.quick),
             curve: Motion.smooth,
-            alignment: widget.on ? Alignment.centerRight : Alignment.centerLeft,
-            child: AnimatedContainer(
+            width: 52,
+            height: 32,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: widget.on
+                  ? Brand.green
+                  : widget.inactiveTrack ?? context.k.quietStrong,
+              borderRadius: BorderRadius.circular(32),
+            ),
+            child: AnimatedAlign(
               duration: Motion.of(context, Motion.quick),
               curve: Motion.smooth,
-              width: _down ? 32 : 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(26),
+              alignment: widget.on
+                  ? Alignment.centerRight
+                  : Alignment.centerLeft,
+              child: AnimatedContainer(
+                duration: Motion.of(context, Motion.quick),
+                curve: Motion.smooth,
+                width: _down ? 32 : 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(26),
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class RadioDot extends StatelessWidget {
@@ -774,17 +790,24 @@ class RadioDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
+    key: ValueKey(Skeleton.of(context)),
     duration: Motion.of(context, Motion.quick),
     curve: Motion.smooth,
     width: 24,
     height: 24,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      color: on ? Brand.green : context.k.card,
-      border: Border.all(
-        color: on ? context.k.inkFill : offBorder ?? context.k.line,
-        width: on ? 6 : 2,
-      ),
+      color: Skeleton.of(context)
+          ? Skeleton.tone(context)
+          : on
+          ? Brand.green
+          : context.k.card,
+      border: Skeleton.of(context)
+          ? null
+          : Border.all(
+              color: on ? context.k.inkFill : offBorder ?? context.k.line,
+              width: on ? 6 : 2,
+            ),
     ),
   );
 }
