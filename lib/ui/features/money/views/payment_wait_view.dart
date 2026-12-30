@@ -139,7 +139,9 @@ class _PaymentWaitViewState extends State<PaymentWaitView>
       return MoneyResult(
         mark: const PhonePulse(),
         value: payment!.amount,
-        sub: 'Enter your PIN on ${payment.phone} to approve',
+        sub: payment.fromWallet
+            ? 'Paying from ${payment.network == 'Krietas wallet' ? 'the' : 'your'} wallet'
+            : 'Enter your PIN on ${payment.phone} to approve',
         statusLine: Semantics(
           liveRegion: true,
           child: KText(
@@ -148,7 +150,7 @@ class _PaymentWaitViewState extends State<PaymentWaitView>
             color: const Color(0xB3FFFFFF),
           ),
         ),
-        chip: PaymentTimeLeft(payment.secondsLeft),
+        chip: payment.fromWallet ? null : PaymentTimeLeft(payment.secondsLeft),
         rows: widget.rows,
         buttons: [
           if (sample) _demoLabel(),
@@ -175,13 +177,15 @@ class _PaymentWaitViewState extends State<PaymentWaitView>
           : payment.problem ??
                 (payment.status == PaymentStatus.failed
                     ? 'No money was taken. Check your balance and try again.'
+                    : payment.fromWallet
+                    ? 'Look in your wallet before you try again.'
                     : 'If you approve it later, it still counts.'),
       rows: payment == null
           ? const []
           : [
               ('Amount', tsh(payment.amount)),
               ('Pay with', payment.network),
-              ('Number', payment.phone),
+              if (!payment.fromWallet) ('Number', payment.phone),
             ],
       buttons: [
         Btn(

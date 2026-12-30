@@ -14,7 +14,7 @@ mixin ApiWallet on ApiStore, ApiCreator implements WalletRepository {
     final target = role == Role.brand
         ? api.get('/me/payment-destination')
         : Future<Object?>.value();
-    await Future.wait([answer, target]);
+    await Future.wait([answer, target, rates()]);
     final w = await answer, saved = await target;
     Fees.now = Fees.now.copyWith(
       minWithdrawal: w.count('min_withdrawal', Fees.now.minWithdrawal),
@@ -22,6 +22,10 @@ mixin ApiWallet on ApiStore, ApiCreator implements WalletRepository {
     final moves = <(DateTime, MoneyMove)>[
       for (final c in w.rows('credits'))
         (c.time('created_at') ?? DateTime.now(), _unused(c)),
+      for (final d in w.rows('deposits'))
+        (d.time('created_at') ?? DateTime.now(), _deposit(d)),
+      for (final p in w.rows('payments'))
+        (p.time('created_at') ?? DateTime.now(), _spent(p)),
       for (final x in w.rows('withdrawals'))
         (x.time('created_at') ?? DateTime.now(), withdrawalMove(x)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
@@ -30,7 +34,7 @@ mixin ApiWallet on ApiStore, ApiCreator implements WalletRepository {
     return Wallet(
       available: w.count('available'),
       held: w.count('held'),
-      total: w.count('credited'),
+      total: w.count('credited') + w.count('deposited'),
       month: 0,
       paid: w.count('withdrawn'),
       onTheWay: w.count('pending'),
@@ -45,6 +49,44 @@ mixin ApiWallet on ApiStore, ApiCreator implements WalletRepository {
           : null,
       network: to.str('network', phone.isEmpty ? 'M-Pesa' : networkOf(phone)),
       phone: phone.isEmpty ? '' : phoneText(phone),
+    );
+  }
+
+  MoneyMove _deposit(Json d) {
+    final at = d.time('created_at'), id = d.str('id');
+    return MoneyMove(
+      id: id,
+      kind: MoveKind.deposit,
+      title: 'Deposit',
+      party: phoneText(d.str('phone')),
+      amount: d.count('amount'),
+      gross: d.count('total'),
+      day: dayTitle(at),
+      time: at == null ? '' : clock(at),
+      date: fullTime(at),
+      status: ApiCreator.moveStatus(d.str('status')),
+      reference: referenceOf(id),
+      note: d.str('status') == 'failed' ? d.str('message') : '',
+    );
+  }
+
+  MoneyMove _spent(Json p) {
+    final at = p.time('created_at'), id = p.str('id');
+    return MoneyMove(
+      id: id,
+      kind: MoveKind.spent,
+      title: p.str('title', 'Payment'),
+      party: switch (p.str('kind')) {
+        'earn' => 'Create and earn',
+        'project' => 'Project funds',
+        'badge' => 'Paid from the wallet',
+        _ => 'Payment',
+      },
+      amount: p.count('amount'),
+      day: dayTitle(at),
+      time: at == null ? '' : clock(at),
+      date: fullTime(at),
+      reference: referenceOf(id),
     );
   }
 

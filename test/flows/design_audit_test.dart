@@ -362,7 +362,7 @@ void auditFlows() {
       await r.tap('Change');
       await r.tap('Airtel Money');
       await r.type('0000000000');
-      await r.tap('Save number');
+      await r.tap('Pay with this number');
       r.sees('Airtel Money');
       expect(
         (await data.proposal('ramadan', 'alice'))!.stage,

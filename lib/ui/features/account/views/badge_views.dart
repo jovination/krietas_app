@@ -9,7 +9,7 @@ import '../../../../domain/repositories/mobile_money.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
-import '../../money/views/money_views.dart';
+import '../../money/views/pay_from.dart';
 import '../../money/views/payment_wait_view.dart';
 import 'own_picture.dart';
 
@@ -80,7 +80,9 @@ class BadgeView extends StatelessWidget {
     chipSub: '${tsh(offer.total)} with checkout fee',
     title: offer.title,
     sub: offer.sub,
-    action: 'Pay with mobile money',
+    action: offer.role == Role.brand
+        ? 'Pay for the badge'
+        : 'Pay with mobile money',
     onAction: () => context.push('${offer.home}/badge/pay'),
   );
 }
@@ -95,58 +97,55 @@ class BadgePayView extends StatefulWidget {
 }
 
 class _BadgePayViewState extends State<BadgePayView> {
-  /// Another number for this payment, so a creator's withdrawals stay as
+  /// Something else for this payment, so a creator's withdrawals stay as
   /// they are.
-  (String, String)? _once;
+  PayFrom? _once;
 
   @override
   Widget build(BuildContext context) {
     final o = widget.offer;
     final creator = context.read<MoneyRepository>();
     final brand = context.read<BrandRepository>();
-    return LoadPage<(String, String)>(
+    return LoadPage<(String, String, int?)>(
       load: () async {
         if (o.role == Role.brand) {
           final wallet = await brand.brandWallet();
-          return (wallet.network, wallet.phone);
+          return (wallet.network, wallet.phone, wallet.unused);
         }
         final wallet = await creator.wallet();
-        return (wallet.network, wallet.phone);
+        // What a creator earned is withdrawn, not spent.
+        return (wallet.network, wallet.phone, null);
       },
-      placeholder: (Sample.wallet.network, Sample.wallet.phone),
-      builder: (context, saved, _) => _page(context, _once ?? saved),
+      placeholder: (Sample.wallet.network, Sample.wallet.phone, null),
+      builder: (context, saved, _) => _page(
+        context,
+        _once ?? PayFrom.best(saved.$1, saved.$2, saved.$3, widget.offer.price),
+        saved.$3,
+      ),
     );
   }
 
-  Widget _page(BuildContext context, (String, String) w) {
+  Widget _page(BuildContext context, PayFrom from, int? available) {
     final o = widget.offer;
+    final fee = from.wallet ? 0 : o.fee, total = o.price + fee;
     return MoneyPage(
       title: 'Pay for the badge',
       wallet: [
         FromTo(
-          from: Party(
-            KIcons.mobile,
-            'From ${w.$1}',
-            w.$2,
-            trailing: SmallBtn(
-              'Change',
-              () => pickNumber(
-                context,
-                w.$1,
-                w.$2,
-                (network, phone, {twoStep = ''}) async =>
-                    setState(() => _once = (network, phone)),
-                once: true,
-              ),
-              kind: BtnKind.onDark,
-            ),
+          from: payParty(
+            context,
+            o.role,
+            from,
+            available: available,
+            total: o.price,
+            onChange: (f) => setState(() => _once = f),
           ),
           to: const Party(KIcons.shieldTick, 'For', 'Krietas verified badge'),
         ),
         Column(
           spacing: 6,
           children: [
-            MoneyText(o.total),
+            MoneyText(total),
             KText(
               'One payment, made once',
               r(13),
@@ -159,24 +158,40 @@ class _BadgePayViewState extends State<BadgePayView> {
         KCard([
           KText('What you pay', b(18)),
           Fact('Verified badge', tsh(o.price)),
-          Fact('Checkout fee', tsh(o.fee)),
+          Fact('Checkout fee', tsh(fee)),
           const HairLine(),
-          Fact('Total', tsh(o.total), big: true),
+          Fact('Total', tsh(total), big: true),
         ]),
       ],
       footer: [
-        if (isSample(context))
+        if (isSample(context) && !from.wallet)
           KText(
             demoCheckoutNotice,
             r(13),
             color: context.k.muted,
             align: TextAlign.center,
           ),
-        Btn('Pay ${tsh(o.total)}', () {
-          if (ModalRoute.of(context)?.isCurrent != true) return;
-          final pay = context.read<MobileMoney>().badge(o.role, w.$1, w.$2);
-          context.push('${o.home}/badge/confirm?attempt=${pay.id}');
-        }),
+        if (from.wallet)
+          KText(
+            'Paid right away, with no checkout fee.',
+            r(13),
+            color: context.k.muted,
+            align: TextAlign.center,
+          ),
+        Btn(
+          'Pay ${tsh(total)}',
+          () => startPayment(
+            context,
+            from,
+            (code) => context.read<MobileMoney>().badge(
+              o.role,
+              from.network,
+              from.phone,
+              walletCode: code,
+            ),
+            (id) => '${o.home}/badge/confirm?attempt=$id',
+          ),
+        ),
       ],
     );
   }
@@ -199,7 +214,7 @@ class BadgeConfirmView extends StatelessWidget {
       rows: [
         ('For', 'Verified badge'),
         ('Pay with', payment?.network ?? ''),
-        ('Checkout fee', tsh(offer.fee)),
+        ('Checkout fee', tsh(payment?.fromWallet == true ? 0 : offer.fee)),
       ],
     );
   }

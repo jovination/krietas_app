@@ -166,6 +166,7 @@ class SampleRepositories extends SampleStore
     statusFor: paymentStatus,
     now: paymentClock,
     recordFunding: recordFunding,
+    recordWallet: _recordWallet,
     recordViews: (campaign) {
       if (campaign.byKrietas) {
         putEarn(campaign.copyWith(stage: EarnStage.open, note: ''));
@@ -701,7 +702,32 @@ class SampleRepositories extends SampleStore
 
   Wallet _unusedOf(Role role) => _unused[role] ?? Sample.brandUnused;
 
-  void _putUnused(Role role, int amount, List<MoneyMove> moves) {
+  void _recordWallet(Role role, int amount, String title) {
+    final moves = _unusedOf(role).moves, into = amount > 0;
+    _putUnused(role, -amount, [
+      MoneyMove(
+        id: 'demo-${moves.length}',
+        kind: into ? MoveKind.deposit : MoveKind.spent,
+        title: title,
+        party: into ? 'Mobile money' : 'Paid from the wallet',
+        amount: amount.abs(),
+        gross: into ? amount + Deposits.fee(amount) : 0,
+        day: 'Today',
+        date: '27 Dec 2026, 14:02',
+        reference: 'KRT-000${420 + moves.length}',
+      ),
+      ...moves,
+    ], onTheWay: 0);
+    changed();
+  }
+
+  /// Takes [amount] out of what can be used.
+  void _putUnused(
+    Role role,
+    int amount,
+    List<MoneyMove> moves, {
+    int? onTheWay,
+  }) {
     final w = _unusedOf(role);
     _unused[role] = Wallet(
       available: w.available - amount,
@@ -709,7 +735,7 @@ class SampleRepositories extends SampleStore
       total: w.total,
       month: 0,
       paid: w.paid,
-      onTheWay: w.onTheWay + amount,
+      onTheWay: w.onTheWay + (onTheWay ?? amount),
       months: const [],
       moves: moves,
       bank: w.bank,

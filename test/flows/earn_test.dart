@@ -285,7 +285,7 @@ void adminEarn() {
     r.sees('Add your number');
     await r.tap('Add');
     await r.type('0754 000 222');
-    await r.tap('Save number');
+    await r.tap('Pay with this number');
     r.sees('0754 000 222');
     await r.tap('Pay TSH 1,116,500');
     r.sees('Waiting for confirmation');

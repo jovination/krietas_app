@@ -15,7 +15,7 @@ import '../../creator_home/views/creator_home_view.dart';
 import '../../earn/views/earn_create_views.dart';
 import '../../earn/views/earn_review_views.dart';
 import '../../earn/widgets/earn_parts.dart';
-import '../../money/views/money_views.dart';
+import '../../money/views/pay_from.dart';
 import '../../money/views/payment_wait_view.dart';
 import 'post_views.dart';
 
@@ -943,7 +943,7 @@ class FundProjectView extends StatefulWidget {
 }
 
 class _FundProjectViewState extends State<FundProjectView> {
-  String? _network, _phone;
+  PayFrom? _from;
 
   @override
   Widget build(
@@ -967,29 +967,20 @@ class _FundProjectViewState extends State<FundProjectView> {
       );
     }
     final t = FundingTotal(p.price);
-    final network = _network ?? w.network, phone = _phone ?? w.phone;
+    final from =
+        _from ?? PayFrom.best(w.network, w.phone, w.unused, t.fromWallet);
+    final total = from.wallet ? t.fromWallet : t.total;
     return MoneyPage(
       title: 'Add project funds',
       wallet: [
         FromTo(
-          from: Party(
-            KIcons.mobile,
-            'From $network',
-            phone,
-            trailing: SmallBtn(
-              'Change',
-              () => pickNumber(
-                context,
-                network,
-                phone,
-                (n, p, {twoStep = ''}) async => setState(() {
-                  _network = n;
-                  _phone = p;
-                }),
-                once: true,
-              ),
-              kind: BtnKind.onDark,
-            ),
+          from: payParty(
+            context,
+            Role.brand,
+            from,
+            available: w.unused,
+            total: t.fromWallet,
+            onChange: (f) => setState(() => _from = f),
           ),
           to: Party(
             KIcons.shieldTick,
@@ -1001,7 +992,7 @@ class _FundProjectViewState extends State<FundProjectView> {
         Column(
           spacing: 6,
           children: [
-            MoneyText(t.total),
+            MoneyText(total),
             KText(
               'Released only when you approve the work',
               r(13),
@@ -1018,26 +1009,42 @@ class _FundProjectViewState extends State<FundProjectView> {
             'Project funding fee (${plainPercent(FundingTotal.percent)})',
             tsh(t.fundingFee),
           ),
-          Fact('Checkout fee', tsh(t.checkoutFee)),
+          Fact('Checkout fee', tsh(from.wallet ? 0 : t.checkoutFee)),
           const HairLine(),
-          Fact('Total', tsh(t.total), big: true),
+          Fact('Total', tsh(total), big: true),
         ]),
       ],
       footer: [
-        if (isSample(context))
+        if (isSample(context) && !from.wallet)
           KText(
             demoCheckoutNotice,
             r(13),
             color: context.k.muted,
             align: TextAlign.center,
           ),
-        Btn('Pay ${tsh(t.total)}', () {
-          if (ModalRoute.of(context)?.isCurrent != true) return;
-          final pay = context.read<MobileMoney>().funding(p, network, phone);
-          context.push(
-            '/b/campaigns/${widget.campaignId}/fund/${widget.creatorId}/confirm?attempt=${pay.id}',
-          );
-        }, enabled: p.stage == ProposalStage.accepted),
+        if (from.wallet)
+          KText(
+            'Paid right away, with no checkout fee.',
+            r(13),
+            color: context.k.muted,
+            align: TextAlign.center,
+          ),
+        Btn(
+          'Pay ${tsh(total)}',
+          () => startPayment(
+            context,
+            from,
+            (code) => context.read<MobileMoney>().funding(
+              p,
+              from.network,
+              from.phone,
+              walletCode: code,
+            ),
+            (id) =>
+                '/b/campaigns/${widget.campaignId}/fund/${widget.creatorId}/confirm?attempt=$id',
+          ),
+          enabled: p.stage == ProposalStage.accepted,
+        ),
       ],
     );
   });
@@ -1087,7 +1094,7 @@ class _FundConfirmViewState extends State<FundConfirmView> {
         return PaymentWaitView(
           payment: payment,
           checkout: base,
-          confirmed: (_) => _FundedReceipt(p, payment!.network),
+          confirmed: (_) => _FundedReceipt(p, payment!.network, payment.amount),
           rows: [
             ('For', title),
             ('Creator', p.creator.name),
@@ -1119,9 +1126,10 @@ class FundDoneView extends StatelessWidget {
 }
 
 class _FundedReceipt extends StatelessWidget {
-  const _FundedReceipt(this.proposal, this.network);
+  const _FundedReceipt(this.proposal, this.network, [this.paid]);
   final Proposal proposal;
   final String network;
+  final int? paid;
 
   @override
   Widget build(BuildContext context) {
@@ -1133,7 +1141,7 @@ class _FundedReceipt extends StatelessWidget {
       ticketLabel: 'Held safely',
       ticketTitle: tsh(proposal.price),
       rows: [
-        ('You paid', tsh(FundingTotal(proposal.price).total)),
+        ('You paid', tsh(paid ?? FundingTotal(proposal.price).total)),
         ('Paid with', network),
         if (isSample(context)) ...[
           ('Date', '27 Dec 2026, 14:02'),

@@ -1148,7 +1148,7 @@ String appRoute(Role role, String href) {
     (Role.admin, 'kyc') => '/a/reviews$rest',
     (Role.admin, 'escrow') => '/a/funds$rest',
     (Role.admin, 'emails') => '/a/email',
-    (Role.admin, 'withdrawals') when id == 'withdraw' =>
+    (Role.admin, 'withdrawals') when id == 'withdraw' || id == 'deposit' =>
       '/a/withdrawals/wallet',
     (Role.admin, 'withdrawals' || 'reports') => '/a/$page$rest',
     (Role.admin, 'transactions' || 'users' || 'insights') => '/a/$page',

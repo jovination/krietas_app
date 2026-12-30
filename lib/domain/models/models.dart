@@ -435,7 +435,19 @@ class Job {
   );
 }
 
-enum MoveKind { received, withdrawal, payment }
+enum MoveKind {
+  received,
+  withdrawal,
+  payment,
+
+  /// Put into the wallet with mobile money.
+  deposit,
+
+  /// Paid for something on Krietas from the wallet.
+  spent;
+
+  bool get into => this == received || this == deposit;
+}
 
 enum MoveStatus { done, pending, rejected }
 

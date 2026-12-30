@@ -103,6 +103,30 @@ class FundingTotal {
   }
 
   int get total => price + fundingFee + checkoutFee;
+
+  /// From the wallet there is no checkout fee: it was paid when the money
+  /// came in.
+  int get fromWallet => price + fundingFee;
+}
+
+/// Money put into the wallet. The payer covers the checkout fee.
+abstract final class Deposits {
+  static const minimum = 1000, maximum = 20000000;
+
+  static int fee(int amount) {
+    if (amount <= 0) return 0;
+    final f = Fees.now;
+    final checkout = Fees.share(amount, f.checkoutPercent) + f.checkoutFixed;
+    return checkout +
+        Fees.share(amount + checkout, f.providerPercent) +
+        f.providerFixed;
+  }
+
+  static String? problem(int amount) => amount < minimum
+      ? 'The minimum is ${tsh(minimum)}'
+      : amount > maximum
+      ? 'The maximum is ${tsh(maximum)}'
+      : null;
 }
 
 abstract final class BrandBadgePrice {

@@ -5,10 +5,14 @@ import 'package:provider/provider.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
+import '../../../../domain/repositories/mobile_money.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../view_models/withdraw_view_model.dart';
 import 'money_views.dart';
+import 'pay_from.dart';
+import 'payment_wait_view.dart';
 
 String _home(Role role) => role == Role.admin ? '/a' : '/b';
 
@@ -17,7 +21,7 @@ String unusedRoute(Role role) =>
 
 String _name(Role role) => role == Role.admin ? 'Krietas wallet' : 'Wallet';
 
-/// Money that creators did not use, of a brand or of Krietas itself.
+/// The wallet of a brand, or the one of Krietas itself.
 class UnusedMoneyView extends StatefulWidget {
   const UnusedMoneyView(this.role, {super.key});
 
@@ -39,9 +43,7 @@ class _UnusedMoneyViewState extends State<UnusedMoneyView> {
       builder: (context, w, loader) {
         final list = [
           for (final m in w.moves)
-            if (_show == 'All' ||
-                (m.kind == MoveKind.received) == (_show == 'Not used'))
-              m,
+            if (_show == 'All' || m.kind.into == (_show == 'Money in')) m,
         ];
         return MoneyPage(
           title: _name(role),
@@ -55,7 +57,11 @@ class _UnusedMoneyViewState extends State<UnusedMoneyView> {
             fg: Colors.white,
           ),
           wallet: [
-            BalanceBlock('Available to withdraw', w.available, size: 40),
+            BalanceBlock(
+              role == Role.admin ? 'In the wallet' : 'In your wallet',
+              w.available,
+              size: 40,
+            ),
             Row(
               spacing: 8,
               children: [
@@ -66,7 +72,7 @@ class _UnusedMoneyViewState extends State<UnusedMoneyView> {
           ],
           sheet: [
             ChipRow(
-              items: const ['All', 'Not used', 'Withdrawals'],
+              items: const ['All', 'Money in', 'Money out'],
               value: _show,
               label: (s) => s,
               onChanged: (s) => setState(() => _show = s),
@@ -82,7 +88,9 @@ class _UnusedMoneyViewState extends State<UnusedMoneyView> {
                   Center(child: KText('Nothing here yet', b(18))),
                   Center(
                     child: KText(
-                      _show == 'Withdrawals' ? 'Your withdrawals show here.' : 'When a Create and earn campaign is over, the money creators didn’t use comes here.',
+                      _show == 'Money out'
+                          ? 'What you pay and withdraw shows here.'
+                          : 'Deposit money, or get back what creators didn’t use. Pay with it at no checkout fee.',
                       r(14),
                       color: context.k.muted,
                       align: TextAlign.center,
@@ -99,16 +107,30 @@ class _UnusedMoneyViewState extends State<UnusedMoneyView> {
                     : showMove(
                         context,
                         m,
-                        withdraw: () => _start(context, role),
+                        withdraw: () => _start(context, role, 'withdraw'),
                         cancel: (id) => repo.cancelUnused(role, id),
                       ),
               ),
           ],
           footer: [
-            Btn(
-              'Withdraw',
-              () => _start(context, role),
-              enabled: w.available > 0,
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: Btn(
+                    'Deposit',
+                    () => openDeposit(context, role),
+                    kind: BtnKind.light,
+                  ),
+                ),
+                Expanded(
+                  child: Btn(
+                    'Withdraw',
+                    () => _start(context, role, 'withdraw'),
+                    enabled: w.available > 0,
+                  ),
+                ),
+              ],
             ),
           ],
         );
@@ -117,9 +139,13 @@ class _UnusedMoneyViewState extends State<UnusedMoneyView> {
   }
 }
 
-/// A brand proves who it is before its first withdrawal.
-Future<void> _start(BuildContext context, Role role) async {
-  final page = '${unusedRoute(role)}/withdraw';
+/// Opens the page to put money into the wallet.
+Future<void> openDeposit(BuildContext context, Role role) =>
+    _start(context, role, 'deposit');
+
+/// A brand proves who it is before it uses its wallet.
+Future<void> _start(BuildContext context, Role role, String what) async {
+  final page = '${unusedRoute(role)}/$what';
   if (role == Role.brand) {
     final Kyc kyc;
     try {
@@ -134,12 +160,12 @@ Future<void> _start(BuildContext context, Role role) async {
       final waiting = kyc == Kyc.review;
       showSheet(
         context,
-        waiting ? 'We’re checking your business' : 'Verify once to withdraw',
+        waiting ? 'We’re checking your business' : 'Verify once to $what',
         (sheet) => VStack(18, [
           KText(
             waiting
-                ? 'Your money is safe in your wallet.'
-                : 'Your money stays in your wallet until then.',
+                ? 'You can $what as soon as we’re done.'
+                : 'It keeps your money safe.',
             r(15),
             color: sheet.k.muted,
           ),
@@ -212,4 +238,160 @@ class UnusedSentView extends StatelessWidget {
     list: unusedRoute(role),
     home: _home(role),
   );
+}
+
+/// Puts money into the wallet with mobile money.
+class DepositView extends StatefulWidget {
+  const DepositView(this.role, {super.key});
+
+  final Role role;
+
+  @override
+  State<DepositView> createState() => _DepositViewState();
+}
+
+class _DepositViewState extends State<DepositView> {
+  String? _network, _phone;
+
+  @override
+  Widget build(BuildContext context) {
+    final role = widget.role;
+    return LoadPage(
+      load: () => context.read<WalletRepository>().unusedMoney(role),
+      placeholder: Sample.brandUnused,
+      builder: (context, w, _) => ChangeNotifierProvider(
+        key: ValueKey(Skeleton.of(context)),
+        create: (_) => WithdrawViewModel(200000),
+        builder: (context, _) => _form(context, w),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context, Wallet w) {
+    final role = widget.role, vm = context.watch<WithdrawViewModel>();
+    final network = _network ?? w.network, phone = _phone ?? w.phone;
+    final problem = Deposits.problem(vm.amount);
+    final fee = Deposits.fee(vm.amount);
+    return MoneyPage(
+      title: 'Deposit',
+      close: true,
+      wallet: [
+        FromTo(
+          from: Party(
+            KIcons.mobile,
+            'From $network',
+            phone.isEmpty ? 'Add your number' : phone,
+            trailing: SmallBtn(
+              phone.isEmpty ? 'Add' : 'Change',
+              () => pickNumber(
+                context,
+                network,
+                phone,
+                (n, p, {twoStep = ''}) async => setState(() {
+                  _network = n;
+                  _phone = p;
+                }),
+                once: true,
+              ),
+              kind: BtnKind.onDark,
+            ),
+          ),
+          to: Party(
+            KIcons.wallet,
+            'To',
+            role == Role.admin ? 'Krietas wallet' : 'Your wallet',
+            trailing: KText(
+              tsh(w.available),
+              m(14),
+              color: const Color(0xCCFFFFFF),
+            ),
+          ),
+        ),
+        Column(
+          spacing: 6,
+          children: [
+            MoneyText(vm.amount),
+            KText(
+              problem ?? 'Checkout fee ${tsh(fee)}',
+              r(12),
+              color: problem == null
+                  ? const Color(0xA6FFFFFF)
+                  : const Color(0xFFFFCF66),
+            ),
+          ],
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 8,
+          children: [
+            for (final v in const [50000, 200000, 500000])
+              AmountChip(groupDigits(v), vm.amount == v, () => vm.set(v)),
+          ],
+        ),
+      ],
+      sheet: [Keypad(vm.key)],
+      footer: [
+        if (isSample(context))
+          KText(
+            demoCheckoutNotice,
+            r(13),
+            color: context.k.muted,
+            align: TextAlign.center,
+          ),
+        Btn(
+          'Pay ${tsh(vm.amount + fee)}',
+          () => startPayment(
+            context,
+            PayFrom(network, phone),
+            (_) => context.read<MobileMoney>().deposit(
+              role,
+              vm.amount,
+              network,
+              phone,
+            ),
+            (id) => '${unusedRoute(role)}/deposit/confirm?attempt=$id',
+          ),
+          enabled: problem == null && phone.isNotEmpty,
+        ),
+      ],
+    );
+  }
+}
+
+class DepositConfirmView extends StatelessWidget {
+  const DepositConfirmView(this.role, this.attempt, {super.key});
+
+  final Role role;
+  final String? attempt;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = '${unusedRoute(role)}/deposit';
+    final payment = context.read<MobileMoney>().find(page, attempt);
+    final wallet = role == Role.admin ? 'Krietas wallet' : 'Your wallet';
+    return PaymentWaitView(
+      payment: payment,
+      checkout: page,
+      rows: [('To', wallet), ('Pay with', payment?.network ?? '')],
+      confirmed: (_) => MoneyResult(
+        title: 'Money added',
+        sub: 'Pay with it, and there is no checkout fee.',
+        ticketLabel: 'You paid',
+        ticketTitle: tsh(payment!.amount),
+        rows: [
+          ('To', wallet),
+          ('Paid with', payment.network),
+          ('Number', payment.phone),
+        ],
+        buttons: [
+          Btn('See wallet', () => context.go(unusedRoute(role))),
+          Btn(
+            'Go to home',
+            () => context.go(_home(role)),
+            kind: BtnKind.onDark,
+          ),
+        ],
+      ),
+    );
+  }
 }

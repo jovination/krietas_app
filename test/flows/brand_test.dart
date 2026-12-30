@@ -24,7 +24,12 @@ void brandFlows() {
       r.sees('Ben is hired');
       await r.tap('Add funds', last: true);
       r.sees('Add project funds');
-      // 300,000 + 10% funding fee + 1.5% checkout fee
+      // 300,000 + 10% funding fee, from the wallet
+      r.sees('From your wallet');
+      r.sees('Pay TSH 330,000');
+      await r.tap('Change');
+      await r.tap('Pay with this number');
+      // + 1.5% checkout fee
       await r.tap('Pay TSH 334,950');
       r.sees('Waiting for confirmation...');
       r.misses('Project funded');

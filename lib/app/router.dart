@@ -492,6 +492,19 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
                   builder: (_, _) => const UnusedMoneyView(Role.brand),
                   routes: [
                     GoRoute(
+                      path: 'deposit',
+                      builder: (_, _) => const DepositView(Role.brand),
+                      routes: [
+                        GoRoute(
+                          path: 'confirm',
+                          builder: (_, s) => DepositConfirmView(
+                            Role.brand,
+                            s.uri.queryParameters['attempt'],
+                          ),
+                        ),
+                      ],
+                    ),
+                    GoRoute(
                       path: 'withdraw',
                       builder: (_, _) => const WithdrawUnusedView(Role.brand),
                       routes: [
@@ -629,6 +642,19 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
                     path: 'wallet',
                     builder: (_, _) => const UnusedMoneyView(Role.admin),
                     routes: [
+                      GoRoute(
+                        path: 'deposit',
+                        builder: (_, _) => const DepositView(Role.admin),
+                        routes: [
+                          GoRoute(
+                            path: 'confirm',
+                            builder: (_, s) => DepositConfirmView(
+                              Role.admin,
+                              s.uri.queryParameters['attempt'],
+                            ),
+                          ),
+                        ],
+                      ),
                       GoRoute(
                         path: 'withdraw',
                         builder: (_, _) => const WithdrawUnusedView(Role.admin),

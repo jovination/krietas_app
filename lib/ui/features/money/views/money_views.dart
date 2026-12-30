@@ -24,7 +24,7 @@ class MoveRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = move;
-    final into = m.kind == MoveKind.received;
+    final into = m.kind.into;
     final title = m.kind == MoveKind.withdrawal && !withStatus
         ? 'Withdrawal to ${m.title}'
         : m.title;
@@ -47,7 +47,11 @@ class MoveRow extends StatelessWidget {
         children: [
           MoneyIcon(
             photo: m.photo,
-            icon: m.kind == MoveKind.payment ? KIcons.verified : KIcons.mobile,
+            icon: switch (m.kind) {
+              MoveKind.payment => KIcons.verified,
+              MoveKind.spent => KIcons.wallet,
+              _ => KIcons.mobile,
+            },
             incoming: m.kind == MoveKind.payment ? null : into,
             failed: failed,
           ),
@@ -71,13 +75,14 @@ class MoveRow extends StatelessWidget {
               ),
               if (withStatus)
                 switch (m.status) {
-                  MoveStatus.done => StatusBadge(
-                    into ? 'Not used' : 'Paid',
-                    Tone.good,
-                  ),
+                  MoveStatus.done => StatusBadge(switch (m.kind) {
+                    MoveKind.received => 'Not used',
+                    MoveKind.deposit => 'Added',
+                    _ => 'Paid',
+                  }, Tone.good),
                   MoveStatus.pending => const StatusBadge('Pending', Tone.wait),
                   MoveStatus.rejected => StatusBadge(
-                    m.kind == MoveKind.payment ? 'Failed' : 'Rejected',
+                    m.kind == MoveKind.withdrawal ? 'Rejected' : 'Failed',
                     Tone.quiet,
                   ),
                 },
@@ -165,10 +170,10 @@ Future<void> moneyStatement(
     for (final m in moves)
       (
         '${m.date} · ${m.title}',
-        '${m.kind == MoveKind.received ? '+' : '-'} ${tsh(m.amount)} · ${switch (m.status) {
+        '${m.kind.into ? '+' : '-'} ${tsh(m.amount)} · ${switch (m.status) {
           MoveStatus.pending => 'Pending',
           MoveStatus.rejected => 'Rejected',
-          _ => m.kind == MoveKind.received ? 'In balance' : 'Paid',
+          _ => m.kind.into ? 'In balance' : 'Paid',
         }}',
       ),
   ],
@@ -465,18 +470,17 @@ void showMove(
       children: [
         Expanded(
           child: KText(
-            '${m.kind == MoveKind.received ? '+ ' : ''}${tsh(m.amount)}',
+            '${m.kind.into ? '+ ' : ''}${tsh(m.amount)}',
             h(m.kind == MoveKind.payment ? 40 : 32),
           ),
         ),
         switch ((m.kind, m.status)) {
           (MoveKind.received, _) => const StatusBadge('In balance', Tone.good),
           (_, MoveStatus.pending) => const StatusBadge('Pending', Tone.wait),
-          (MoveKind.payment, MoveStatus.rejected) => const StatusBadge(
-            'Failed',
-            Tone.quiet,
-          ),
+          (MoveKind.payment || MoveKind.deposit, MoveStatus.rejected) =>
+            const StatusBadge('Failed', Tone.quiet),
           (_, MoveStatus.rejected) => const StatusBadge('Rejected', Tone.quiet),
+          (MoveKind.deposit, _) => const StatusBadge('Added', Tone.good),
           _ => const StatusBadge('Paid', Tone.good),
         },
       ],
@@ -507,6 +511,20 @@ void showMove(
           Fact(m.title, tsh(m.gross)),
           Fact('Checkout fee', tsh(m.amount - m.gross)),
           Fact('Paid with', m.party),
+          Fact('Date', m.date),
+          Fact('Reference', m.reference),
+        ],
+        MoveKind.deposit => [
+          Fact('Paid with', m.party),
+          Fact('Checkout fee', tsh(m.gross - m.amount)),
+          Fact('You paid', tsh(m.gross)),
+          Fact('Date', m.date),
+          Fact('Reference', m.reference),
+        ],
+        MoveKind.spent => [
+          Fact('For', m.title),
+          Fact('About', m.party),
+          const Fact('Checkout fee', 'TSH 0'),
           Fact('Date', m.date),
           Fact('Reference', m.reference),
         ],
@@ -554,6 +572,7 @@ void showMove(
           ],
         ),
       ],
+      (MoveKind.deposit || MoveKind.spent, _) => [help],
       (_, MoveStatus.pending) => [
         help,
         Btn(
@@ -634,26 +653,8 @@ class WithdrawForm extends StatelessWidget {
     final vm = context.watch<WithdrawViewModel>();
     final w = wallet;
     final problem = Withdrawals.problem(vm.amount, w.available);
-    Widget chip(String label, int v) {
-      final on = vm.amount == v;
-      return Tap(
-        label: label,
-        selected: on,
-        onTap: () => vm.set(v),
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          decoration: BoxDecoration(
-            color: on ? Brand.green : const Color(0x24FFFFFF),
-            borderRadius: BorderRadius.circular(40),
-          ),
-          child: Center(
-            widthFactor: 1,
-            child: KText(label, m(14), color: on ? Colors.black : Colors.white),
-          ),
-        ),
-      );
-    }
+    Widget chip(String label, int v) =>
+        AmountChip(label, vm.amount == v, () => vm.set(v));
 
     return MoneyPage(
       title: 'Withdraw',
@@ -763,6 +764,34 @@ class WithdrawForm extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A usual amount above the keypad.
+class AmountChip extends StatelessWidget {
+  const AmountChip(this.label, this.on, this.onTap, {super.key});
+
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tap(
+    label: label,
+    selected: on,
+    onTap: onTap,
+    child: Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: on ? Brand.green : const Color(0x24FFFFFF),
+        borderRadius: BorderRadius.circular(40),
+      ),
+      child: Center(
+        widthFactor: 1,
+        child: KText(label, m(14), color: on ? Colors.black : Colors.white),
+      ),
+    ),
+  );
 }
 
 class Keypad extends StatelessWidget {
@@ -885,36 +914,63 @@ void pickNumber(
   onSave, {
   VoidCallback? onBank,
 
+  /// Money in the wallet, to pay with instead.
+  ({String name, String about, bool on, VoidCallback use})? wallet,
+
   /// A number that is only used once needs no code.
   bool once = false,
-}) => showSheet(
-  context,
-  'Mobile money number',
-  (sheet) => StatefulBuilder(
-    builder: (sheet, set) => VStack(18, [
-      MoneyNetworks(network, (n) => set(() => network = n)),
-      Field(
-        'Phone number',
-        icon: KIcons.mobile,
-        value: phone,
-        keyboard: TextInputType.phone,
-        onChanged: (v) => set(() => phone = v),
-      ),
-      Btn('Save number', () async {
-        Navigator.pop(sheet);
-        final code = once ? '' : await askTwoStep(context);
-        if (code == null) return;
-        final done = await worked(onSave(network, phone.trim(), twoStep: code));
-        if (done && !once && context.mounted) toast(context, 'Saved');
-      }, enabled: phone.replaceAll(RegExp(r'\D'), '').length >= 9),
-      if (onBank != null)
-        Btn('Use a bank account', () {
+}) {
+  var picked = wallet?.on != true;
+  showSheet(
+    context,
+    wallet == null ? 'Mobile money number' : 'Pay with',
+    (sheet) => StatefulBuilder(
+      builder: (sheet, set) => VStack(18, [
+        if (wallet != null)
+          RowsCard(gap: 14, [
+            LinkRow(
+              wallet.name,
+              sub: wallet.about,
+              icon: KIcons.wallet,
+              onTap: () {
+                Navigator.pop(sheet);
+                wallet.use();
+              },
+              trailing: RadioDot(wallet.on),
+            ),
+          ]),
+        MoneyNetworks(
+          picked ? network : '',
+          (n) => set(() {
+            network = n;
+            picked = true;
+          }),
+        ),
+        Field(
+          'Phone number',
+          icon: KIcons.mobile,
+          value: phone,
+          keyboard: TextInputType.phone,
+          onChanged: (v) => set(() => phone = v),
+        ),
+        Btn(wallet == null ? 'Save number' : 'Pay with this number', () async {
           Navigator.pop(sheet);
-          onBank();
-        }, kind: BtnKind.light),
-    ]),
-  ),
-);
+          final code = once ? '' : await askTwoStep(context);
+          if (code == null) return;
+          final done = await worked(
+            onSave(network, phone.trim(), twoStep: code),
+          );
+          if (done && !once && context.mounted) toast(context, 'Saved');
+        }, enabled: phone.replaceAll(RegExp(r'\D'), '').length >= 9),
+        if (onBank != null)
+          Btn('Use a bank account', () {
+            Navigator.pop(sheet);
+            onBank();
+          }, kind: BtnKind.light),
+      ]),
+    ),
+  );
+}
 
 class MoneyNetworks extends StatelessWidget {
   const MoneyNetworks(this.value, this.onChanged, {super.key});

@@ -15,7 +15,7 @@ import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../brand/views/post_views.dart';
 import '../../campaigns/views/campaign_views.dart';
-import '../../money/views/money_views.dart';
+import '../../money/views/pay_from.dart';
 import '../../money/views/payment_wait_view.dart';
 import '../widgets/earn_parts.dart';
 import 'earn_review_views.dart';
@@ -548,7 +548,12 @@ class _EarnStepsState extends State<_EarnSteps> {
 
 /// The campaign and the number that pays. The Krietas team keeps no number, so
 /// it types one each time.
-typedef _Checkout = ({EarnCampaign? campaign, String network, String phone});
+typedef _Checkout = ({
+  EarnCampaign? campaign,
+  String network,
+  String phone,
+  int wallet,
+});
 
 class _WithCheckout extends StatelessWidget {
   const _WithCheckout(this.id, this.role, this.builder);
@@ -561,19 +566,31 @@ class _WithCheckout extends StatelessWidget {
   Widget build(BuildContext context) {
     final earn = context.read<EarnRepository>();
     final brand = context.read<BrandRepository>();
+    final ours = context.read<WalletRepository>();
     return LoadPage<_Checkout>(
       load: () async {
         final campaign = await earn.earnCampaign(id);
         if (role == Role.admin) {
-          return (campaign: campaign, network: 'M-Pesa', phone: '');
+          return (
+            campaign: campaign,
+            network: 'M-Pesa',
+            phone: '',
+            wallet: (await ours.unusedMoney(role)).available,
+          );
         }
         final w = await brand.brandWallet();
-        return (campaign: campaign, network: w.network, phone: w.phone);
+        return (
+          campaign: campaign,
+          network: w.network,
+          phone: w.phone,
+          wallet: w.unused,
+        );
       },
       placeholder: (
         campaign: SampleEarn.campaigns[1],
         network: SampleBrand.wallet.network,
         phone: SampleBrand.wallet.phone,
+        wallet: 0,
       ),
       builder: (context, v, _) =>
           // The team pays for Krietas' own campaigns only.
@@ -596,7 +613,7 @@ class EarnPayView extends StatefulWidget {
 }
 
 class _EarnPayViewState extends State<EarnPayView> {
-  String? _network, _phone;
+  PayFrom? _payFrom;
 
   @override
   Widget build(BuildContext context) => _WithCheckout(widget.id, widget.role, (
@@ -605,29 +622,20 @@ class _EarnPayViewState extends State<EarnPayView> {
     c,
   ) {
     final t = FundingTotal(c.budget);
-    final network = _network ?? v.network, phone = _phone ?? v.phone;
+    final from =
+        _payFrom ?? PayFrom.best(v.network, v.phone, v.wallet, t.fromWallet);
+    final total = from.wallet ? t.fromWallet : t.total;
     return MoneyPage(
       title: 'Pay for views',
       wallet: [
         FromTo(
-          from: Party(
-            KIcons.mobile,
-            'From $network',
-            phone.isEmpty ? 'Add your number' : phone,
-            trailing: SmallBtn(
-              phone.isEmpty ? 'Add' : 'Change',
-              () => pickNumber(
-                context,
-                network,
-                phone,
-                (n, p, {twoStep = ''}) async => setState(() {
-                  _network = n;
-                  _phone = p;
-                }),
-                once: true,
-              ),
-              kind: BtnKind.onDark,
-            ),
+          from: payParty(
+            context,
+            widget.role,
+            from,
+            available: v.wallet,
+            total: t.fromWallet,
+            onChange: (f) => setState(() => _payFrom = f),
           ),
           to: Party(
             KIcons.shieldTick,
@@ -639,7 +647,7 @@ class _EarnPayViewState extends State<EarnPayView> {
         Column(
           spacing: 6,
           children: [
-            MoneyText(t.total),
+            MoneyText(total),
             KText(
               'Paid only for views on videos you approve',
               r(13),
@@ -656,26 +664,44 @@ class _EarnPayViewState extends State<EarnPayView> {
             'Krietas fee (${plainPercent(FundingTotal.percent)})',
             tsh(t.fundingFee),
           ),
-          Fact('Checkout fee', tsh(t.checkoutFee)),
+          Fact('Checkout fee', tsh(from.wallet ? 0 : t.checkoutFee)),
           const HairLine(),
-          Fact('Total', tsh(t.total), big: true),
+          Fact('Total', tsh(total), big: true),
         ]),
       ],
       footer: [
-        if (isSample(context))
+        if (isSample(context) && !from.wallet)
           KText(
             demoCheckoutNotice,
             r(13),
             color: context.k.muted,
             align: TextAlign.center,
           ),
-        Btn('Pay ${tsh(t.total)}', () {
-          if (ModalRoute.of(context)?.isCurrent != true) return;
-          final pay = context.read<MobileMoney>().views(c, network, phone);
-          context.push(
-            '${earnBase(widget.role)}/earn/${c.id}/pay/confirm?attempt=${pay.id}',
-          );
-        }, enabled: c.stage == EarnStage.draft && phone.isNotEmpty),
+        if (from.wallet)
+          KText(
+            'Paid right away, with no checkout fee.',
+            r(13),
+            color: context.k.muted,
+            align: TextAlign.center,
+          ),
+        Btn(
+          'Pay ${tsh(total)}',
+          () => startPayment(
+            context,
+            from,
+            (code) => context.read<MobileMoney>().views(
+              c,
+              from.network,
+              from.phone,
+              walletCode: code,
+            ),
+            (id) =>
+                '${earnBase(widget.role)}/earn/${c.id}/pay/confirm?attempt=$id',
+          ),
+          enabled:
+              c.stage == EarnStage.draft &&
+              (from.wallet || from.phone.isNotEmpty),
+        ),
       ],
     );
   });
@@ -710,8 +736,8 @@ class EarnConfirmView extends StatelessWidget {
             ticketLabel: 'Held safely',
             ticketTitle: tsh(c.budget),
             rows: [
-              ('You paid', tsh(FundingTotal(c.budget).total)),
-              ('Paid with', payment!.network),
+              ('You paid', tsh(payment!.amount)),
+              ('Paid with', payment.network),
               if (isSample(context)) ('Reference', 'KRT-000413'),
             ],
             buttons: team

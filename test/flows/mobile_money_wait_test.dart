@@ -46,6 +46,13 @@ void main() {
   });
 }
 
+/// Picks mobile money when the wallet is ready to pay.
+Future<void> _byPhone(Robot r) async {
+  if (find.text('From your wallet').evaluate().isEmpty) return;
+  await r.tap('Change');
+  await r.tap('Pay with this number');
+}
+
 void paymentWaitFlows() {
   for (final (role, base, amount) in [
     (Role.brand, _fund, 580580),
@@ -64,6 +71,7 @@ void paymentWaitFlows() {
       final project = base == _fund;
       final before = await repo.brandWallet();
       await r.open(role, project ? base : '$base/pay', data: repo);
+      await _byPhone(r);
       await r.tap('Pay ${tsh(amount)}');
       final wait = find.byType(PaymentWaitView);
       final request = t.widget<PaymentWaitView>(wait).payment!;
@@ -164,6 +172,7 @@ void paymentWaitFlows() {
     await repo.setBrandNumber('Airtel Money', '+255 700 123 456');
     await r.open(Role.brand, '/b/badge/pay', data: repo);
     Future<PhonePayment> pay() async {
+      await _byPhone(r);
       await r.tap('Pay TSH 50,750');
       return t.widget<PaymentWaitView>(find.byType(PaymentWaitView)).payment!;
     }
@@ -308,7 +317,7 @@ void paymentWaitFlows() {
     router.go('/b/badge/active');
     await r.settle();
     r.misses('You’re verified');
-    r.sees('Pay with mobile money');
+    r.sees('Pay for the badge');
     await r.close();
   });
 }

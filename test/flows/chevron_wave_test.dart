@@ -197,7 +197,7 @@ void chevronButtonFlows() {
     (Role.creator, '/c/work/golden-hour', 'See my earnings', '/c/earnings'),
     (Role.brand, '/b/post/sent', 'See my campaigns', '/b/campaigns'),
     (Role.creator, '/c/badge', 'Pay with mobile money', '/c/badge/pay'),
-    (Role.brand, '/b/badge', 'Pay with mobile money', '/b/badge/pay'),
+    (Role.brand, '/b/badge', 'Pay for the badge', '/b/badge/pay'),
     (Role.creator, '/c/badge/active', 'Browse campaigns', '/c/campaigns'),
     (Role.brand, '/b/badge/active', 'Find creators', '/b/discover'),
   ]) {
