@@ -27,5 +27,6 @@ export 'widgets/post_player.dart';
 export 'widgets/save_file.dart';
 export 'widgets/scanner.dart';
 export 'widgets/sheet.dart';
+export 'widgets/swipe_to_clear.dart';
 export 'widgets/upload_sheet.dart';
 export 'zoom.dart';

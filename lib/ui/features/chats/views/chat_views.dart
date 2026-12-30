@@ -911,6 +911,23 @@ class NoticesView extends StatefulWidget {
 
 class _NoticesViewState extends State<NoticesView> {
   String _show = 'All';
+  final _opened = ValueNotifier<Object?>(null);
+
+  @override
+  void dispose() {
+    _opened.dispose();
+    super.dispose();
+  }
+
+  /// Works after the page was left too.
+  Future<bool> Function() _clear(Notice n) {
+    final feed = _feed;
+    return () async {
+      final done = await worked(feed.clearNotice(widget.role, n));
+      if (done && mounted) toast(context, 'Notification cleared');
+      return done;
+    };
+  }
 
   @override
   Widget build(BuildContext context) => LoadPage(
@@ -951,9 +968,28 @@ class _NoticesViewState extends State<NoticesView> {
           for (final (title, part) in [('Today', today), ('Earlier', earlier)])
             if (part.isNotEmpty) ...[
               KText(title, b(14), color: context.k.muted),
-              KCard(padding: const EdgeInsets.all(18), gap: 18, [
-                MoreList(gap: 18, [for (final n in part) _row(context, n)]),
-              ]),
+              // Swiped rows leave at the edge of the card.
+              ClipRRect(
+                borderRadius: BorderRadius.circular(32),
+                child: KCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 11,
+                  ),
+                  [
+                    MoreList(gap: 0, edge: 9, [
+                      for (final n in part)
+                        SwipeToClear(
+                          key: n.id.isEmpty ? ObjectKey(n) : ValueKey(n.id),
+                          opened: _opened,
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          onClear: _clear(n),
+                          child: _row(context, n),
+                        ),
+                    ]),
+                  ],
+                ),
+              ),
             ],
         ],
       );
@@ -1028,10 +1064,9 @@ class _NoticesViewState extends State<NoticesView> {
           spacing: 10,
           children: [
             Expanded(
-              child: Btn('Clear', () async {
+              child: Btn('Clear', () {
                 Navigator.pop(sheet);
-                final done = await worked(_feed.clearNotice(widget.role, n));
-                if (done && mounted) toast(context, 'Notification cleared');
+                unawaited(_clear(n)());
               }, kind: BtnKind.outline),
             ),
             Expanded(

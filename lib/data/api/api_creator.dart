@@ -558,8 +558,6 @@ mixin ApiCreator on ApiStore
     ];
   }
 
-  final _noticeIds = Expando<String>();
-
   @override
   Future<List<Notice>> notices(Role role) async => [
     for (final n in await api.list('/notifications', {'limit': 100}))
@@ -580,7 +578,7 @@ mixin ApiCreator on ApiStore
     };
     final at = n.time('created_at');
     final when = ago(at), text = fileWords(n.str('description'));
-    final notice = Notice(
+    return Notice(
       kind,
       n.str('title'),
       text.isEmpty ? when : '$text · $when',
@@ -590,16 +588,14 @@ mixin ApiCreator on ApiStore
       unread: !n.flag('read'),
       needsAction: !n.flag('read') && n.str('priority') == 'attention',
       today: at != null && daysAgo(at) == 0,
+      id: n.str('id'),
     );
-    _noticeIds[notice] = n.str('id');
-    return notice;
   }
 
   @override
   Future<void> readNotice(Role role, Notice notice) async {
-    final id = _noticeIds[notice];
-    if (id == null || !notice.unread) return;
-    await change(() => api.patch('/notifications/$id/read'));
+    if (notice.id.isEmpty || !notice.unread) return;
+    await change(() => api.patch('/notifications/${notice.id}/read'));
   }
 
   @override
@@ -608,8 +604,8 @@ mixin ApiCreator on ApiStore
 
   @override
   Future<void> clearNotice(Role role, Notice notice) async {
-    final id = _noticeIds[notice];
-    if (id != null) await change(() => api.delete('/notifications/$id'));
+    if (notice.id.isEmpty) return;
+    await change(() => api.delete('/notifications/${notice.id}'));
   }
 
   @override

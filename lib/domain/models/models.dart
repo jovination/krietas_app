@@ -643,6 +643,7 @@ class Notice {
     this.unread = false,
     this.needsAction = false,
     this.today = true,
+    this.id = '',
   });
 
   Notice read() => Notice(
@@ -654,10 +655,11 @@ class Notice {
     route,
     needsAction: needsAction,
     today: today,
+    id: id,
   );
 
   final NoticeKind kind;
-  final String title, sub, photo, action, route;
+  final String title, sub, photo, action, route, id;
   final bool unread, needsAction, today;
 }
 
