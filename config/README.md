@@ -12,7 +12,7 @@ Anything left empty stays off. The app works without it.
 | `SENTRY_DSN` | Crash reports | The Flutter project in Sentry |
 | `FIREBASE_…` | Push notifications | Firebase console, project settings, one Android and one iOS app, both `com.krietas.app` |
 | `KRIETAS_PASSKEYS` | Passkeys in the app | Set to `true` once krietas.com has `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` |
-| `KRIETAS_ADMIN` | Admin pages in the app | Already `false` for store builds: admins are sent to krietas.com. Development builds keep them unless this is set |
+| `KRIETAS_ADMIN` | Admin pages in the app | On in every build. Set it to `false` to leave them out: admins are then sent to krietas.com |
 
 Push also needs the APNs key uploaded in Firebase, and `FIREBASE_SERVICE_ACCOUNT_JSON` on the server.
 
