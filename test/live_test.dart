@@ -105,6 +105,7 @@ void main() {
     expect(active('juma'), isFalse);
     await until(() => lines.isNotEmpty);
 
+    here = {'juma'};
     say('presence.updated', {'user_id': 'juma', 'online': true});
     say('presence.updated', {'user_id': 'asha', 'online': false});
     lines.last.add('not json');

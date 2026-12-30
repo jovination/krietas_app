@@ -51,6 +51,11 @@ class ApiClient {
   /// Answers as they came, for as long as someone uses them.
   static final _raw = Expando<String>();
 
+  /// The next look at [path] asks again, because something there is new.
+  void renew(String path) => _answers.removeWhere(
+    (address, _) => Uri.parse(address).path.endsWith(path),
+  );
+
   void forget() {
     _age++;
     _answers.clear();

@@ -26,20 +26,35 @@ class ApiChats implements ChatRepository {
   late final Live live = Live(
     _store.api,
     onEvent: (type, payload) {
-      if (type != 'presence.updated') return;
-      final id = payload.str('user_id');
-      if (payload.flag('online') ? _online.add(id) : _online.remove(id)) {
-        _tell();
+      switch (type) {
+        case 'presence.updated':
+          final id = payload.str('user_id');
+          _heard[id] = payload.flag('online');
+          if (payload.flag('online') ? _online.add(id) : _online.remove(id)) {
+            _tell();
+          }
+        case 'messages.updated':
+          _arrived(payload);
+        case 'conversations.updated':
+          unawaited(refresh(again: true));
       }
     },
     onChange: () {
       _lookedAt = null;
+      if (live.connected && loaded) {
+        // Something may have been said while the line was broken.
+        unawaited(refresh(again: true));
+        if (_open case final id?) unawaited(_follow(id, again: true));
+      }
       if (_changed.hasListener) unawaited(_whoIsOnline());
     },
   );
 
   /// Ids of the people who have Krietas open right now.
   final _online = <String>{};
+
+  /// Who came or went since the last question, which its answer may not know.
+  final _heard = <String, bool>{};
   DateTime? _lookedAt;
   String _lookedFor = '';
 
@@ -56,6 +71,8 @@ class ApiChats implements ChatRepository {
     }
     _lookedAt = now;
     _lookedFor = '$ids';
+    _heard.clear();
+    _store.api.renew('/presence');
     var found = <String>{};
     try {
       final answer = await _store.api.map('/presence', {'user_ids': ids});
@@ -64,6 +81,9 @@ class ApiChats implements ChatRepository {
       _lookedAt = null;
     } on OfflineException {
       _lookedAt = null;
+    }
+    for (final MapEntry(key: id, value: here) in _heard.entries) {
+      here ? found.add(id) : found.remove(id);
     }
     if (found.length == _online.length && _online.containsAll(found)) return;
     _online
@@ -76,6 +96,7 @@ class ApiChats implements ChatRepository {
   static const _everyLive = Duration(minutes: 1);
   static const _every = Duration(seconds: 15);
   static const _everyOpen = Duration(seconds: 4);
+  static const _everyOpenLive = Duration(seconds: 20);
 
   final ApiStore _store;
   late final StreamController<void> _changed;
@@ -83,6 +104,19 @@ class ApiChats implements ChatRepository {
 
   final _chats = <String, Chat>{};
   final _messages = <String, List<ChatMessage>>{};
+
+  /// The messages as the API sent them, oldest first.
+  final _rows = <String, List<Json>>{};
+
+  /// Messages that came by the open line or were just sent. An older answer
+  /// that is still on its way may not have them, so they are added to it.
+  final _fresh = <String, Map<String, (Json, DateTime)>>{};
+  static const _keepFresh = Duration(seconds: 30);
+
+  /// Counts looks at a conversation, so an old answer never replaces a new one.
+  int _looks = 0;
+  final _shown = <String, int>{};
+  String _me = '';
 
   /// The campaign of a conversation, by conversation.
   final _campaignIds = <String, String>{};
@@ -92,11 +126,16 @@ class ApiChats implements ChatRepository {
   final _strangers = <String, Chat>{};
 
   /// Messages on their way, by conversation or person.
-  final _sending = <String, List<ChatMessage>>{};
+  final _sending = <String, List<_Outgoing>>{};
+
+  /// The last message on its way in each conversation. The next one waits for
+  /// it, so they arrive in the order they were written.
+  final _line = <String, Future<void>>{};
   String? _open;
   String _seenList = '';
   DateTime? _asked;
   Future<void>? _loading;
+  bool _loadAgain = false;
 
   @override
   bool loaded = false;
@@ -112,6 +151,10 @@ class ApiChats implements ChatRepository {
     for (final all in [
       _chats,
       _messages,
+      _rows,
+      _fresh,
+      _shown,
+      _line,
       _strangers,
       _sending,
       _campaignIds,
@@ -125,6 +168,7 @@ class ApiChats implements ChatRepository {
     _seenList = '';
     _online.clear();
     _lookedAt = null;
+    _me = '';
   }
 
   // Reading -------------------------------------------------------------------
@@ -148,10 +192,32 @@ class ApiChats implements ChatRepository {
   }
 
   Chat _whole(Chat c) => c.copyWith(
-    messages: [...?_messages[c.id], ...?_sending[c.id]],
+    messages: [...?_messages[c.id], ..._waiting(c.id)],
     campaign: _campaigns[_campaignIds[c.id]],
     online: _online.contains(c.person.id),
   );
+
+  /// Messages on their way. One that is in the conversation already, because
+  /// the server was quicker to show it than to answer, is left out.
+  Iterable<ChatMessage> _waiting(String id) {
+    final line = _sending[id];
+    if (line == null || line.isEmpty) return const [];
+    final mine = [
+      for (final m in _rows[id] ?? const <Json>[])
+        if (m.str('sender_id') == _me) m,
+    ];
+    return [
+      for (final out in line)
+        if (mine.indexWhere(out.isIn) case final at)
+          if (at < 0)
+            out.message
+          else
+            ...() {
+              mine.removeAt(at);
+              return const <ChatMessage>[];
+            }(),
+    ];
+  }
 
   /// The open conversation shows its campaign. Without it the chat still works.
   Future<void> _readCampaign(String id) async {
@@ -168,7 +234,16 @@ class ApiChats implements ChatRepository {
   }
 
   /// Looks for new conversations. Being offline only means nothing is new.
-  Future<void> refresh() => _loading ??= () async {
+  /// With [again] it is known that something is new.
+  Future<void> refresh({bool again = false}) {
+    if (again) {
+      _store.api.renew('/conversations');
+      if (_loading != null) _loadAgain = true;
+    }
+    return _loading ??= _refresh();
+  }
+
+  Future<void> _refresh() async {
     _asked = DateTime.now();
     try {
       final rows = await _store.api.list('/conversations');
@@ -194,8 +269,12 @@ class ApiChats implements ChatRepository {
       _failed();
     } finally {
       _loading = null;
+      if (_loadAgain) {
+        _loadAgain = false;
+        unawaited(refresh(again: true));
+      }
     }
-  }();
+  }
 
   void _failed() {
     if (loaded) return;
@@ -252,10 +331,17 @@ class ApiChats implements ChatRepository {
     _openTick = null;
     if (id == null) return;
     unawaited(_follow(id));
-    _openTick = Timer.periodic(_everyOpen, (_) => unawaited(_follow(id)));
+    var last = DateTime.now();
+    _openTick = Timer.periodic(_everyOpen, (_) {
+      // New messages come by the open line. This is only a check then.
+      final now = DateTime.now();
+      if (live.connected && now.difference(last) < _everyOpenLive) return;
+      last = now;
+      unawaited(_follow(id));
+    });
   }
 
-  Future<void> _follow(String id) async {
+  Future<void> _follow(String id, {bool again = false}) async {
     try {
       if (chat(Role.creator, id) == null) {
         await refresh();
@@ -263,6 +349,7 @@ class ApiChats implements ChatRepository {
       }
       final c = chat(Role.creator, id);
       if (c == null || _strangers.containsKey(c.id)) return;
+      if (again) _store.api.renew('/conversations/${c.id}/messages');
       await _read(c.id);
     } on ApiException {
       // The next round may work.
@@ -300,19 +387,94 @@ class ApiChats implements ChatRepository {
 
   Future<void> _read(String id) async {
     unawaited(_readCampaign(id));
+    final look = ++_looks;
     final body = await _store.api.map('/conversations/$id/messages', {
       'limit': 100,
     });
-    final me = await _store.myId;
-    final rows = body.rows('items')
-      ..sort((a, b) => a.str('sent_at').compareTo(b.str('sent_at')));
-    final before = _messages[id];
-    final now = [for (final m in rows) ..._bubbles(m, me)];
-    _messages[id] = now;
-    if (before == null || !_same(before, now)) _tell();
-    if (_chats[id]?.unread case final n? when n > 0 && _open != null) {
+    _me = await _store.myId;
+    if (look < (_shown[id] ?? 0)) return;
+    _shown[id] = look;
+    _lay(id, body.rows('items'));
+    if (_chats[id]?.unread case final n? when n > 0 && _isOpen(id)) {
       await seen(Role.creator, id);
     }
+  }
+
+  bool _isOpen(String id) =>
+      _open != null && (_open == id || _open == _chats[id]?.person.id);
+
+  /// Shows the API's answer, with what is newer than it.
+  void _lay(String id, List<Json> rows) {
+    final known = {for (final m in rows) m.str('id')};
+    final now = DateTime.now();
+    final fresh = _fresh[id] ?? {};
+    fresh.removeWhere(
+      (m, x) => known.contains(m) || now.difference(x.$2) > _keepFresh,
+    );
+    _place(id, [...rows, for (final x in fresh.values) x.$1]);
+  }
+
+  void _place(String id, List<Json> rows) {
+    _rows[id] = rows
+      ..sort((a, b) => a.str('sent_at').compareTo(b.str('sent_at')));
+    final before = _messages[id];
+    final after = [for (final m in _rows[id]!) ..._bubbles(m, _me)];
+    _messages[id] = after;
+    if (before == null || !_same(before, after)) _tell();
+  }
+
+  /// Adds one message without asking for the whole conversation.
+  void _add(String id, Json message) {
+    final key = message.str('id');
+    (_fresh[id] ??= {})[key] = (message, DateTime.now());
+    // Not opened yet: opening it reads all of it.
+    if (_rows[id] case final rows?) {
+      _place(id, [
+        for (final m in rows)
+          if (m.str('id') != key) m,
+        message,
+      ]);
+    }
+    final c = _chats[id];
+    if (c == null) return;
+    // The newest conversation is on top.
+    _chats.remove(id);
+    final others = {..._chats};
+    final names = [
+      for (final f in message.rows('attachments')) f.str('file_name'),
+    ];
+    _chats
+      ..clear()
+      ..[id] = c.copyWith(
+        last: message.str('body').isNotEmpty
+            ? message.str('body')
+            : names.isNotEmpty
+            ? fileWords('Attachment: ${names.first}')
+            : c.last,
+        when: chatTime(message.time('sent_at')),
+        unread: message.str('sender_id') == _me || _isOpen(id)
+            ? c.unread
+            : c.unread + 1,
+      )
+      ..addAll(others);
+    _tell();
+  }
+
+  /// The open line says that something changed in a conversation.
+  void _arrived(Json payload) {
+    final id = payload.str('conversation_id');
+    if (payload.child('message') case final message? when _me.isNotEmpty) {
+      final known =
+          _fresh[id]?.containsKey(message.str('id')) == true ||
+          (_rows[id] ?? const []).any((m) => m.str('id') == message.str('id'));
+      if (!known) _add(id, message);
+      if (_isOpen(id) && message.str('sender_id') != _me) {
+        unawaited(_markRead(id));
+      }
+      return;
+    }
+    // Edited or unsent, or from before messages came along.
+    if (_isOpen(id)) unawaited(_follow(id, again: true));
   }
 
   static bool _same(List<ChatMessage> a, List<ChatMessage> b) {
@@ -388,9 +550,14 @@ class ApiChats implements ChatRepository {
     final c = chat(role, id);
     if (c == null) return;
     final line = _sending.putIfAbsent(c.id, () => []);
-    line.add(message);
+    final out = _Outgoing(message, _rows[c.id]?.lastOrNull?.str('sent_at'));
+    line.add(out);
     _tell();
+    final before = _line[c.id];
+    final done = Completer<void>();
+    _line[c.id] = done.future;
     try {
+      await before;
       await _store.attempt(() async {
         final file = message.file ?? message.photo;
         final attachment = file == null
@@ -408,7 +575,7 @@ class ApiChats implements ChatRepository {
           to = Json.from(made as Map).str('id');
           _open = _open == null ? null : to;
         }
-        await _store.api.write(
+        final sent = await _store.api.write(
           'POST',
           '/conversations/$to/messages',
           headers: {'Idempotency-Key': uuid()},
@@ -417,13 +584,22 @@ class ApiChats implements ChatRepository {
             if (attachment != null) 'attachments': [attachment],
           },
         );
-        await _read(to);
+        if (_me.isEmpty) _me = await _store.myId;
+        // The sent message takes the place of the one on its way at once.
+        line.remove(out);
+        if (sent is Map) _add(to, Json.from(sent));
         _seenList = '';
-        await refresh();
-        _strangers.remove(c.id);
+        if (_strangers.containsKey(c.id)) {
+          await refresh(again: true);
+          await _read(to);
+          _strangers.remove(c.id);
+        } else {
+          unawaited(refresh(again: true));
+        }
       });
     } finally {
-      line.remove(message);
+      done.complete();
+      line.remove(out);
       _tell();
     }
   }
@@ -434,8 +610,12 @@ class ApiChats implements ChatRepository {
     if (c == null || c.unread == 0 || !_chats.containsKey(c.id)) return;
     _chats[c.id] = c.seen();
     _tell();
+    await _markRead(c.id);
+  }
+
+  Future<void> _markRead(String id) async {
     try {
-      await _store.api.post('/conversations/${c.id}/read');
+      await _store.api.post('/conversations/$id/read');
       // The badge on the home page counts these.
       _store.changed();
     } on ApiException {
@@ -472,4 +652,25 @@ class ApiChats implements ChatRepository {
         _seenList = '';
         await refresh();
       });
+}
+
+/// A message that is not confirmed by the server yet.
+class _Outgoing {
+  _Outgoing(this.message, this._after);
+
+  final ChatMessage message;
+
+  /// When the newest message before it was sent, by the server's clock.
+  final String? _after;
+
+  /// Whether [row] is this message, seen before the server's answer came.
+  bool isIn(Json row) {
+    if (row.str('sent_at').compareTo(_after ?? '') <= 0) return false;
+    final file = message.file ?? message.photo;
+    return file == null
+        ? row.str('body') == message.text.trim()
+        : row
+              .rows('attachments')
+              .any((f) => f.str('file_name') == attachmentName(file));
+  }
 }
