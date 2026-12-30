@@ -12,7 +12,6 @@ import '../data/previews/file_preview_service.dart';
 import '../data/push/push.dart';
 import '../data/repositories/sample_repositories.dart';
 import '../data/uploads/local_upload.dart';
-import '../domain/models/models.dart';
 import '../domain/repositories/admin_repository.dart';
 import '../domain/repositories/brand_repository.dart';
 import '../domain/repositories/earn_repository.dart';
@@ -20,7 +19,6 @@ import '../domain/repositories/mobile_money.dart';
 import '../domain/repositories/repositories.dart';
 import '../ui/core/kit.dart';
 import '../ui/core/theme/app_theme.dart';
-import 'build_config.dart';
 import 'phone_alerts.dart';
 import 'public_website.dart';
 import 'router.dart';
@@ -76,11 +74,7 @@ class _KrietasAppState extends State<KrietasApp> {
   void _show(String? href) {
     final role = _session.role;
     if (!mounted || href == null || href.isEmpty || role == null) return;
-    _router.go(
-      role == Role.admin && !BuildConfig.admin
-          ? _session.home
-          : appRoute(role, href),
-    );
+    _router.go(appRoute(role, href));
   }
 
   @override

@@ -7,12 +7,6 @@ abstract final class BuildConfig {
   /// Passkeys need krietas.com to name this app first, see config/README.md.
   static const passkeys = bool.fromEnvironment('KRIETAS_PASSKEYS');
 
-  /// Without the admin pages, admins are sent to krietas.com.
-  static const admin = bool.fromEnvironment(
-    'KRIETAS_ADMIN',
-    defaultValue: true,
-  );
-
   // The Firebase project that delivers push notifications.
   static const firebaseProject = String.fromEnvironment('FIREBASE_PROJECT_ID');
   static const firebaseSender = String.fromEnvironment('FIREBASE_SENDER_ID');

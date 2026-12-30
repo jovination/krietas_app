@@ -499,22 +499,3 @@ class UpdateView extends StatelessWidget {
     },
   );
 }
-
-/// For admins, in builds without the admin pages.
-class AdminOnWebView extends StatelessWidget {
-  const AdminOnWebView({super.key});
-
-  @override
-  Widget build(BuildContext context) => MomentPage(
-    photo: Photos.fourPhones,
-    title: 'Admin is on the website',
-    sub: 'Open krietas.com to run Krietas. The app is for creators and brands.',
-    action: 'Open krietas.com',
-    onAction: () => openPublicWebsite(context, 'krietas.com/admin'),
-    second: 'Log out',
-    onSecond: () async {
-      await context.read<Session>().signOut();
-      if (context.mounted) context.go('/welcome');
-    },
-  );
-}

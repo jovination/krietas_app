@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import '../domain/models/models.dart';
 import '../domain/repositories/repositories.dart';
 import '../ui/core/loader.dart';
-import 'build_config.dart';
 import 'phone_alerts.dart';
 
 /// Who is signed in, their menu counts and the chosen appearance.
@@ -86,7 +85,7 @@ class Session extends ChangeNotifier {
   String get home => switch (role) {
     Role.creator => '/c',
     Role.brand => '/b',
-    Role.admin => BuildConfig.admin ? '/a' : '/admin-web',
+    Role.admin => '/a',
     null => '/welcome',
   };
 
