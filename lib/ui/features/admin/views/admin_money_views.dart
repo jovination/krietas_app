@@ -994,7 +994,11 @@ class _PlatformEarningsViewState extends State<PlatformEarningsView> {
           ? 'Off right now'
           : 'On every payment',
     ),
-    Fee.earn => (KIcons.eye, 'Create and earn', 'Paid by brands'),
+    Fee.earn => (
+      KIcons.eye,
+      'Create and earn',
+      '${plainPercent(FundingTotal.percent)} when views are paid for',
+    ),
   };
 
   @override
@@ -1035,10 +1039,8 @@ class _PlatformEarningsViewState extends State<PlatformEarningsView> {
               ),
               KCard(title: 'Where it comes from', gap: 16, [
                 for (final fee in Fee.values)
-                  // The design has no line for it, so it waits for money.
-                  if (fee != Fee.earn || (p.parts[fee] ?? 0) > 0)
-                    if (_about(fee) case (final icon, final name, final sub))
-                      ValueRow(icon, name, sub, tsh(p.parts[fee] ?? 0)),
+                  if (_about(fee) case (final icon, final name, final sub))
+                    ValueRow(icon, name, sub, tsh(p.parts[fee] ?? 0)),
               ]),
               if (projects + people > 0)
                 RowsCard(title: 'Waiting to be earned', lines: false, [
