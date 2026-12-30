@@ -1081,44 +1081,35 @@ class _NoticesViewState extends State<NoticesView> {
     );
   }
 
-  Widget _face(Notice n) => n.photo.isEmpty
-      ? IconDot(switch (n.kind) {
-          NoticeKind.revision => KIcons.folder,
-          NoticeKind.review => KIcons.users,
-          NoticeKind.message => KIcons.chatRoundDots,
-          NoticeKind.money => KIcons.wallet,
-          NoticeKind.secured => KIcons.shieldTick,
-          NoticeKind.accepted => KIcons.check,
-          NoticeKind.alert => KIcons.bell,
-        }, size: 50)
-      : SizedBox(
-          width: 54,
-          height: 54,
-          child: Stack(
-            children: [
-              Photo.round(n.photo, 50),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: IconDot(
-                  switch (n.kind) {
-                    NoticeKind.accepted => KIcons.checkFill,
-                    NoticeKind.secured => KIcons.shieldTickFill,
-                    NoticeKind.message => KIcons.chatRoundDotsFill,
-                    NoticeKind.money => KIcons.walletFill,
-                    NoticeKind.revision => KIcons.refreshFill,
-                    NoticeKind.review => KIcons.starFill,
-                    NoticeKind.alert => KIcons.bell,
-                  },
-                  size: 24,
-                  iconSize: 14,
-                  bg: Brand.green,
-                  fg: Colors.black,
-                ),
-              ),
-            ],
+  Widget _face(Notice n) => SizedBox.square(
+    dimension: 54,
+    child: Stack(
+      children: [
+        n.face == NoticeFace.round
+            ? Photo.round(n.photo, 50)
+            : Photo(n.photo, width: 50, height: 50, radius: 18),
+        Positioned(
+          left: 32,
+          top: 32,
+          child: IconDot(
+            switch (n.kind) {
+              NoticeKind.accepted => KIcons.checkFill,
+              NoticeKind.secured => KIcons.shieldTickFill,
+              NoticeKind.message => KIcons.chatRoundDotsFill,
+              NoticeKind.money => KIcons.walletFill,
+              NoticeKind.revision => KIcons.refreshFill,
+              NoticeKind.review => KIcons.starFill,
+              NoticeKind.alert => KIcons.bell,
+            },
+            size: 22,
+            iconSize: 14,
+            bg: Brand.green,
+            fg: Colors.black,
           ),
-        );
+        ),
+      ],
+    ),
+  );
 
   Widget _row(BuildContext context, Notice n) {
     final muted = context.k.muted;

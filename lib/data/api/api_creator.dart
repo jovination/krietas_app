@@ -578,17 +578,22 @@ mixin ApiCreator on ApiStore
     };
     final at = n.time('created_at');
     final when = ago(at), text = fileWords(n.str('description'));
+    final whose = n.str('image_kind', 'krietas');
+    final square = whose == 'krietas' || whose == 'campaign';
+    final own = api.link(n.text('image_url'));
+    final picture = own.isEmpty && square ? Photos.krietasMark : own;
     return Notice(
       kind,
       n.str('title'),
       text.isEmpty ? when : '$text · $when',
-      '',
+      picture,
       action,
       appRoute(role, n.str('href')),
       unread: !n.flag('read'),
       needsAction: !n.flag('read') && n.str('priority') == 'attention',
       today: at != null && daysAgo(at) == 0,
       id: n.str('id'),
+      face: square ? NoticeFace.square : NoticeFace.round,
     );
   }
 

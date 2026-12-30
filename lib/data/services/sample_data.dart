@@ -798,6 +798,7 @@ abstract final class Sample {
       'View',
       '/c/work/ramadan',
       unread: true,
+      face: NoticeFace.square,
     ),
     Notice(
       NoticeKind.message,
@@ -816,6 +817,7 @@ abstract final class Sample {
       'View',
       '/c/earnings',
       today: false,
+      face: NoticeFace.square,
     ),
     Notice(
       NoticeKind.revision,

@@ -632,6 +632,9 @@ class Chat {
 
 enum NoticeKind { accepted, secured, message, money, revision, review, alert }
 
+/// People and brands are round, Krietas and campaigns are square.
+enum NoticeFace { round, square }
+
 class Notice {
   const Notice(
     this.kind,
@@ -644,6 +647,7 @@ class Notice {
     this.needsAction = false,
     this.today = true,
     this.id = '',
+    this.face = NoticeFace.round,
   });
 
   Notice read() => Notice(
@@ -656,9 +660,11 @@ class Notice {
     needsAction: needsAction,
     today: today,
     id: id,
+    face: face,
   );
 
   final NoticeKind kind;
+  final NoticeFace face;
   final String title, sub, photo, action, route, id;
   final bool unread, needsAction, today;
 }
