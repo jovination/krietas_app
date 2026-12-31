@@ -1009,112 +1009,128 @@ class _PlatformEarningsViewState extends State<PlatformEarningsView> {
   };
 
   @override
-  Widget build(BuildContext context) =>
-      LoadPage<(PlatformNumbers, List<PlatformMove>)>(
-        load: () async {
-          final repo = _repo(context);
-          final numbers = repo.numbers(), moves = repo.moves();
-          await Future.wait([numbers, moves]);
-          final n = await numbers;
-          if (n.earnings.isEmpty) {
-            throw const ApiException('The earnings didn’t load.');
-          }
-          return (n, await moves);
-        },
-        placeholder: (SampleNumbers.platform, SampleAdmin.moves),
-        builder: (context, v, loader) {
-          final (n, moves) = v;
-          final names = n.earnings.keys.toList();
-          final p = n.earnings[names[_i]]!;
-          PlatformMove? find(String? id) =>
-              id == null ? null : moves.where((m) => m.id == id).firstOrNull;
-          final (projects, projectFees) = n.notFunded;
-          final (people, badgeFees) = n.noBadge;
-          return KPage(
-            title: 'Platform earnings',
-            onBack: () => goBack(context, '/a'),
-            onRefresh: loader.load,
-            children: [
-              Pills(
-                names,
-                _i,
-                (i) => setState(() => _i = i),
-                offBg: context.k.card,
-              ),
-              BarsCard(
-                'Platform earnings',
-                MoneyText(p.total, size: 40, color: Colors.black),
-                barHeights(p.bars),
-                short(p.bars.lastOrNull?.$2 ?? 0),
-                p.from,
-              ),
-              KCard(title: 'Where it comes from', gap: 16, [
-                for (final fee in Fee.values)
-                  if (_about(fee) case (final icon, final name, final sub))
-                    ValueRow(icon, name, sub, tsh(p.parts[fee] ?? 0)),
-              ]),
-              if (projects + people > 0)
-                RowsCard(title: 'Waiting to be earned', lines: false, [
-                  if (projects > 0)
-                    LinkRow(
-                      projects == 1
-                          ? '1 project not funded'
-                          : '$projects projects not funded',
-                      sub: 'Accepted by brands · ${tsh(projectFees)} in fees',
-                      icon: KIcons.wallet,
-                      onTap: () => context.push('/a/applications'),
-                    ),
-                  if (people > 0)
-                    LinkRow(
-                      people == 1
-                          ? '1 person without the badge'
-                          : '$people people without the badge',
-                      sub: 'Identity approved · ${tsh(badgeFees)}',
-                      icon: KIcons.verified,
-                      onTap: () => context.push('/a/users'),
-                    ),
-                ]),
-              KCard(gap: 16, [
-                SectionTitle(
-                  'Latest',
-                  onAll: () => context.push('/a/transactions'),
-                ),
-                if (n.latest.isEmpty)
-                  KText('No fees yet', r(14), color: context.k.muted),
-                for (final x in n.latest)
-                  Tap(
-                    label: x.title,
-                    onTap: find(x.moveId) == null
-                        ? null
-                        : () => showPlatformMove(context, find(x.moveId)!),
-                    child: ValueRow(
-                      _about(x.fee).$1,
-                      x.title,
-                      '${_about(x.fee).$2} · ${x.who}',
-                      '+ ${groupDigits(x.amount)}',
-                    ),
-                  ),
-              ]),
-              KCard(title: 'Not counted yet', [
-                Fact('Platform fee on held projects', tsh(n.pendingFees)),
-                Fact('Held for projects', tsh(n.held)),
-                if (n.heldEarn > 0)
-                  Fact('Held for Create and earn', tsh(n.heldEarn)),
-                KText(
-                  'Fees count when a payout is released.',
-                  r(13),
-                  color: context.k.muted,
-                ),
-              ]),
-              RowsCard([
+  Widget build(
+    BuildContext context,
+  ) => LoadPage<(PlatformNumbers, List<PlatformMove>)>(
+    load: () async {
+      final repo = _repo(context);
+      final numbers = repo.numbers(), moves = repo.moves();
+      await Future.wait([numbers, moves]);
+      final n = await numbers;
+      if (n.earnings.isEmpty) {
+        throw const ApiException('The earnings didn’t load.');
+      }
+      return (n, await moves);
+    },
+    placeholder: (SampleNumbers.platform, SampleAdmin.moves),
+    builder: (context, v, loader) {
+      final (n, moves) = v;
+      final names = n.earnings.keys.toList();
+      final p = n.earnings[names[_i]]!;
+      PlatformMove? find(String? id) =>
+          id == null ? null : moves.where((m) => m.id == id).firstOrNull;
+      final (projects, projectFees) = n.notFunded;
+      final (people, badgeFees) = n.noBadge;
+      return KPage(
+        title: 'Platform earnings',
+        onBack: () => goBack(context, '/a'),
+        onRefresh: loader.load,
+        children: [
+          Pills(
+            names,
+            _i,
+            (i) => setState(() => _i = i),
+            offBg: context.k.card,
+          ),
+          BarsCard(
+            'Platform earnings',
+            MoneyText(p.total, size: 40, color: Colors.black),
+            barHeights(p.bars),
+            short(p.bars.lastOrNull?.$2 ?? 0),
+            p.from,
+          ),
+          KCard(title: 'Where it comes from', gap: 16, [
+            for (final fee in Fee.values)
+              if (_about(fee) case (final icon, final name, final sub))
+                ValueRow(icon, name, sub, tsh(p.parts[fee] ?? 0)),
+          ]),
+          if (projects + people > 0)
+            RowsCard(title: 'Waiting to be earned', lines: false, [
+              if (projects > 0)
                 LinkRow(
-                  'Fees',
-                  icon: KIcons.gear,
-                  onTap: () => context.push('/a/platform/fees'),
+                  projects == 1
+                      ? '1 project not funded'
+                      : '$projects projects not funded',
+                  sub: 'Accepted by brands · ${tsh(projectFees)} in fees',
+                  icon: KIcons.wallet,
+                  onTap: () => context.push('/a/applications'),
                 ),
-              ]),
-            ],
-          );
-        },
+              if (people > 0)
+                LinkRow(
+                  people == 1
+                      ? '1 person without the badge'
+                      : '$people people without the badge',
+                  sub: 'Identity approved · ${tsh(badgeFees)}',
+                  icon: KIcons.verified,
+                  onTap: () => context.push('/a/users'),
+                ),
+            ]),
+          KCard(gap: 16, [
+            SectionTitle(
+              'Latest',
+              onAll: () => context.push('/a/transactions'),
+            ),
+            if (n.latest.isEmpty)
+              KText('No fees yet', r(14), color: context.k.muted),
+            for (final x in n.latest)
+              Tap(
+                label: x.title,
+                onTap: find(x.moveId) == null
+                    ? null
+                    : () => showPlatformMove(context, find(x.moveId)!),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    // It is money of Krietas, so it shows its logo.
+                    const MoneyIcon(photo: Photos.krietasMark, incoming: true),
+                    Expanded(
+                      child: TitleSub(
+                        x.title,
+                        '${_about(x.fee).$2} · ${x.who}',
+                        size: 15,
+                        subSize: 12,
+                        brief: true,
+                      ),
+                    ),
+                    KText(
+                      '+ ${groupDigits(x.amount)}',
+                      b(15),
+                      color: context.k.tintText,
+                    ),
+                  ],
+                ),
+              ),
+          ]),
+          KCard(title: 'Not counted yet', [
+            Fact('Platform fee on held projects', tsh(n.pendingFees)),
+            Fact('Held for projects', tsh(n.held)),
+            if (n.heldEarn > 0)
+              Fact('Held for Create and earn', tsh(n.heldEarn)),
+            KText(
+              'Fees count when a payout is released.',
+              r(13),
+              color: context.k.muted,
+            ),
+          ]),
+          RowsCard([
+            LinkRow(
+              'Fees',
+              icon: KIcons.gear,
+              onTap: () => context.push('/a/platform/fees'),
+            ),
+          ]),
+        ],
       );
+    },
+  );
 }

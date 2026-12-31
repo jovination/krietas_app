@@ -68,6 +68,16 @@ void adminContrastChartFlows() {
         for (final bar in bars) {
           expect((bar.decoration! as BoxDecoration).border, isNull);
         }
+        // What Krietas earned shows its logo, like other transactions.
+        expect(
+          t
+              .widgetList<MoneyIcon>(
+                find.byType(MoneyIcon, skipOffstage: false),
+              )
+              .map((i) => (i.photo, i.incoming))
+              .toSet(),
+          {(Photos.krietasMark, true)},
+        );
         await r.tap('6 months');
         router.pop();
         await r.settle();

@@ -907,6 +907,7 @@ mixin ApiCreator on ApiStore
               f.count('creator_payout'),
               f.count('amount_total'),
               f.time('released_at'),
+              photo: api.link(f.text('brand_logo_url')),
             ),
           ),
       for (final v in videos)

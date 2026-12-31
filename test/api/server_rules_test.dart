@@ -129,6 +129,28 @@ void main() {
     },
   );
 
+  test('money from a brand shows its logo', () async {
+    final wallet = await data({
+      '/creators/me/earnings': <String, Object?>{},
+      '/kyc/me': <String, Object?>{},
+      '/me/payment-destination': <String, Object?>{},
+      '/platform/commission-rates': <String, Object?>{},
+      '/escrow/mine': [
+        {
+          'id': 'f1aaaaaa',
+          'status': 'released',
+          'brand_name': 'krietas.com',
+          'brand_logo_url': 'https://test.example/logo.png',
+          'creator_payout': 970,
+          'amount_total': 1000,
+          'released_at': '2026-08-12T01:43:00Z',
+        },
+      ],
+    }).wallet();
+    expect(wallet.moves.single.party, 'krietas.com');
+    expect(wallet.moves.single.photo, contains('logo.png'));
+  });
+
   test('views cost what the API answers', () async {
     final cost =
         await data({
