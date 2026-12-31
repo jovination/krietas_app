@@ -145,10 +145,6 @@ class Stories extends StatelessWidget {
             label: 'Discover',
             onTap: () => context.push(guest ? '/guest/campaigns' : discover),
             child: Glass(
-              lens: true,
-              color: Theme.of(context).brightness == Brightness.light
-                  ? const Color(0xB3FFFFFF)
-                  : context.k.glass,
               line: Colors.transparent,
               radius: 25,
               width: 75,

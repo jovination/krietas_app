@@ -1288,7 +1288,6 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
         },
         label: saved ? 'Remove ${p.name}' : 'Save ${p.name}',
         onPhoto: true,
-        bg: const Color(0x6B000000),
         iconSize: 20,
       ),
     );

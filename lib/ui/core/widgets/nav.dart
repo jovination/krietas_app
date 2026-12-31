@@ -6,7 +6,6 @@ import '../../../app/session.dart';
 import '../../../domain/models/models.dart';
 import '../../../domain/repositories/repositories.dart';
 import '../kit.dart';
-import 'glass_lens.dart';
 
 typedef NavEntry = ({String label, KIcons icon, KIcons filled, String route});
 
@@ -356,25 +355,15 @@ class _NavBarState extends State<NavBar>
     );
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: barWidth),
-      child: admin
-          ? GlassLens(
-              radius: 90,
-              frost: 18,
-              child: Container(
-                height: 90,
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                color: const Color(0x1AFFFFFF),
-                child: controls,
-              ),
-            )
-          : Glass(
-              radius: 45,
-              height: 90,
-              blur: 18,
-              color: k.glassBar.withValues(alpha: k.glassBar.a * .45),
-              padding: const EdgeInsets.symmetric(horizontal: 11),
-              child: controls,
-            ),
+      child: Glass(
+        radius: 45,
+        height: 90,
+        blur: 18,
+        color: Brand.glassBar,
+        line: Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        child: controls,
+      ),
     );
   }
 }
@@ -565,7 +554,6 @@ class HomeBar extends StatelessWidget {
               label: 'Notifications, $notices new',
               onTap: () => context.push('$base/notifications'),
               child: Glass(
-                lens: true,
                 radius: _size / 2,
                 height: _size,
                 padding: const EdgeInsets.symmetric(horizontal: 11),

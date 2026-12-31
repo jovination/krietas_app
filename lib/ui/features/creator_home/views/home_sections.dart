@@ -77,9 +77,10 @@ class _EarnCard extends StatelessWidget {
               children: [
                 for (final p in c.platforms)
                   Glass.photo(
-                    radius: 19,
-                    width: 38,
-                    height: 38,
+                    lens: false,
+                    radius: 18,
+                    width: 36,
+                    height: 36,
                     child: Center(
                       child: KIcon(p.icon, size: 18, color: Colors.white),
                     ),
@@ -93,7 +94,6 @@ class _EarnCard extends StatelessWidget {
             ),
             const Gap(14),
             Glass.photo(
-              lens: true,
               radius: 36,
               padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
               child: Row(
@@ -112,7 +112,7 @@ class _EarnCard extends StatelessWidget {
                   Glass.photo(
                     radius: 28,
                     height: 54,
-                    color: const Color(0x59FFFFFF),
+                    color: Brand.glassOnDark,
                     padding: const EdgeInsets.symmetric(horizontal: 28),
                     child: Center(
                       widthFactor: 1,

@@ -123,18 +123,17 @@ class _FilePreviewState extends State<FilePreview> {
           if (look == FileLook.video)
             IgnorePointer(
               child: Center(
-                child: Container(
+                child: Glass.photo(
+                  lens: !small,
+                  radius: small ? 13 : 32,
                   width: small ? 26 : 64,
                   height: small ? 26 : 64,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: Color(0x73000000),
-                    shape: BoxShape.circle,
-                  ),
-                  child: KIcon(
-                    KIcons.playFill,
-                    size: small ? 11 : 26,
-                    color: Colors.white,
+                  child: Center(
+                    child: KIcon(
+                      KIcons.playFill,
+                      size: small ? 11 : 26,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -144,19 +143,14 @@ class _FilePreviewState extends State<FilePreview> {
               top: 8,
               right: 8,
               // Dark enough to read on a white page as well as on a photo.
-              child: Tap(
-                onTap: widget.onRemove,
+              child: RoundBtn(
+                KIcons.x,
+                widget.onRemove,
                 label: 'Remove $name',
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: Color(0x99000000),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const KIcon(KIcons.x, size: 20, color: Colors.white),
-                ),
+                size: 44,
+                iconSize: 20,
+                onPhoto: true,
+                bg: Brand.glassPanel,
               ),
             ),
         ],

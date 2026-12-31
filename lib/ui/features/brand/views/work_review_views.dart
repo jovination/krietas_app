@@ -711,12 +711,9 @@ class _HiredViewState extends State<HiredView> {
                             if (x.rating > 0) 'rated ${x.rating}',
                           ]),
                         ),
-                        child: Glass.photo(
-                          lens: true,
+                        child: Glass.label(
                           radius: 22,
                           height: 44,
-                          color: Brand.glassBadge,
-                          line: Brand.glassBadgeLine,
                           child: Center(
                             child: KText(
                               'Hire again',

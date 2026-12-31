@@ -252,11 +252,14 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
             type: MaterialType.transparency,
             child: Semantics(
               liveRegion: true,
-              child: Glass.photo(
-                radius: 40,
-                blur: 20,
-                color: const Color(0xB3000000),
+              child: Container(
                 padding: const EdgeInsets.fromLTRB(8, 8, 18, 8),
+                // The line keeps it visible on a dark page.
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(40),
+                  border: Border.all(color: const Color(0x24FFFFFF)),
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: 10,

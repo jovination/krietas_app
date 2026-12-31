@@ -686,6 +686,7 @@ class MoneyResult extends StatelessWidget {
                         KIcons.x,
                         onClose!,
                         label: 'Close',
+                        glass: true,
                         bg: Brand.glassOnDark,
                         fg: Colors.white,
                       ),

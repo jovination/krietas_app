@@ -204,7 +204,6 @@ class PlayDot extends StatelessWidget {
       radius: size / 2,
       width: size,
       height: size,
-      color: const Color(0x66000000),
       child: Center(
         child: KIcon(KIcons.playFill, size: size * .4, color: Colors.white),
       ),
@@ -628,9 +627,8 @@ class TopComment extends StatelessWidget {
     padding: const EdgeInsets.all(14),
     child: Align(
       alignment: Alignment.bottomCenter,
-      child: Glass.photo(
+      child: Glass.panel(
         radius: 28,
-        color: const Color(0x80000000),
         padding: const EdgeInsets.all(18),
         child: VStack(8, [
           KText('“${video.topComment}”', h(20), color: Colors.white),

@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'dart:math' show min;
-import 'dart:ui';
 
 import 'package:flutter/physics.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -271,7 +270,8 @@ class _TapState extends State<Tap> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Liquid glass: blurs what is behind it, with a tint and a light edge.
+/// Liquid glass: blurs what is behind it, with a tint and light on the edge.
+/// Every glass part of the app is made here, so they all look the same.
 class Glass extends StatelessWidget {
   const Glass({
     super.key,
@@ -280,28 +280,57 @@ class Glass extends StatelessWidget {
     this.color,
     this.line,
     this.blur = 12,
-    this.lens = false,
+    this.lens = true,
     this.padding,
     this.width,
     this.height,
   });
 
-  /// Dark glass, used on photos.
+  /// Dark glass, used for buttons on photos.
   const Glass.photo({
     super.key,
     required this.child,
     this.radius = 22,
     this.color = Brand.glassOnPhoto,
-    this.line = const Color(0x24FFFFFF),
+    this.line = Colors.transparent,
     this.blur = 12,
-    this.lens = false,
+    this.lens = true,
     this.padding,
     this.width,
     this.height,
   });
 
+  /// Darker, with a light line: labels on photos.
+  const Glass.label({
+    super.key,
+    required this.child,
+    this.radius = 22,
+    this.lens = true,
+    this.padding,
+    this.width,
+    this.height,
+  }) : color = Brand.glassBadge,
+       line = Brand.glassBadgeLine,
+       blur = 12;
+
+  /// Darkest and softest: bars and boxes with text on photos.
+  const Glass.panel({
+    super.key,
+    required this.child,
+    this.radius = 28,
+    this.padding,
+    this.width,
+    this.height,
+  }) : color = Brand.glassPanel,
+       line = Colors.transparent,
+       blur = 18,
+       lens = true;
+
   final Widget child;
   final double radius, blur;
+
+  /// Bends what is behind the edge. Off for small parts in long lists, where
+  /// it can't be seen but still costs time to draw.
   final bool lens;
   final Color? color, line;
   final EdgeInsets? padding;
@@ -329,18 +358,14 @@ class Glass extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? context.k.glass,
         borderRadius: br,
-        border: Border.all(color: line ?? context.k.glassLine),
+        // A see-through line would still take a point of room.
+        border: line == Colors.transparent
+            ? null
+            : Border.all(color: line ?? context.k.glassLine),
       ),
       child: child,
     );
-    if (lens) return GlassLens(radius: radius, frost: blur, child: surface);
-    return ClipRRect(
-      borderRadius: br,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: surface,
-      ),
-    );
+    return GlassLens(radius: radius, frost: blur, bend: lens, child: surface);
   }
 }
 

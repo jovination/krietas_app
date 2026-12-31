@@ -634,9 +634,8 @@ class ProposalSentView extends StatelessWidget {
       chipSub: c.title,
       title: 'Proposal sent',
       sub: 'We’ll tell you when they reply.',
-      extra: Glass.photo(
+      extra: Glass.label(
         radius: 32,
-        color: Brand.glassBadge,
         padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
         child: Row(
           spacing: 12,

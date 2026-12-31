@@ -476,6 +476,7 @@ class _ConversationState extends State<_Conversation> {
       context.read<ChatViewModel>().role == Role.admin ? null : chat.topic;
 
   Widget _header(BuildContext context, Chat chat) => Glass(
+    lens: false,
     radius: 0,
     line: Colors.transparent,
     color: context.k.page.withValues(alpha: .86),
@@ -627,6 +628,7 @@ class _ConversationState extends State<_Conversation> {
     radius: 36,
     blur: 18,
     color: context.k.glassBar,
+    line: Colors.transparent,
     padding: const EdgeInsets.fromLTRB(20, 9, 9, 9),
     child: Row(
       spacing: 10,
@@ -650,6 +652,7 @@ class _ConversationState extends State<_Conversation> {
       radius: 36,
       blur: 18,
       color: k.glassBar,
+      line: Colors.transparent,
       padding: const EdgeInsets.all(9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,

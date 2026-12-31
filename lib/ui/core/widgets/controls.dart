@@ -102,7 +102,7 @@ class Btn extends StatelessWidget {
               onTap!();
             }
           : null,
-      child: glass ? GlassLens(radius: 25, frost: 12, child: surface) : surface,
+      child: glass ? GlassLens(radius: 27, frost: 12, child: surface) : surface,
     );
   }
 }
@@ -175,6 +175,7 @@ class RoundBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    assert(glass || bg != Brand.glassOnDark, '$label is glass without glass');
     final k = context.k;
     final child = Center(
       child: KIcon(
@@ -189,9 +190,7 @@ class RoundBtn extends StatelessWidget {
       dim: !glass && !onPhoto,
       child: onPhoto
           ? Glass.photo(
-              lens: true,
               color: bg ?? Brand.glassOnPhoto,
-              line: Colors.transparent,
               radius: size / 2,
               width: size,
               height: size,
@@ -199,7 +198,6 @@ class RoundBtn extends StatelessWidget {
             )
           : glass
           ? Glass(
-              lens: true,
               line: bg == Brand.glassOnDark ? Colors.transparent : null,
               radius: size / 2,
               width: size,
@@ -318,11 +316,10 @@ class GlassBadge extends StatelessWidget {
   final bool dot;
 
   @override
-  Widget build(BuildContext context) => Glass.photo(
+  Widget build(BuildContext context) => Glass.label(
+    lens: false,
     radius: 15,
     height: 30,
-    color: Brand.glassBadge,
-    line: Brand.glassBadgeLine,
     padding: const EdgeInsets.symmetric(horizontal: 11),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -532,7 +529,6 @@ class _GlassTabsState extends State<GlassTabs>
 
   @override
   Widget build(BuildContext context) => Glass(
-    lens: true,
     line: Colors.transparent,
     radius: 50,
     height: 54,

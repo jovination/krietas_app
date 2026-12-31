@@ -820,7 +820,7 @@ class Keypad extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: context.k.card,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(27),
                   ),
                   child: x == '⌫'
                       ? const KIcon(KIcons.chevronLeft)

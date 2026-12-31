@@ -145,6 +145,7 @@ class _FridayViewState extends State<FridayView> {
           radius: 36,
           blur: 18,
           color: k.glassBar,
+          line: Colors.transparent,
           padding: const EdgeInsets.fromLTRB(22, 9, 9, 9),
           child: Row(
             spacing: 10,

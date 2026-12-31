@@ -77,11 +77,9 @@ class GuestShell extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
-              child: Glass.photo(
+              child: Glass.panel(
                 radius: 45,
                 height: 80,
-                blur: 18,
-                color: const Color(0x80000000),
                 padding: const EdgeInsets.fromLTRB(24, 0, 18, 0),
                 child: Row(
                   children: [

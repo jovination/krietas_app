@@ -1004,10 +1004,8 @@ class MomentPage extends StatelessWidget {
                             ),
                           ),
                         if (chipTitle != null)
-                          Glass.photo(
+                          Glass.label(
                             radius: 60,
-                            color: Brand.glassBadge,
-                            line: Brand.glassBadgeLine,
                             padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1221,8 +1219,6 @@ class _SlideButtonState extends State<SlideButton>
                     child: body,
                   )
                 : Glass.photo(
-                    lens: true,
-                    line: Colors.transparent,
                     radius: 70,
                     color: const Color(0x7D000000),
                     child: body,

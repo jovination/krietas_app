@@ -12,9 +12,11 @@ class GlassLens extends StatelessWidget {
     required this.radius,
     required this.frost,
     required this.child,
+    this.bend = true,
   });
 
   final double radius, frost;
+  final bool bend;
   final Widget child;
 
   @override
@@ -26,22 +28,27 @@ class GlassLens extends StatelessWidget {
         child: Stack(
           fit: StackFit.passthrough,
           children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ClipPath(
-                  clipper: _Bevel(radius),
-                  child: LayoutBuilder(
-                    builder: (_, box) => RawMagnifier(
-                      size: box.biggest,
-                      // Keep displacement local on wide pills and on circles.
-                      magnificationScale:
-                          1 + 5 / math.max(44, box.biggest.longestSide),
+            if (bend)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ClipPath(
+                    clipper: _Bevel(radius),
+                    child: LayoutBuilder(
+                      builder: (_, box) => RawMagnifier(
+                        size: box.biggest,
+                        // Keep displacement local on wide pills and on circles.
+                        magnificationScale:
+                            1 + 5 / math.max(44, box.biggest.longestSide),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            CustomPaint(foregroundPainter: _RimLight(radius), child: child),
+            // A bar across the whole page has no edge to light.
+            if (radius == 0)
+              child
+            else
+              CustomPaint(foregroundPainter: _RimLight(radius), child: child),
           ],
         ),
       ),

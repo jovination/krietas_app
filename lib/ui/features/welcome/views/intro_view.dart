@@ -197,12 +197,9 @@ class _IntroViewState extends State<IntroView> {
               child: Tap(
                 label: 'Skip',
                 onTap: _done,
-                child: Glass.photo(
-                  lens: true,
+                child: Glass.label(
                   width: 64,
                   height: 44,
-                  color: Brand.glassBadge,
-                  line: Brand.glassBadgeLine,
                   child: Center(
                     child: KText('Skip', b(14), color: Colors.white),
                   ),
@@ -435,7 +432,7 @@ class InvitedView extends StatelessWidget {
               children: [
                 Glass.photo(
                   radius: 40,
-                  color: const Color(0x38FFFFFF),
+                  color: Brand.glassOnDark,
                   padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

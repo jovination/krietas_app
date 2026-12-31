@@ -115,8 +115,13 @@ abstract final class Brand {
   static const leaf = Color(0xFF2F7D15);
   static const lightBar = Color(0xFFC9FBB0);
   static const scrim = Color(0x8C000000);
+  // Glass, one recipe for each use, as in the design:
+  // on green or dark pages, buttons on photos, labels on photos, and large
+  // panels with text on photos. Light pages use [Palette.glass].
   static const glassOnDark = Color(0x38FFFFFF);
   static const glassOnPhoto = Color(0x52000000);
+  static const glassPanel = Color(0x73000000);
+  static const glassBar = Color(0x1AFFFFFF);
   static const glassBadge = Color(0x59000000);
   static const glassBadgeLine = Color(0x38FFFFFF);
   static const paperMuted = Color(0xFF6B5858);

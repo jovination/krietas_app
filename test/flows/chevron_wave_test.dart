@@ -257,14 +257,8 @@ Future<void> _checkVisibleWave(WidgetTester t) async {
   expect(wave, findsOneWidget);
   expect(t.getSize(wave), const Size(30, 20));
   final button = find.byType(SlideButton).hitTestable();
-  expect(
-    t.getSize(button).height,
-    t.widget<SlideButton>(button).solid ? 70 : 72,
-  );
-  expect(
-    t.getTopLeft(wave).dx - t.getTopLeft(button).dx,
-    closeTo(t.widget<SlideButton>(button).solid ? 15 : 16, .25),
-  );
+  expect(t.getSize(button).height, 70);
+  expect(t.getTopLeft(wave).dx - t.getTopLeft(button).dx, closeTo(15, .25));
   final icons = t.widgetList<KIcon>(
     find.descendant(of: wave, matching: find.byType(KIcon)),
   );

@@ -469,12 +469,9 @@ class CoverPicker extends StatelessWidget {
       child: Tap(
         label: 'Change cover',
         onTap: () => _choose(context),
-        child: Glass.photo(
-          lens: true,
+        child: Glass.label(
           radius: 22,
           height: 44,
-          color: Brand.glassBadge,
-          line: Brand.glassBadgeLine,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             mainAxisSize: MainAxisSize.min,

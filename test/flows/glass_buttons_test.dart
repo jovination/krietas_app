@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -128,6 +130,44 @@ void main() {
 }
 
 void glassButtonFlows() {
+  test('every glass part is made by the shared glass widget', () {
+    final blurs = [
+      for (final f in Directory('lib').listSync(recursive: true))
+        if (f is File &&
+            f.path.endsWith('.dart') &&
+            f.readAsStringSync().contains('BackdropFilter('))
+          f.path,
+    ];
+    expect(blurs, ['lib/ui/core/widgets/glass_lens.dart']);
+  });
+  testWidgets('each kind of glass has the colours of the design', (t) async {
+    const label = Glass.label(child: SizedBox());
+    const panel = Glass.panel(child: SizedBox());
+    const button = Glass.photo(child: SizedBox());
+    expect(
+      [button.color, button.line],
+      [const Color(0x52000000), Colors.transparent],
+    );
+    expect(
+      [label.color, label.line],
+      [const Color(0x59000000), const Color(0x38FFFFFF)],
+    );
+    expect(
+      [panel.color, panel.line],
+      [const Color(0x73000000), Colors.transparent],
+    );
+    for (final role in [Role.creator, Role.brand, Role.admin]) {
+      final r = Robot(t);
+      await r.open(role, switch (role) {
+        Role.creator => '/c',
+        Role.brand => '/b',
+        _ => '/a',
+      });
+      final bar = t.widget<Glass>(_inside(find.byType(NavBar), Glass).first);
+      expect([bar.color, bar.radius], [Brand.glassBar, 45]);
+      await r.close();
+    }
+  });
   testWidgets(
     'Hire again keeps the inside stroke and opens the selected creator',
     (t) async {

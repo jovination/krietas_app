@@ -374,7 +374,7 @@ class _WorkFullViewState extends State<WorkFullView> {
                 ),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: Glass.photo(
+                  child: Glass.panel(
                     radius: 40,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,

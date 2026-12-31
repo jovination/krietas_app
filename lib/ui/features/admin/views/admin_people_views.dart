@@ -2020,7 +2020,6 @@ class _AdminDiscoverViewState extends State<AdminDiscoverView> {
           ? 'Remove ${u.name} from Discover'
           : 'Feature ${u.name} on Discover',
       onPhoto: true,
-      bg: const Color(0x6B000000),
       fg: u.featured ? Brand.green : null,
       iconSize: 20,
     ),

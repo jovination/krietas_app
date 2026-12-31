@@ -267,9 +267,8 @@ class _RecorderState extends State<_Recorder>
                       ],
                     ),
                     const Spacer(),
-                    Glass.photo(
+                    Glass.panel(
                       radius: 30,
-                      color: const Color(0x99000000),
                       padding: const EdgeInsets.all(18),
                       child: VStack(8, [
                         Row(

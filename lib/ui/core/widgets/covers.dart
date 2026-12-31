@@ -312,12 +312,9 @@ class VideoBox extends StatelessWidget {
         children: [
           const Center(
             child: Glass.photo(
-              lens: true,
               radius: 32,
               width: 64,
               height: 64,
-              color: Color(0x4D000000),
-              line: Brand.glassBadgeLine,
               child: Center(
                 child: KIcon(KIcons.playFill, size: 26, color: Colors.white),
               ),
@@ -502,25 +499,15 @@ class _PlayerControlsState extends State<PlayerControls> {
               ? _controls(context)
               : const SizedBox.shrink(key: ValueKey('none')),
         ),
-        // Always there. Without the blur of our glass, which would have to be
-        // worked out again for every frame of the video.
+        // Always there.
         Positioned(
           top: topInset(context),
           right: 20,
-          child: Tap(
+          child: RoundBtn(
+            KIcons.x,
+            () => Navigator.pop(context),
             label: 'Close',
-            onTap: () => Navigator.pop(context),
-            child: Container(
-              width: Room.round,
-              height: Room.round,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0x66000000),
-                border: Border.all(color: const Color(0x33FFFFFF)),
-              ),
-              child: const KIcon(KIcons.x, size: 26, color: Colors.white),
-            ),
+            onPhoto: true,
           ),
         ),
       ],

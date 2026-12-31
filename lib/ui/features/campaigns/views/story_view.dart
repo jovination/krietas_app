@@ -332,6 +332,7 @@ class _Slide extends StatelessWidget {
                   '${c.creators} creators',
                 ])
                   Glass.photo(
+                    lens: false,
                     radius: 40,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -347,11 +348,8 @@ class _Slide extends StatelessWidget {
           ]),
         ),
         const Gap(18),
-        Glass.photo(
-          lens: true,
-          line: Colors.transparent,
+        Glass.panel(
           radius: 38,
-          color: const Color(0x66000000),
           padding: const EdgeInsets.all(8),
           child: Row(
             spacing: 8,

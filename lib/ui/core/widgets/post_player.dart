@@ -228,7 +228,7 @@ class _PhotoPagesState extends State<PhotoPages> {
             bottom: bottomInset(context),
             child: IgnorePointer(
               child: Center(
-                child: Glass.photo(
+                child: Glass.label(
                   radius: 30,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,

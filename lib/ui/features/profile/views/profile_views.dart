@@ -189,6 +189,7 @@ class _WorkTile extends StatelessWidget {
           Align(
             alignment: Alignment.bottomLeft,
             child: Glass.photo(
+              lens: false,
               radius: 30,
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               child: Row(

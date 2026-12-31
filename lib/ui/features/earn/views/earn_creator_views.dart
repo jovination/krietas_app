@@ -658,6 +658,7 @@ class _MyAnalytics extends StatelessWidget {
                     KIcons.x,
                     () => goBack(context, '/c/earn'),
                     label: 'Close',
+                    glass: true,
                     bg: Brand.glassOnDark,
                     fg: Colors.white,
                   ),

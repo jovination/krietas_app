@@ -98,7 +98,7 @@ void _layout(
     expect(circle.height, closeTo(55, .05));
     expect(circle.center.dy, closeTo(root.center.dy, .05));
   }
-  expect(t.widget<GlassLens>(_inside(find.byType(GlassLens))).radius, 90);
+  expect(t.widget<GlassLens>(_inside(find.byType(GlassLens))).radius, 45);
   final reviewsButton = t.widget<RoundBtn>(
     _inside(
       find.byWidgetPredicate(
@@ -108,13 +108,8 @@ void _layout(
   );
   expect(reviewsButton.bg, Brand.green);
   expect(reviewsButton.fg, Colors.black);
-  final surface = t.widget<Container>(
-    _inside(
-      find.byWidgetPredicate(
-        (w) => w is Container && w.color == const Color(0x1AFFFFFF),
-      ),
-    ),
-  );
+  final surface = t.widget<Glass>(_inside(find.byType(Glass)));
+  expect(surface.color, Brand.glassBar);
   expect(surface.padding, const EdgeInsets.symmetric(horizontal: 11));
   expect(t.widget<Tap>(chat).selected, chatsSelected);
   expect(t.widget<Tap>(home).selected, !chatsSelected);
