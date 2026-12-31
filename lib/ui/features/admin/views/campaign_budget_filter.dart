@@ -18,8 +18,8 @@ class CampaignBudgetFilter extends StatelessWidget {
   static const _above = RangeValues(400001, double.infinity);
   static const _presets = {
     'Any': any,
-    'Up to TSH 400K': _upTo,
-    'Above TSH 400K': _above,
+    'Up to TZS 400K': _upTo,
+    'Above TZS 400K': _above,
   };
   static const _step = 50000.0;
 
@@ -41,7 +41,7 @@ class CampaignBudgetFilter extends StatelessWidget {
       values.end.isFinite ? values.end : openEnd,
     );
     String amount(double v) =>
-        v == 400001 ? tsh(400001) : 'TSH ${short(v.round())}';
+        v == 400001 ? tsh(400001) : 'TZS ${short(v.round())}';
     final preset = _presets.entries
         .where((entry) => entry.value == values)
         .firstOrNull;

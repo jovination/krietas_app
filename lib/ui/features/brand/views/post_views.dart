@@ -372,7 +372,7 @@ class _PostStepsState extends State<_PostSteps> {
           children: [
             CampaignCover(c, 'Preview', tone: Tone.quiet),
             KCard([
-              Fact('Budget', 'TSH ${short(c.min)} – ${short(c.max)}'),
+              Fact('Budget', 'TZS ${short(c.min)} – ${short(c.max)}'),
               Fact('Deadline', c.lastDay),
               Fact('Creators needed', '${vm.places}'),
               Fact('Platforms', c.platforms.map((p) => p.label).join(', ')),
@@ -501,7 +501,7 @@ class BudgetCard extends StatelessWidget {
           spacing: 4,
           children: [
             KText('For each creator', m(14), color: context.k.muted),
-            FittedBox(child: KText('TSH ${short(min)} – ${short(max)}', h(40))),
+            FittedBox(child: KText('TZS ${short(min)} – ${short(max)}', h(40))),
           ],
         ),
         VStack(6, [
@@ -515,8 +515,8 @@ class BudgetCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              KText('TSH 50K', r(12), color: context.k.muted),
-              KText('TSH 1M', r(12), color: context.k.muted),
+              KText('TZS 50K', r(12), color: context.k.muted),
+              KText('TZS 1M', r(12), color: context.k.muted),
             ],
           ),
         ]),

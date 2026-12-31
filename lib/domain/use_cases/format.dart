@@ -16,7 +16,7 @@ String dots(Iterable<String?> parts) =>
 /// A rating, or "New" for someone nobody rated yet.
 String ratingText(double v) => v == 0 ? 'New' : '$v';
 
-String tsh(int v) => 'TSH ${groupDigits(v)}';
+String tsh(int v) => 'TZS ${groupDigits(v)}';
 
 const _months = [
   'January',

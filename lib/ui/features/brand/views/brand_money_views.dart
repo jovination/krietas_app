@@ -224,13 +224,13 @@ class BillingView extends StatelessWidget {
             children: [
               WalletTile(
                 KIcons.wallet,
-                'TSH ${short(w.unused)}',
+                'TZS ${short(w.unused)}',
                 'In your wallet',
                 onTap: () => context.push(unusedRoute(Role.brand)),
               ),
               WalletTile(
                 KIcons.check,
-                'TSH ${short(w.paidOut)}',
+                'TZS ${short(w.paidOut)}',
                 'Paid to creators',
               ),
             ],
@@ -261,7 +261,7 @@ class BillingView extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       KText('Held', r(12), color: context.k.muted),
-                      KText('TSH ${short(w.heldTotal)}', h(20)),
+                      KText('TZS ${short(w.heldTotal)}', h(20)),
                     ],
                   ),
                 ),
@@ -359,7 +359,7 @@ class _BrandPaymentsViewState extends State<BrandPaymentsView> {
               ),
               WalletTile(
                 KIcons.shieldTick,
-                'TSH ${short(w.heldTotal)}',
+                'TZS ${short(w.heldTotal)}',
                 'Held for creators',
                 onTap: () => context.push('/b/billing'),
               ),
@@ -520,7 +520,7 @@ class _AnalyticsViewState extends State<AnalyticsView> {
           StatRow([('$live', 'Active campaigns'), ('$total', 'Applications')]),
           StatRow([
             (v.ages == null ? '7' : '${v.hired}', 'Hired creators'),
-            ('TSH ${short(v.wallet.heldTotal)}', 'Funds held'),
+            ('TZS ${short(v.wallet.heldTotal)}', 'Funds held'),
           ]),
           KCard(color: Brand.green, [
             Row(

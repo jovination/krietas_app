@@ -1462,7 +1462,7 @@ class CampaignReviewView extends StatelessWidget {
         children: [
           CampaignCover(x, label, tone: tone),
           KCard([
-            Fact('Budget', 'TSH ${short(x.min)} – ${short(x.max)}'),
+            Fact('Budget', 'TZS ${short(x.min)} – ${short(x.max)}'),
             Fact('Deadline', x.lastDay),
             Fact('Creators needed', '${c.places}'),
           ]),

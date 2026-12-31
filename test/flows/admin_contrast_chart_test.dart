@@ -34,7 +34,7 @@ void adminContrastChartFlows() {
             .first;
         expect(t.widget<KCard>(card).gradient, Brand.money);
         expect(_text(t, 'Platform earnings'), const Color(0xE6FFFFFF));
-        expect(_text(t, 'TSH '), Colors.white.withValues(alpha: .8));
+        expect(_text(t, 'TZS '), Colors.white.withValues(alpha: .8));
         expect(_text(t, '1.39M'), Colors.white);
         expect(_text(t, 'Jul'), const Color(0xCCFFFFFF));
         expect(_text(t, 'Dec'), Colors.white);
@@ -165,13 +165,13 @@ void adminContrastChartFlows() {
         }
 
         selected('Dec', '8.4M');
-        expect(t.widget<Tap>(button('Dec')).label, 'Dec, TSH 8,400,000');
+        expect(t.widget<Tap>(button('Dec')).label, 'Dec, TZS 8,400,000');
         final aggregate = find
             .ancestor(of: chart(), matching: find.byType(KCard))
             .first;
         Finder total(String s) =>
             find.descendant(of: aggregate, matching: find.text(s));
-        expect(total('TSH 31M'), findsOneWidget);
+        expect(total('TZS 31M'), findsOneWidget);
         final jul = button('Jul');
         await t.ensureVisible(jul);
         await r.settle();
@@ -179,26 +179,26 @@ void adminContrastChartFlows() {
         await t.tapAt(t.getRect(jul).bottomCenter - const Offset(0, 34));
         await r.settle();
         selected('Jul', '2.7M');
-        expect(total('TSH 31M'), findsOneWidget);
-        expect(t.widget<Tap>(jul).label, 'Jul, TSH 2,700,000');
+        expect(total('TZS 31M'), findsOneWidget);
+        expect(t.widget<Tap>(jul).label, 'Jul, TZS 2,700,000');
         await t.tap(find.descendant(of: chart(), matching: find.text('Oct')));
         await r.settle();
         selected('Oct', '5.4M');
-        t.semantics.tap(find.semantics.byLabel('Dec, TSH 8,400,000'));
+        t.semantics.tap(find.semantics.byLabel('Dec, TZS 8,400,000'));
         await r.settle();
         selected('Dec', '8.4M');
         await r.tap('6 months');
         checkPeriodSheet('6 months');
         await r.tap('3 months');
         selected('Dec', '8.4M');
-        expect(total('TSH 21M'), findsOneWidget);
+        expect(total('TZS 21M'), findsOneWidget);
         await r.tap('3 months');
         checkPeriodSheet('3 months');
         await r.tap('This month');
         selected('Wk 4', '2.6M');
         await r.tap('Wk 1');
         selected('Wk 1', '1.5M');
-        expect(total('TSH 8.4M'), findsOneWidget);
+        expect(total('TZS 8.4M'), findsOneWidget);
         await r.tap('Creators');
         r.sees('Top categories');
         await r.tap('Brands');
@@ -284,7 +284,7 @@ void adminContrastChartFlows() {
       } else {
         expect(range.inactiveTrack, isNull);
       }
-      await r.tap('Up to TSH 400K');
+      await r.tap('Up to TZS 400K');
       expect(t.widget<PriceRange>(find.byType(PriceRange)).values.end, 400000);
       await r.close();
     });
@@ -323,7 +323,7 @@ void main() {
                       'No amount available',
                       'No amount available',
                       'No amount available',
-                      'TSH 8,400,000',
+                      'TZS 8,400,000',
                     ],
                     onSelected: (i) => set(() => selected = i),
                   ),
@@ -334,7 +334,7 @@ void main() {
         ),
       );
       final dec = find.byWidgetPredicate(
-        (w) => w is Tap && w.label == 'Dec, TSH 8,400,000',
+        (w) => w is Tap && w.label == 'Dec, TZS 8,400,000',
       );
       await t.ensureVisible(dec);
       await t.pumpAndSettle();

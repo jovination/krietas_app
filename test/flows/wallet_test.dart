@@ -10,7 +10,7 @@ void main() {
   setUpAll(loadFonts);
 
   for (final (role, start, open) in const [
-    (Role.brand, '/b/billing', 'In your wallet, TSH 400K'),
+    (Role.brand, '/b/billing', 'In your wallet, TZS 400K'),
     (Role.admin, '/a/withdrawals', 'Unused money, Our wallet'),
   ]) {
     flow('${role.name} withdraws unused money, then cancels', role, start, (
@@ -22,16 +22,16 @@ void main() {
       r.sees('Held for creators');
       await r.tap('Withdraw');
       await r.tap('50,000');
-      await r.tap('Withdraw TSH 50,000');
+      await r.tap('Withdraw TZS 50,000');
       await r.tap('Use passkey');
       r.sees('On its way to your M-Pesa');
       await r.tap('See withdrawals');
       r.sees('350,000');
-      await r.tap('TSH 50,000');
+      await r.tap('TZS 50,000');
       await r.tap('Cancel withdrawal');
       await r.tap('Cancel it');
       r.sees('400,000');
-      r.misses('TSH 50,000');
+      r.misses('TZS 50,000');
     });
   }
 
@@ -67,10 +67,10 @@ void main() {
         ),
       );
       await r.tap('Deposit');
-      r.sees('Checkout fee TSH 3,000');
+      r.sees('Checkout fee TZS 3,000');
       await r.tap('50,000');
-      r.sees('Checkout fee TSH 750');
-      await r.tap('Pay TSH 50,750');
+      r.sees('Checkout fee TZS 750');
+      await r.tap('Pay TZS 50,750');
       r.sees('Waiting for confirmation...');
       status = PaymentStatus.confirmed;
       await t.pump(const Duration(seconds: 1));
@@ -79,10 +79,10 @@ void main() {
       await r.tap('See wallet');
       r.sees('450,000');
       await r.tap('Money out');
-      r.misses('+ TSH 50,000');
+      r.misses('+ TZS 50,000');
       await r.tap('Money in');
-      await r.tap('+ TSH 50,000');
-      r.sees('TSH 50,750');
+      await r.tap('+ TZS 50,000');
+      r.sees('TZS 50,750');
       r.misses('Cancel withdrawal');
       await t.tapAt(const Offset(200, 80));
       await r.settle();
@@ -91,7 +91,7 @@ void main() {
       status = PaymentStatus.pending;
       await r.tap('Deposit');
       await r.tap('50,000');
-      await r.tap('Pay TSH 50,750');
+      await r.tap('Pay TZS 50,750');
       r.sees('Waiting for confirmation...');
       await r.close();
       semantics.dispose();
@@ -106,14 +106,14 @@ void main() {
       r.sees('From your wallet');
       r.sees('Paid right away, with no checkout fee.');
       await r.tap('Change');
-      r.sees('TSH 400,000 · no checkout fee');
+      r.sees('TZS 400,000 · no checkout fee');
       await r.tap('Airtel Money');
       await r.tap('Pay with this number');
       r.sees('From Airtel Money');
-      r.sees('Pay TSH 50,750');
+      r.sees('Pay TZS 50,750');
       await r.tap('Change');
       await r.tap('Your wallet');
-      await r.tap('Pay TSH 50,000');
+      await r.tap('Pay TZS 50,000');
       r.sees('You’re verified');
     },
   );
@@ -148,9 +148,9 @@ void main() {
     await r.open(Role.brand, '/b/badge/pay', data: repo);
     r.misses('From your wallet');
     await r.tap('Change');
-    r.sees('TSH 20,000 · deposit more to use it');
+    r.sees('TZS 20,000 · deposit more to use it');
     await r.tap('Your wallet');
-    r.sees('Checkout fee TSH 3,000');
+    r.sees('Checkout fee TZS 3,000');
     await r.close();
   });
 

@@ -347,7 +347,7 @@ class _EarnStepsState extends State<_EarnSteps> {
       5 => _page(
         5,
         'How many views?',
-        '${_admin ? 'Krietas pays' : 'You pay'} TSH ${Fees.now.perView} for each view.',
+        '${_admin ? 'Krietas pays' : 'You pay'} TZS ${Fees.now.perView} for each view.',
         [
           if (_paid) const Note('These views are already paid for.'),
           IgnorePointer(

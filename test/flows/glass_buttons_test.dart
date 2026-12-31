@@ -202,7 +202,7 @@ void glassButtonFlows() {
         [Brand.glassOnPhoto, Colors.transparent],
       );
       expect(_inside(close, GlassLens), findsOneWidget);
-      final price = find.textContaining('TSH');
+      final price = find.textContaining('TZS');
       expect(
         find.ancestor(of: price, matching: find.byType(Tap)),
         findsNothing,

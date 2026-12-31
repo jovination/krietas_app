@@ -266,7 +266,7 @@ class JobView extends StatelessWidget {
     back: true,
     photo: own ?? Photos.hero,
     chipIcon: KIcons.moneyReceive,
-    chipTitle: '+ TSH ${MoneyText.group(CreatorSplit(job.price).receives)}',
+    chipTitle: '+ TZS ${MoneyText.group(CreatorSplit(job.price).receives)}',
     chipSub: 'From ${job.campaign.brand.name}',
     title: 'They loved it',
     sub: 'Your payout is in your balance.',
@@ -279,7 +279,7 @@ class JobView extends StatelessWidget {
   Widget _open(BuildContext context, Job job) {
     final c = job.campaign;
     final receive =
-        'TSH ${MoneyText.group(CreatorSplit(job.price).receives)} to your balance';
+        'TZS ${MoneyText.group(CreatorSplit(job.price).receives)} to your balance';
     final (label, tone) = jobBadge(job.status);
     return KPage(
       title: job.status == JobStatus.accepted
@@ -368,7 +368,7 @@ class JobView extends StatelessWidget {
               (
                 Stage.done,
                 'Proposal accepted',
-                'TSH ${MoneyText.group(job.price)} agreed',
+                'TZS ${MoneyText.group(job.price)} agreed',
               ),
               (
                 Stage.done,

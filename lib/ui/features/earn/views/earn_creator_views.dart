@@ -102,7 +102,7 @@ class EarnDetailsView extends StatelessWidget {
           tone: tone,
         ),
         KCard([
-          Fact('Each view', 'TSH ${c.perView}'),
+          Fact('Each view', 'TZS ${c.perView}'),
           Fact('You can earn', 'Up to ${tsh(c.each)}'),
           Fact('Where to post', platformsOf(c)),
           Fact('Creators', '${c.joined} of ${c.creators} joined'),
@@ -303,7 +303,7 @@ class _AddStepsState extends State<_AddSteps> {
     children: [
       Heading(
         'Where did you post it?',
-        '${c.title} · TSH ${c.perView} per view',
+        '${c.title} · TZS ${c.perView} per view',
       ),
       VStack(10, [
         KText('Posted on', m(15)),
@@ -686,7 +686,7 @@ class _MyAnalytics extends StatelessWidget {
                         ),
                         const Gap(4),
                         KText(
-                          v.counting ? v.viewsText : '${v.viewsText} × TSH 1',
+                          v.counting ? v.viewsText : '${v.viewsText} × TZS 1',
                           r(14),
                           color: Colors.black,
                         ),
@@ -722,7 +722,7 @@ class _MyAnalytics extends StatelessWidget {
                       ViewsHero(
                         big: tsh(earned),
                         lines: [
-                          v.counting ? v.viewsText : '${v.viewsText} × TSH 1',
+                          v.counting ? v.viewsText : '${v.viewsText} × TZS 1',
                           paid
                               ? 'Paid to you on ${shortDay(v.pays!)}'
                               : 'Approved, paid to you on ${shortDay(v.pays!)}',
@@ -759,7 +759,7 @@ class _MyAnalytics extends StatelessWidget {
                           paid
                               ? 'was still open to earn'
                               : 'you can still earn',
-                          'TSH ${Fees.now.perView} for every view',
+                          'TZS ${Fees.now.perView} for every view',
                           color: const Color(0xFF000000),
                           fg: Colors.white,
                           footColor: Brand.green,
@@ -905,7 +905,7 @@ class EarnHubView extends StatelessWidget {
               big: groupDigits(mine.views),
               lines: [
                 'views on ${good.length} ${good.length == 1 ? 'video' : 'videos'}',
-                'TSH ${Fees.now.perView} for every view',
+                'TZS ${Fees.now.perView} for every view',
               ],
               views: mine.views,
               days: earnDays(good),

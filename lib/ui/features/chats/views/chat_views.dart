@@ -1153,12 +1153,12 @@ String _pictureOf(Campaign c, Chat? chat) => c.photo.isNotEmpty
     ? chat.person.photo
     : c.brand.photo;
 
-/// "TSH 200K – 600K", or one amount when the price is fixed.
+/// "TZS 200K – 600K", or one amount when the price is fixed.
 String _range(Campaign c) => c.min == 0
-    ? 'Up to TSH ${short(c.max)}'
+    ? 'Up to TZS ${short(c.max)}'
     : c.min == c.max
-    ? 'TSH ${short(c.max)}'
-    : 'TSH ${short(c.min)} – ${short(c.max)}';
+    ? 'TZS ${short(c.max)}'
+    : 'TZS ${short(c.min)} – ${short(c.max)}';
 
 /// A campaign someone shared, looking like the preview of a link.
 /// A file in a chat. It looks the same before and after it was sent, and for

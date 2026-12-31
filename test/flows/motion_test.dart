@@ -66,7 +66,7 @@ void motionFlows() => group('gestures', () {
   flow('withdrawing asks for the passkey only', Role.creator, '/c/withdraw', (
     r,
   ) async {
-    await r.tap('Withdraw TSH 200,000');
+    await r.tap('Withdraw TZS 200,000');
     r.sees('Confirm with your passkey');
     r.sees('Use passkey');
     expect(find.byType(CodeBoxes), findsNothing);

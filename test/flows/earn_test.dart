@@ -145,7 +145,7 @@ void brandEarn() {
     r.sees('Everyone, 50,000+');
     await r.tap('Continue to payment');
     r.sees('558,250');
-    await r.tap('Pay TSH 558,250');
+    await r.tap('Pay TZS 558,250');
     r.sees('Waiting for confirmation');
     // Nothing is posted while the payment is open.
     expect(
@@ -281,13 +281,13 @@ void adminEarn() {
     await r.tap('Continue to payment');
     // The 10% fee is on top, as for a brand.
     r.sees('Krietas fee (10%)');
-    r.sees('TSH 100,000');
+    r.sees('TZS 100,000');
     r.sees('Add your number');
     await r.tap('Add');
     await r.type('0754 000 222');
     await r.tap('Pay with this number');
     r.sees('0754 000 222');
-    await r.tap('Pay TSH 1,116,500');
+    await r.tap('Pay TZS 1,116,500');
     r.sees('Waiting for confirmation');
     expect(await stage(), EarnStage.draft);
     status = PaymentStatus.confirmed;
@@ -372,7 +372,7 @@ void creatorEarn() {
       r.sees('Shares');
       await r.tap('Submit');
       r.sees('Your analytics');
-      r.sees('TSH 620');
+      r.sees('TZS 620');
       r.sees('Under review');
       await r.tap('Close');
       r.sees('For you');
@@ -410,7 +410,7 @@ void creatorEarn() {
   flow('all videos open from insights', Role.creator, '/c/insights', (r) async {
     await r.tap('See all analytics');
     r.sees('26,150');
-    r.sees('TSH 13,750');
+    r.sees('TZS 13,750');
     await r.tap('Show how you find work on Krietas');
     r.sees('Approved, paid to you on 3 Jan');
     await r.tap('Close');

@@ -504,7 +504,7 @@ void showMove(
           Fact('Sent to', dots([m.title, m.party])),
           Fact('Requested', m.date),
           Fact('Reference', m.reference),
-          const Fact('Payout fee', 'TSH 0'),
+          const Fact('Payout fee', 'TZS 0'),
           Fact('You receive', tsh(m.amount)),
         ],
         MoveKind.payment => [
@@ -524,7 +524,7 @@ void showMove(
         MoveKind.spent => [
           Fact('For', m.title),
           Fact('About', m.party),
-          const Fact('Checkout fee', 'TSH 0'),
+          const Fact('Checkout fee', 'TZS 0'),
           Fact('Date', m.date),
           Fact('Reference', m.reference),
         ],
@@ -755,7 +755,7 @@ class WithdrawForm extends StatelessWidget {
             ),
             KCard([
               Fact('To ${wallet.payoutProvider}', wallet.payoutAccount),
-              const Fact('Payout fee', 'TSH 0'),
+              const Fact('Payout fee', 'TZS 0'),
               Fact('You receive', tsh(vm.amount), big: true),
             ]),
             Btn(isSample(context) ? 'Use passkey' : 'Withdraw', go),
@@ -866,7 +866,7 @@ class WithdrawSentView extends StatelessWidget {
         ticketLabel: 'Sent to',
         ticketTitle: move.party,
         rows: [
-          ('Payout fee', 'TSH 0'),
+          ('Payout fee', 'TZS 0'),
           ('You receive', tsh(move.amount)),
           ('Requested', move.date),
           ('Reference', move.reference),

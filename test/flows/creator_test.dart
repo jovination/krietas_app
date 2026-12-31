@@ -57,15 +57,15 @@ void creatorFlows() {
   ) async {
     await r.tap('Withdraw');
     await r.tap('50,000');
-    await r.tap('Withdraw TSH 50,000');
+    await r.tap('Withdraw TZS 50,000');
     await r.tap('Use passkey');
     r.sees('On its way');
     await r.tap('See withdrawals');
-    await r.tap('TSH 50,000');
+    await r.tap('TZS 50,000');
     await r.tap('Cancel withdrawal');
     await r.tap('Cancel it');
     r.sees('Withdrawals');
-    r.sees('TSH 427,500');
+    r.sees('TZS 427,500');
   });
 
   flow(
@@ -75,7 +75,7 @@ void creatorFlows() {
     (r) async {
       await r.tap('5');
       await r.tap('000');
-      await r.tap('Withdraw TSH 5,000');
+      await r.tap('Withdraw TZS 5,000');
       r.misses('Use passkey');
     },
   );

@@ -10,7 +10,7 @@ void main() {
     final r = Robot(t);
     await r.open(Role.creator, '/c/applications');
     r.sees('Send work by 12 Jan');
-    r.sees('TSH 450,000');
+    r.sees('TZS 450,000');
     r.sees('Sent 3 days ago');
     await r.close();
     await r.open(Role.creator, '/c/work');
@@ -24,10 +24,10 @@ void main() {
     r.sees('Funky phone launch');
     await r.close();
     await r.open(Role.creator, '/c/chats/case-bar');
-    r.sees('Revision requested · TSH 300,000');
+    r.sees('Revision requested · TZS 300,000');
     r.sees('krietas.com');
     r.misses('Open campaign');
-    await r.tap('Revision requested · TSH 300,000');
+    await r.tap('Revision requested · TZS 300,000');
     r.sees('Deliverable');
     await r.close();
     await r.open(Role.brand, '/b/chats/ben');
@@ -69,11 +69,11 @@ void main() {
     final r = Robot(t);
     await r.open(Role.admin, '/a/funds/ramadan');
     r.sees('Paid by the brand');
-    r.sees('TSH 7,425');
-    r.sees('TSH 502,425');
+    r.sees('TZS 7,425');
+    r.sees('TZS 502,425');
     await r.close();
     await r.open(Role.creator, '/c/badge');
-    r.sees('TSH 10,150 with checkout fee');
+    r.sees('TZS 10,150 with checkout fee');
   });
 
   testWidgets('the verified pages show the own picture', (t) async {

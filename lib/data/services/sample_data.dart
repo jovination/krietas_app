@@ -153,7 +153,7 @@ abstract final class Sample {
     website: 'azaniafoods.co.tz',
     bio: 'We make breakfast flour and snacks for families across Tanzania.',
     stats: [
-      ('TSH 24.6M', 'Budget spent'),
+      ('TZS 24.6M', 'Budget spent'),
       ('12', 'Campaigns'),
       ('31', 'Hired creators'),
       ('4.8', 'Rating'),
@@ -169,7 +169,7 @@ abstract final class Sample {
     bio: 'Phones and accessories, delivered the same day in Dar.',
     website: 'kariakoomobile.co.tz',
     stats: [
-      ('TSH 7.8M', 'Budget spent'),
+      ('TZS 7.8M', 'Budget spent'),
       ('5', 'Campaigns'),
       ('19', 'Hired creators'),
       ('4.6', 'Rating'),
@@ -185,7 +185,7 @@ abstract final class Sample {
     bio: 'Small beach stays run by families in Zanzibar.',
     website: 'zanzibarstays.co.tz',
     stats: [
-      ('TSH 9.2M', 'Budget spent'),
+      ('TZS 9.2M', 'Budget spent'),
       ('8', 'Campaigns'),
       ('14', 'Hired creators'),
       ('4.9', 'Rating'),
@@ -200,7 +200,7 @@ abstract final class Sample {
     bio: 'Phone cases made in Dar es Salaam.',
     website: 'casebar.co.tz',
     stats: [
-      ('TSH 1.9M', 'Budget spent'),
+      ('TZS 1.9M', 'Budget spent'),
       ('3', 'Campaigns'),
       ('5', 'Hired creators'),
       ('4.4', 'Rating'),
@@ -443,7 +443,7 @@ abstract final class Sample {
       bio: 'Skincare made in Arusha.',
       website: 'zuriskin.co.tz',
       stats: [
-        ('TSH 0', 'Budget spent'),
+        ('TZS 0', 'Budget spent'),
         ('0', 'Campaigns'),
         ('0', 'Hired creators'),
         ('New', 'Rating'),
@@ -461,7 +461,7 @@ abstract final class Sample {
       bio: 'Everyday watches, sold in Dar es Salaam.',
       website: 'saawatches.co.tz',
       stats: [
-        ('TSH 0', 'Budget spent'),
+        ('TZS 0', 'Budget spent'),
         ('0', 'Campaigns'),
         ('0', 'Hired creators'),
         ('New', 'Rating'),
@@ -479,7 +479,7 @@ abstract final class Sample {
       bio: 'Shirts and knitwear cut in Mwanza.',
       website: 'pamojawear.co.tz',
       stats: [
-        ('TSH 0', 'Budget spent'),
+        ('TZS 0', 'Budget spent'),
         ('0', 'Campaigns'),
         ('0', 'Hired creators'),
         ('New', 'Rating'),
@@ -808,7 +808,7 @@ abstract final class Sample {
     ),
     Notice(
       NoticeKind.money,
-      'TSH 427,500 is in your balance',
+      'TZS 427,500 is in your balance',
       'The brand released your payout · Yesterday',
       Photos.krietasMark,
       '/c/earnings',
@@ -864,7 +864,7 @@ abstract final class Sample {
       Story(caseBar, campaignId: 'case-swap'),
     ],
     next: [
-      NextStep('TSH 427,500', 'Ready to withdraw', '/c/withdraw'),
+      NextStep('TZS 427,500', 'Ready to withdraw', '/c/withdraw'),
       NextStep(
         'Lime case unboxing',
         'One change to make',

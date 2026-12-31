@@ -607,7 +607,7 @@ void inviteSheet(
                         Expanded(
                           child: TitleSub(
                             c.campaign.title,
-                            'TSH ${short(c.campaign.min)} – ${short(c.campaign.max)} · ${c.campaign.dueText}',
+                            'TZS ${short(c.campaign.min)} – ${short(c.campaign.max)} · ${c.campaign.dueText}',
                             subSize: 13,
                           ),
                         ),

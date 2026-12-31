@@ -1158,7 +1158,7 @@ class _EditProfileViewState extends State<EditProfileView> {
 }
 
 String creatorPriceLabel(Person person) => switch (person.priceRange) {
-  (final low, final high) => 'TSH ${short(low)} – ${short(high)}',
+  (final low, final high) => 'TZS ${short(low)} – ${short(high)}',
   null => 'Unavailable',
 };
 
@@ -1212,9 +1212,9 @@ class _PriceRangeFormState extends State<_PriceRangeForm> {
               low < 50000 ||
               high > 2000000 ||
               low > high
-          ? 'Enter an ordered range from TSH 50,000 to 2,000,000.'
+          ? 'Enter an ordered range from TZS 50,000 to 2,000,000.'
           : low % 50000 != 0 || high % 50000 != 0
-          ? 'Use increments of TSH 50,000.'
+          ? 'Use increments of TZS 50,000.'
           : null;
       if (_error == null) _v = RangeValues(low!.toDouble(), high!.toDouble());
     });
@@ -1278,7 +1278,7 @@ class _PriceRangeFormState extends State<_PriceRangeForm> {
         KCard(gap: 4, padding: const EdgeInsets.all(26), [
           Center(child: KText('${short(from)} – ${short(to)}', h(40))),
           Center(
-            child: KText('TSH per campaign', r(14), color: context.k.muted),
+            child: KText('TZS per campaign', r(14), color: context.k.muted),
           ),
         ]),
         VStack(12, [
@@ -1287,7 +1287,7 @@ class _PriceRangeFormState extends State<_PriceRangeForm> {
             children: [
               KText('Range', b(14)),
               KText(
-                'TSH ${short(from)} – ${short(to)}',
+                'TZS ${short(from)} – ${short(to)}',
                 b(14),
                 color: context.k.tintText,
               ),

@@ -9,7 +9,7 @@ import 'basics.dart';
 import 'controls.dart';
 import 'pages.dart';
 
-/// "TSH" in a lighter shade, then the amount. Amounts are always whole shillings.
+/// "TZS" in a lighter shade, then the amount. Amounts are always whole shillings.
 class MoneyText extends StatelessWidget {
   const MoneyText(
     this.value, {
@@ -37,12 +37,12 @@ class MoneyText extends StatelessWidget {
           ? null
           : hidden
           ? 'Balance hidden'
-          : 'TSH ${group(value)}',
+          : 'TZS ${group(value)}',
       child: ExcludeSemantics(
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Skeleton.of(context)
-              ? KText('TSH ${group(value)}', amount(size), color: c)
+              ? KText('TZS ${group(value)}', amount(size), color: c)
               : AnimatedSwitcher(
                   duration: Motion.of(context, Motion.quick),
                   // The old number is gone before the new one is readable.
@@ -67,7 +67,7 @@ class MoneyText extends StatelessWidget {
                       style: amount(size).copyWith(color: c),
                       children: [
                         TextSpan(
-                          text: 'TSH ',
+                          text: 'TZS ',
                           style: TextStyle(color: c.withValues(alpha: .55)),
                         ),
                         TextSpan(text: hidden ? '••••••' : group(value)),
@@ -494,9 +494,9 @@ class AmountParty extends StatelessWidget {
               children: [
                 ExcludeSemantics(child: KText(label, r(12), color: k.muted)),
                 Semantics(
-                  label: '$label, $hint in TSH',
+                  label: '$label, $hint in TZS',
                   child: Skeleton.of(context)
-                      ? KText('TSH 000,000', style)
+                      ? KText('TZS 000,000', style)
                       : TextField(
                           controller: controller,
                           onChanged: onChanged,
@@ -510,7 +510,7 @@ class AmountParty extends StatelessWidget {
                           decoration: InputDecoration(
                             isCollapsed: true,
                             border: InputBorder.none,
-                            prefixText: 'TSH ',
+                            prefixText: 'TZS ',
                             prefixStyle: style,
                           ),
                         ),

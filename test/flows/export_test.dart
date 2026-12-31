@@ -44,7 +44,7 @@ void main() {
       writePdf(
         title: 'A (b) \\ c',
         subtitle: 'Mum’s − 5%',
-        rows: [for (var i = 0; i < 70; i++) ('Row $i', 'TSH $i')],
+        rows: [for (var i = 0; i < 70; i++) ('Row $i', 'TZS $i')],
       ),
     );
     expect(text, contains(r'A \(b\) \\ c'));

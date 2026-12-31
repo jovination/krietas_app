@@ -538,8 +538,8 @@ class _PlatformNumbersViewState extends State<PlatformNumbersView> {
           ],
           _ => [
             StatRow([
-              ('TSH ${short(n.held + n.heldEarn)}', 'Funds held'),
-              ('TSH ${short(n.spent)}', 'Brand spending'),
+              ('TZS ${short(n.held + n.heldEarn)}', 'Funds held'),
+              ('TZS ${short(n.spent)}', 'Brand spending'),
             ]),
             KCard(color: Brand.green, [
               Row(
@@ -548,7 +548,7 @@ class _PlatformNumbersViewState extends State<PlatformNumbersView> {
                   Expanded(
                     child: VStack(2, align: CrossAxisAlignment.start, [
                       KText('Project funds', b(14), color: Colors.black),
-                      KText('TSH ${short(total)}', h(32), color: Colors.black),
+                      KText('TZS ${short(total)}', h(32), color: Colors.black),
                       KText('Funded by brands', r(12), color: Brand.forest),
                     ]),
                   ),
@@ -581,8 +581,8 @@ class _PlatformNumbersViewState extends State<PlatformNumbersView> {
                 ),
             ]),
             KCard(title: 'Fees', onTap: () => context.push('/a/earnings'), [
-              Fact('Project funding fees', 'TSH ${short(n.fundingFees)}'),
-              Fact('Platform fees collected', 'TSH ${short(n.platformFees)}'),
+              Fact('Project funding fees', 'TZS ${short(n.fundingFees)}'),
+              Fact('Platform fees collected', 'TZS ${short(n.platformFees)}'),
               Fact('Platform fees pending', tsh(n.pendingFees)),
             ]),
           ],

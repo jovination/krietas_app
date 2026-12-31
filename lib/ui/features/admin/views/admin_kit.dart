@@ -7,7 +7,7 @@ import '../../account/views/two_step.dart';
 import '../../money/views/money_views.dart';
 import 'campaign_budget_filter.dart';
 
-/// "TSH 1.39M" with a softer "TSH".
+/// "TZS 1.39M" with a softer "TZS".
 class ShortMoney extends StatelessWidget {
   const ShortMoney(
     this.value, {
@@ -27,7 +27,7 @@ class ShortMoney extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        KText('TSH ', h(size), color: c.withValues(alpha: currencyOpacity)),
+        KText('TZS ', h(size), color: c.withValues(alpha: currencyOpacity)),
         KText(short(value), h(size), color: c),
       ],
     );

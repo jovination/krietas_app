@@ -36,7 +36,7 @@ void creatorPriceChecks() {
       await r.type('950000', field: 1);
       r.sees('750K – 950K');
       await r.tap('Save price range');
-      r.sees('TSH 750K – 950K');
+      r.sees('TZS 750K – 950K');
       await r.close();
       final restored = reopen();
       expect(restored.ownerProfile(Role.creator).priceRange, (750000, 950000));

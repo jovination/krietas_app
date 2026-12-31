@@ -59,7 +59,7 @@ class _EarnCard extends StatelessWidget {
     void open() => context.push('/c/earn/${c.id}${sent ? '/video' : ''}');
     return Tap(
       label:
-          '${c.title}, TSH ${c.perView} per view, ${c.joined} of ${c.creators} joined, ${sent ? 'View' : 'Join'}',
+          '${c.title}, TZS ${c.perView} per view, ${c.joined} of ${c.creators} joined, ${sent ? 'View' : 'Join'}',
       onTap: open,
       child: Photo(
         c.photo,
@@ -101,7 +101,7 @@ class _EarnCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: TitleSub(
-                      'TSH ${c.perView} per view',
+                      'TZS ${c.perView} per view',
                       '${c.joined} of ${c.creators} joined',
                       size: 14,
                       subSize: 12,

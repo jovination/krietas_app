@@ -154,7 +154,7 @@ void fundFlows() {
     final r = Robot(t);
     await r.open(Role.admin, '/a/funds/lime-case', data: d);
     r.sees('Case Bar');
-    r.sees('TSH 285,000');
+    r.sees('TZS 285,000');
     r.sees('Needs a decision');
     await r.tap('Release payout', last: true);
     r.sees('This is disputed');

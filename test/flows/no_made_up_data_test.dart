@@ -223,7 +223,7 @@ void main() {
         for (final s in seen) {
           if (s.startsWith('IMAGE') ||
               s.startsWith('TYPED ') && s.length > 6 ||
-              RegExp(r'TSH [\d•]').hasMatch(s) && !s.contains('checkout fee') ||
+              RegExp(r'TZS [\d•]').hasMatch(s) && !s.contains('checkout fee') ||
               made.any(s.contains)) {
             wrong.add('$p: $s');
           }

@@ -211,7 +211,7 @@ abstract class ApiStore implements DataChanges, KnownBefore {
     // Only a brand's own page brings these figures, not lists of brands.
     stats: [
       if (b['total_spent'] != null)
-        ('TSH ${short(b.count('total_spent'))}', 'Budget spent'),
+        ('TZS ${short(b.count('total_spent'))}', 'Budget spent'),
       if (b['campaigns_count'] != null)
         ('${b.count('campaigns_count')}', 'Campaigns')
       else if (campaigns != null)

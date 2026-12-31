@@ -175,7 +175,7 @@ class PlatformPart extends StatelessWidget {
           _field('Platform checkout fee (%)', 'checkoutFee', v, set),
           _field('Provider fee (%)', 'providerFee', v, set),
           KCard([
-            KText('On a TSH 450,000 campaign', b(15)),
+            KText('On a TZS 450,000 campaign', b(15)),
             Fact(
               'Brand pays',
               tsh(
@@ -206,8 +206,8 @@ class PlatformPart extends StatelessWidget {
             set,
           ),
         ]),
-        _field('Creator badge fee (TSH)', 'creatorBadge', v, set),
-        _field('Brand badge fee (TSH)', 'brandBadge', v, set),
+        _field('Creator badge fee (TZS)', 'creatorBadge', v, set),
+        _field('Brand badge fee (TZS)', 'brandBadge', v, set),
       ],
     ),
     'rewards' => PlatformForm(
@@ -217,10 +217,10 @@ class PlatformPart extends StatelessWidget {
           _switch('Reward inviting creators', null, 'rewardCreators', v, set),
           _switch('Reward inviting businesses', null, 'rewardBrands', v, set),
         ]),
-        _field('Creator reward (TSH)', 'creatorReward', v, set),
-        _field('Business reward (TSH)', 'brandReward', v, set),
+        _field('Creator reward (TZS)', 'creatorReward', v, set),
+        _field('Business reward (TZS)', 'brandReward', v, set),
         _field('Holding period (days)', 'holdDays', v, set),
-        _field('Limit per person each month (TSH)', 'monthLimit', v, set),
+        _field('Limit per person each month (TZS)', 'monthLimit', v, set),
       ],
     ),
     'limits' => PlatformForm(
@@ -235,9 +235,9 @@ class PlatformPart extends StatelessWidget {
             set,
           ),
         ]),
-        _field('Minimum withdrawal (TSH)', 'minWithdrawal', v, set),
-        _field('Minimum campaign budget (TSH)', 'minBudget', v, set),
-        _field('Maximum campaign budget (TSH)', 'maxBudget', v, set),
+        _field('Minimum withdrawal (TZS)', 'minWithdrawal', v, set),
+        _field('Minimum campaign budget (TZS)', 'minBudget', v, set),
+        _field('Maximum campaign budget (TZS)', 'maxBudget', v, set),
       ],
     ),
     'join' => PlatformForm(
@@ -531,7 +531,7 @@ class ProviderView extends StatelessWidget {
           color: context.k.muted,
         ),
         _field('Percentage (%)', 'payoutPercent', v, set),
-        _field('Fixed amount (TSH)', 'payoutFixed', v, set),
+        _field('Fixed amount (TZS)', 'payoutFixed', v, set),
       ]),
     ],
   );
@@ -564,8 +564,8 @@ class _TestPaymentState extends State<_TestPayment> {
             isSample(context) ||
             await confirm(
               context,
-              title: 'Send a TSH 500 request?',
-              sub: 'This phone pays TSH 500. It is real money.',
+              title: 'Send a TZS 500 request?',
+              sub: 'This phone pays TZS 500. It is real money.',
               action: 'Send it',
             );
         if (!yes || !context.mounted) return;

@@ -37,7 +37,7 @@ void main() {
     await r.open(Role.creator, '/c/earn/talk-krietas/add');
     await r.type('https://www.instagram.com/reel/abc');
     await r.tap('Submit');
-    final amount = find.text('TSH 620').first;
+    final amount = find.text('TZS 620').first;
     // 52 as designed, not stretched to the width of the card.
     expect(t.getRect(amount).height, lessThan(70));
     expect(t.getRect(amount).left, t.getRect(find.text('Under review')).left);
@@ -66,7 +66,7 @@ void main() {
       r.sees('620');
       await r.tap('Submit');
       r.sees('Your analytics');
-      r.sees('620 views × TSH 1');
+      r.sees('620 views × TZS 1');
       await r.close();
     });
   }

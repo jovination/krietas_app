@@ -54,9 +54,9 @@ void adminFlows() {
 
   flow('release project funds', Role.admin, '/a/funds', (a) async {
     await a.tap('Ramadan breakfast stories');
-    a.sees('TSH 427,500');
+    a.sees('TZS 427,500');
     await a.tap('Release payout', last: true);
-    a.sees('Release TSH 427,500?');
+    a.sees('Release TZS 427,500?');
     await a.tap('Release payout');
     a.sees('Now in Jovination’s balance');
     await a.tap('Done');
@@ -65,7 +65,7 @@ void adminFlows() {
 
   flow('pay withdrawals', Role.admin, '/a/withdrawals', (a) async {
     a.sees('3 requests');
-    await a.tap('Jovination, TSH 200,000');
+    await a.tap('Jovination, TZS 200,000');
     await a.tap('Approve payout', last: true);
     await a.tap('Send with Snippe');
     a.sees('On its way to Jovination now');
@@ -108,7 +108,7 @@ void adminFlows() {
   });
 
   flow('look into a payment', Role.admin, '/a/transactions', (a) async {
-    await a.tap('Azania Foods, TSH 502,425');
+    await a.tap('Azania Foods, TZS 502,425');
     a.sees('Snippe');
     await a.tap('Full record');
     a.sees('Project fund');
@@ -124,9 +124,9 @@ void adminFlows() {
   });
 
   flow('change fees safely', Role.admin, '/a/platform/fees', (a) async {
-    a.sees('TSH 495,000');
+    a.sees('TZS 495,000');
     await a.type('12');
-    a.sees('TSH 504,000');
+    a.sees('TZS 504,000');
     await a.tap('Save changes');
     a.sees('Confirm it’s you');
     await a.tap('Use passkey');

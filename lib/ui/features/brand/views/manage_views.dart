@@ -360,7 +360,7 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
 
   List<Widget> _waiting(BuildContext context, BrandCampaign c) => [
     KCard([
-      Fact('Budget', 'TSH ${short(c.campaign.min)} – ${short(c.campaign.max)}'),
+      Fact('Budget', 'TZS ${short(c.campaign.min)} – ${short(c.campaign.max)}'),
       Fact('Deadline', c.campaign.lastDay),
       Fact('Creators needed', '${c.places}'),
     ]),
@@ -388,7 +388,7 @@ class _ManageCampaignViewState extends State<ManageCampaignView> {
       KCard([
         Fact(
           'Budget range',
-          'TSH ${short(c.campaign.min)} – ${short(c.campaign.max)}',
+          'TZS ${short(c.campaign.min)} – ${short(c.campaign.max)}',
         ),
         Fact('Project funds held', tsh(funded.fold(0, (a, p) => a + p.price))),
         Fact('Deadline', c.campaign.lastDay),

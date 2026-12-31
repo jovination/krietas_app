@@ -14,8 +14,8 @@ void main() => test('the activity log reads like words', () {
         'Badge payment failed',
     'Snippe webhook: payout.completed (flow=creator_withdraw, ref=SN1)':
         'Withdrawal completed',
-    'Withdrawal of TSH 5,000 paid (manual)':
-        'Withdrawal of TSH 5,000 paid (manual)',
+    'Withdrawal of TZS 5,000 paid (manual)':
+        'Withdrawal of TZS 5,000 paid (manual)',
   };
   texts.forEach((from, to) => expect(plainLog(from), to));
 });

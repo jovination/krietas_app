@@ -17,8 +17,8 @@ extension PlatformIcon on Platform {
   };
 }
 
-/// "TSH 150K – TSH 400K"
-String budget(Campaign c) => 'TSH ${short(c.min)} – TSH ${short(c.max)}';
+/// "TZS 150K – TZS 400K"
+String budget(Campaign c) => 'TZS ${short(c.min)} – TZS ${short(c.max)}';
 
 class CampaignCard extends StatelessWidget {
   const CampaignCard(

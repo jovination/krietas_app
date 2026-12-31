@@ -442,7 +442,7 @@ abstract final class SampleBrand {
     Notice(
       NoticeKind.money,
       'Project funded',
-      'TSH 450,000 held · Yesterday',
+      'TZS 450,000 held · Yesterday',
       Photos.krietasMark,
       '/b/payments',
       today: false,
@@ -462,7 +462,7 @@ abstract final class SampleBrand {
       ),
       NextStep(
         'Fund Alice',
-        'TSH 580,580 to start',
+        'TZS 580,580 to start',
         '/b/campaigns/ramadan/fund/alice',
         photo: Photos.alice,
         icon: NextIcon.pay,

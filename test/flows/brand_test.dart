@@ -19,18 +19,18 @@ void brandFlows() {
       await r.tap('Ramadan breakfast stories');
       await r.tap('See 24 applications');
       await r.tap('View', last: true);
-      r.sees('TSH 300,000');
+      r.sees('TZS 300,000');
       await r.tap('Accept');
       r.sees('Ben is hired');
       await r.tap('Add funds', last: true);
       r.sees('Add project funds');
       // 300,000 + 10% funding fee, from the wallet
       r.sees('From your wallet');
-      r.sees('Pay TSH 330,000');
+      r.sees('Pay TZS 330,000');
       await r.tap('Change');
       await r.tap('Pay with this number');
       // + 1.5% checkout fee
-      await r.tap('Pay TSH 334,950');
+      await r.tap('Pay TZS 334,950');
       r.sees('Waiting for confirmation...');
       r.misses('Project funded');
     },
@@ -53,7 +53,7 @@ void brandFlows() {
     await r.tap('Review the work');
     r.sees('Version 2');
     await r.tap('Approve and release payout');
-    r.sees('TSH 427,500');
+    r.sees('TZS 427,500');
     await r.tap('Release');
     r.sees('Payout released');
     await r.tap('Rate Jovination');
@@ -77,7 +77,7 @@ void brandFlows() {
     await r.type('Film your family with fresh mangoes.');
     await r.tap('Continue');
     await r.tap('One more');
-    r.sees('TSH 2,400,000');
+    r.sees('TZS 2,400,000');
     await r.tap('Continue');
     await r.tap('Continue');
     await r.tap('Continue');

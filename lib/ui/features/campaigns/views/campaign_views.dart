@@ -232,7 +232,7 @@ Future<CampaignFilter?> _openFilter(
               children: [
                 Expanded(child: KText('Budget', b(14))),
                 KText(
-                  'TSH ${short(f.budget.start.round())} – TSH ${short(f.budget.end.round())}',
+                  'TZS ${short(f.budget.start.round())} – TZS ${short(f.budget.end.round())}',
                   b(14),
                   color: sheet.k.tintText,
                 ),
@@ -338,7 +338,7 @@ class CampaignDetailView extends StatelessWidget {
           }, tone: job?.status == JobStatus.notChosen ? Tone.quiet : Tone.good),
           VStack(10, [
             StatRow([
-              ('TSH ${short(c.min)} – ${short(c.max)}', 'Budget'),
+              ('TZS ${short(c.min)} – ${short(c.max)}', 'Budget'),
               (c.lastDay, 'Deadline'),
             ], size: 16),
             StatRow([
@@ -456,7 +456,7 @@ class _ApplyStepsState extends State<_ApplySteps> {
           of: 3,
           title: 'Name your price',
           sub:
-              'The brand set a range of TSH ${short(c.min)} – ${short(c.max)}.',
+              'The brand set a range of TZS ${short(c.min)} – ${short(c.max)}.',
           next: 'Continue',
           onNext: () => to(2),
           children: [
@@ -468,7 +468,7 @@ class _ApplyStepsState extends State<_ApplySteps> {
                   spacing: 4,
                   children: [
                     KText('Your price', m(14), color: context.k.muted),
-                    KText('TSH ${MoneyText.group(vm.price)}', h(40)),
+                    KText('TZS ${MoneyText.group(vm.price)}', h(40)),
                   ],
                 ),
               ),
@@ -482,8 +482,8 @@ class _ApplyStepsState extends State<_ApplySteps> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    KText('TSH ${short(c.min)}', r(12), color: context.k.muted),
-                    KText('TSH ${short(c.max)}', r(12), color: context.k.muted),
+                    KText('TZS ${short(c.min)}', r(12), color: context.k.muted),
+                    KText('TZS ${short(c.max)}', r(12), color: context.k.muted),
                   ],
                 ),
               ]),
@@ -603,15 +603,15 @@ class _Split extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       KCard(padding: const EdgeInsets.all(18), [
-        Fact('Your price', 'TSH ${MoneyText.group(vm.price)}'),
+        Fact('Your price', 'TZS ${MoneyText.group(vm.price)}'),
         Fact(
           'Platform fee (${plainPercent(CreatorSplit.percent)})',
-          '− TSH ${MoneyText.group(vm.split.fee)}',
+          '− TZS ${MoneyText.group(vm.split.fee)}',
         ),
         const HairLine(),
         Fact(
           'You receive',
-          'TSH ${MoneyText.group(vm.split.receives)}',
+          'TZS ${MoneyText.group(vm.split.receives)}',
           big: true,
         ),
       ]);
@@ -630,7 +630,7 @@ class ProposalSentView extends StatelessWidget {
     builder: (context, c, _) => MomentPage(
       photo: Photos.reach,
       chipIcon: KIcons.send,
-      chipTitle: 'TSH ${MoneyText.group(price)}',
+      chipTitle: 'TZS ${MoneyText.group(price)}',
       chipSub: c.title,
       title: 'Proposal sent',
       sub: 'We’ll tell you when they reply.',

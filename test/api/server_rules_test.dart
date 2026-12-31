@@ -71,7 +71,7 @@ void main() {
     expect(home.creators.last.stats.map((s) => s.$2), contains('ER'));
     expect(home.next.map((n) => (n.title, n.sub, n.route)), [
       ('Review the work', 'From Asha', '/b/deliverables/d1'),
-      ('Fund Asha', 'TSH 63,217 to start', '/b/campaigns/k1/fund/c1'),
+      ('Fund Asha', 'TZS 63,217 to start', '/b/campaigns/k1/fund/c1'),
       ('Review 2 videos', 'Talk', '/b/earn/e1?tab=1'),
     ]);
     expect(home.campaigns.single.campaign.title, 'Lunch');

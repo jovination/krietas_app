@@ -173,7 +173,7 @@ void paymentWaitFlows() {
     await r.open(Role.brand, '/b/badge/pay', data: repo);
     Future<PhonePayment> pay() async {
       await _byPhone(r);
-      await r.tap('Pay TSH 50,750');
+      await r.tap('Pay TZS 50,750');
       return t.widget<PaymentWaitView>(find.byType(PaymentWaitView)).payment!;
     }
 
@@ -214,7 +214,7 @@ void paymentWaitFlows() {
       );
       final r = Robot(t);
       await r.open(Role.creator, '/c/badge/pay', data: repo);
-      await r.tap('Pay TSH 10,150');
+      await r.tap('Pay TZS 10,150');
       final first = t
           .widget<PaymentWaitView>(find.byType(PaymentWaitView))
           .payment!;

@@ -194,7 +194,7 @@ class _CampaignStoryViewState extends State<CampaignStoryView> {
         spacing: 10,
         children: [
           for (final (label, value) in [
-            ('Budget', 'TSH ${short(c.min)} – ${short(c.max)}'),
+            ('Budget', 'TZS ${short(c.min)} – ${short(c.max)}'),
             ('Needs', '${c.creators} creators'),
           ])
             Expanded(
@@ -326,7 +326,7 @@ class _Slide extends StatelessWidget {
               runSpacing: 8,
               children: [
                 for (final t in [
-                  'TSH ${short(c.min)} – ${short(c.max)}',
+                  'TZS ${short(c.min)} – ${short(c.max)}',
                   for (final p in c.platforms) p.label,
                   c.followers,
                   '${c.creators} creators',
@@ -409,8 +409,8 @@ class _ApplySheet extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              KText('TSH ${short(c.min)}', r(12), color: context.k.muted),
-              KText('TSH ${short(c.max)}', r(12), color: context.k.muted),
+              KText('TZS ${short(c.min)}', r(12), color: context.k.muted),
+              KText('TZS ${short(c.max)}', r(12), color: context.k.muted),
             ],
           ),
         ]),

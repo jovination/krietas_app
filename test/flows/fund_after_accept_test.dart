@@ -106,7 +106,7 @@ void main() {
       data: SampleRepositories(delay: Duration.zero),
     );
     r.sees('No funds needed yet');
-    expect(find.textContaining('Pay TSH'), findsNothing);
+    expect(find.textContaining('Pay TZS'), findsNothing);
     await r.close();
   });
 

@@ -150,7 +150,7 @@ void main() {
       'Breakfast shoot',
     );
     await r.tap('Stats');
-    for (final s in ['TSH 200K – 700K', 'Average views', '41K', '15K']) {
+    for (final s in ['TZS 200K – 700K', 'Average views', '41K', '15K']) {
       r.sees(s);
     }
     expect(find.byType(FollowersCard), findsOneWidget);

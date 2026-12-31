@@ -205,7 +205,7 @@ class CreatorSettingsView extends StatelessWidget {
         KText(
           w.available == 0
               ? 'Your account and messages will be deleted.'
-              : 'Withdraw your TSH ${MoneyText.group(w.available)} first.',
+              : 'Withdraw your TZS ${MoneyText.group(w.available)} first.',
           r(16),
         ),
         if (w.available > 0)

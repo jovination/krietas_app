@@ -128,7 +128,7 @@ void campaignSliderFlows() {
         const RangeValues(200000, 600000),
       );
       await _drag(r, lower: true, to: 342000, snapped: 350000);
-      r.sees('TSH 350K – 600K');
+      r.sees('TZS 350K – 600K');
       await r.tap('Continue');
       await r.tap('Continue');
       expect(r.t.widget<PillSlider>(_slider).values.end, 2);
@@ -157,11 +157,11 @@ void campaignSliderFlows() {
     ) async {
       await r.tap('Filters');
       await _drag(r, lower: true, to: 207000, snapped: 200000);
-      r.sees('TSH 200K – TSH 1M');
+      r.sees('TZS 200K – TZS 1M');
       final show = find.textContaining(RegExp(r'^Show \d+ results?$'));
       await r.tap(r.t.widget<Text>(show).data!);
       await r.tap('Filters, on');
-      r.sees('TSH 200K – TSH 1M');
+      r.sees('TZS 200K – TZS 1M');
       await r.tap('Clear');
       expect(
         r.t.widget<PillSlider>(_slider).values,
@@ -177,7 +177,7 @@ void campaignSliderFlows() {
       data: SampleRepositories(delay: Duration.zero, jobs: []),
     );
     await _drag(r, lower: false, to: 752000, snapped: 750000);
-    r.sees('TSH 750,000');
+    r.sees('TZS 750,000');
     r.sees('37,500');
     r.sees('712,500');
     await r.close();
@@ -211,13 +211,13 @@ void campaignSliderFlows() {
         t.widget<PillSlider>(_slider).values,
         const RangeValues(0, 1450000),
       );
-      await r.tap('Up to TSH 400K');
+      await r.tap('Up to TZS 400K');
       await r.tap('Show results');
       r.sees('Budget case 400000');
       r.misses('Budget case 400001');
       r.misses('Budget case 1400000');
       await r.tap('Filter');
-      await r.tap('Above TSH 400K');
+      await r.tap('Above TZS 400K');
       await t.tapAt(_point(t, 400001));
       await t.pump();
       expect(t.widget<PillSlider>(_slider).values.start, 400001);
@@ -234,7 +234,7 @@ void campaignSliderFlows() {
       r.sees('Budget case 400001');
       r.misses('Budget case 1400000');
       await r.tap('Filter');
-      await r.tap('Up to TSH 400K');
+      await r.tap('Up to TZS 400K');
       await t.tapAt(const Offset(5, 72));
       await r.settle();
       await r.tap('Filter');

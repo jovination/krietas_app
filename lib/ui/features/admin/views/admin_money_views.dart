@@ -518,7 +518,7 @@ class PayoutView extends StatelessWidget {
       ),
       KCard([
         Fact('Amount', tsh(p.amount)),
-        const Fact('Payout fee', 'TSH 0'),
+        const Fact('Payout fee', 'TZS 0'),
         Fact('${p.name} receives', tsh(p.amount)),
       ]),
       if (isSample(context))
@@ -616,7 +616,7 @@ class PayoutSentView extends StatelessWidget {
         ticketTitle: p.name,
         rows: [
           ('Sent to', '${p.network} ${p.phone}'),
-          ('Payout fee', 'TSH 0'),
+          ('Payout fee', 'TZS 0'),
           if (isSample(context))
             ('Date', '27 Dec 2026, 09:30')
           else if (p.closed.isNotEmpty)
@@ -739,7 +739,7 @@ class PlatformMovesView extends StatelessWidget {
               for (final (i, (month, _)) in n.moved.indexed)
                 (month, heights[i] * .92),
             ],
-            'TSH ${short(now)}',
+            'TZS ${short(now)}',
             color: Brand.green,
             dot: Colors.white,
           ),
@@ -748,12 +748,12 @@ class PlatformMovesView extends StatelessWidget {
           children: [
             WalletTile(
               KIcons.arrowDownLeft,
-              'TSH ${short(n.movedIn)}',
+              'TZS ${short(n.movedIn)}',
               'Money in',
             ),
             WalletTile(
               KIcons.arrowUpRight,
-              'TSH ${short(n.movedOut)}',
+              'TZS ${short(n.movedOut)}',
               'Money out',
             ),
           ],

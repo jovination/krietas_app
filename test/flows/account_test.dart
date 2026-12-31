@@ -42,7 +42,7 @@ void accountFlows() {
     (r) async {
       await r.tap('Get the verified badge');
       await r.tap('Pay with mobile money');
-      await r.tap('Pay TSH 10,150');
+      await r.tap('Pay TZS 10,150');
       r.sees('Waiting for confirmation...');
       r.misses('You’re verified');
     },
