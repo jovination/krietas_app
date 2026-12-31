@@ -1,5 +1,6 @@
 import '../models/brand.dart';
 import '../models/models.dart';
+import '../use_cases/find_creators.dart';
 
 /// Who Krietas may invite for a campaign. A limit of 0 means nobody.
 typedef InvitePlan = ({int limit, String location, String language});
@@ -38,8 +39,10 @@ abstract interface class BrandRepository {
 
   /// How many days ago each proposal came in. Null when it is not known.
   Future<List<int>?> proposalAges();
-  Future<List<Person>> creators();
-  Set<Platform> creatorPlatforms(String personId);
+
+  /// Creators this brand can hire, a page at a time. [after] is the end of the
+  /// page before.
+  Future<CreatorPage> creators([CreatorSearch search, String? after]);
   Future<BrandWallet> brandWallet();
   Future<void> setBrandNumber(
     String network,

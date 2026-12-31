@@ -231,7 +231,7 @@ void main() {
         language: '',
       ));
       expect((await d.invitePlan(open)).limit, 5);
-      final who = (await d.creators()).firstWhere(
+      final who = (await d.creators()).people.firstWhere(
         (c) => c.name == 'Baraka Ally',
       );
       await d.invite(who, open);

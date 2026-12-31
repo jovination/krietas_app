@@ -186,8 +186,9 @@ abstract interface class FeedRepository {
   Future<void> clearNotice(Role role, Notice notice);
   Future<void> clearNotices(Role role);
 
-  /// People this account can meet. Creators only meet brands.
-  Future<List<Person>> people();
+  /// People this account can meet, or the ones called [name]. Not everyone:
+  /// the API sends the first ones. Creators only meet brands.
+  Future<List<Person>> people([String name = '']);
   Future<List<Review>> reviews();
   Future<List<GrowthTip>> tips();
 }

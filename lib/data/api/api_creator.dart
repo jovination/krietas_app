@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../domain/models/earn.dart';
 import '../../domain/models/models.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../domain/use_cases/both.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
 import '../../domain/use_cases/post_link.dart';
@@ -617,30 +618,32 @@ mixin ApiCreator on ApiStore
       change(() => api.delete('/notifications'));
 
   /// Creators meet brands and nobody else. Brands and admins also see creators.
+  /// The first ones only: there are too many people to have on a phone, so a
+  /// name is looked up by the API.
   @override
-  Future<List<Person>> people() async {
+  Future<List<Person>> people([String name = '']) async {
     final me = await whoAmI();
-    final found = <String, Person>{};
-    if (me.str('role') == 'creator') {
-      for (final b in (await api.map('/brands', {
-        'limit': 100,
-      })).rows('items')) {
-        final p = brandPerson(b);
-        found[p.id] = p;
-      }
-      return found.values.toList();
-    }
-    for (final c in await _public()) {
-      found[c.brand.id] = c.brand;
-    }
-    final all = me.str('role') == 'admin'
-        ? await api.all('/creators/admin/list', {'limit': 50})
-        : await api.all('/creators', {'limit': 50, 'trusted_first': true});
-    for (final c in all) {
-      final p = creatorPerson(c);
-      found[p.id] = p;
-    }
-    return found.values.toList();
+    final search = {'limit': 50, if (name.isNotEmpty) 'search': name};
+    Future<List<Person>> ask(
+      String path,
+      Person Function(Json) read, [
+      Map<String, Object?> more = const {},
+    ]) async => [
+      for (final x in (await api.map(path, {...search, ...more})).rows('items'))
+        read(x),
+    ];
+    final parts = switch (me.str('role')) {
+      'creator' => [
+        await ask('/brands', brandPerson, {'limit': 100}),
+      ],
+      final role => await both(
+        ask('/brands', brandPerson),
+        role == 'admin'
+            ? ask('/creators/admin/list', creatorPerson)
+            : ask('/creators', creatorPerson, {'trusted_first': true}),
+      ).then((x) => [x.$1, x.$2]),
+    };
+    return {for (final p in parts.expand((x) => x)) p.id: p}.values.toList();
   }
 
   @override

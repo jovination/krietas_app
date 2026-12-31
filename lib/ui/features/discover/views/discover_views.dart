@@ -9,6 +9,7 @@ import '../../../../domain/repositories/repositories.dart';
 import '../../../../domain/use_cases/both.dart';
 import '../../../core/kit.dart';
 import '../../earn/widgets/earn_parts.dart';
+import '../view_models/people_search.dart';
 
 class DiscoverView extends StatefulWidget {
   const DiscoverView({super.key});
@@ -148,9 +149,19 @@ class _SearchViewState extends State<SearchView> {
   final _text = TextEditingController();
   late final _creator = context.read<Session>().role == Role.creator;
   late String _show = _creator ? 'Brands' : 'Creators';
+  late final PeopleSearch _others;
+
+  @override
+  void initState() {
+    super.initState();
+    _others = PeopleSearch(context.read())..addListener(() => setState(() {}));
+  }
+
+  void _type(String text) => setState(() => _others.look(text));
 
   @override
   void dispose() {
+    _others.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -165,9 +176,9 @@ class _SearchViewState extends State<SearchView> {
       placeholder: (people: Sample.people, campaigns: Sample.campaigns),
       builder: (context, v, _) {
         final q = _text.text.toLowerCase();
-        final people = v.people
+        final people = _others
+            .matches(v.people, q)
             .where((p) => p.isBrand == (_show == 'Brands'))
-            .where((p) => p.name.toLowerCase().contains(q))
             .toList();
         final campaigns = v.campaigns
             .where((c) => c.title.toLowerCase().contains(q))
@@ -184,7 +195,7 @@ class _SearchViewState extends State<SearchView> {
                   ? 'Search brands and campaigns'
                   : 'Search creators, brands, campaigns',
               controller: _text,
-              onChanged: (_) => setState(() {}),
+              onChanged: _type,
               button: KIcons.x,
               buttonLabel: 'Clear',
               onButton: () =>
@@ -237,7 +248,14 @@ class _SearchViewState extends State<SearchView> {
                       onTap: () => context.push('/people/${p.id}'),
                     ),
               ]),
-              KText('$n $what', r(14), color: context.k.muted),
+              KText(
+                // The API sends the first ones only, so there may be more.
+                _show != 'Campaigns' && n >= PeopleSearch.most
+                    ? 'The first $n $what. Search a name to find others.'
+                    : '$n $what',
+                r(14),
+                color: context.k.muted,
+              ),
             ],
           ],
         );

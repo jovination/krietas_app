@@ -3,6 +3,7 @@ import '../../domain/models/earn.dart';
 import '../../domain/models/models.dart';
 import '../../domain/repositories/brand_repository.dart';
 import '../../domain/use_cases/fees.dart';
+import '../../domain/use_cases/find_creators.dart';
 import '../../domain/use_cases/format.dart';
 import '../../domain/use_cases/your_creators.dart';
 import '../services/sample_brand.dart';
@@ -412,15 +413,25 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
   Future<List<Hired>> hired() => after(() => _hired);
 
   @override
-  Future<List<Person>> creators() => after(
-    () => trustedFirst(
-      SampleBrand.creators,
-      hired: {
-        for (final p in _proposals)
-          if (p.hired) p.creator.id,
-      },
-    ),
-  );
+  Future<CreatorPage> creators([
+    CreatorSearch search = everyCreator,
+    String? after,
+  ]) => this.after(() {
+    final found = pickCreators(
+      trustedFirst(
+        SampleBrand.creators,
+        hired: {
+          for (final p in _proposals)
+            if (p.hired) p.creator.id,
+        },
+      ),
+      search,
+      creatorPlatforms,
+    );
+    return (people: found, total: found.length, next: null);
+  });
+
+  Set<Platform> creatorPlatforms(String personId);
 
   @override
   Future<BrandWallet> brandWallet() => after(() => _brandWallet);

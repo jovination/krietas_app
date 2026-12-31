@@ -8,6 +8,7 @@ import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../../core/kit.dart';
+import '../../discover/view_models/people_search.dart';
 import '../../setup/views/pickers.dart';
 import '../../work/views/work_views.dart';
 import '../view_models/chat_view_model.dart';
@@ -184,11 +185,19 @@ class _NewMessageViewState extends State<NewMessageView> {
 
   /// People this account never wrote to.
   List<Person> _people = const [];
+  late final PeopleSearch _others;
 
   @override
   void initState() {
     super.initState();
+    _others = PeopleSearch(context.read())..addListener(() => setState(() {}));
     _meet();
+  }
+
+  @override
+  void dispose() {
+    _others.dispose();
+    super.dispose();
   }
 
   Future<void> _meet() async {
@@ -210,7 +219,7 @@ class _NewMessageViewState extends State<NewMessageView> {
       final all = [
         ...recent,
         if (!sample)
-          for (final p in _people)
+          for (final p in _others.matches(_people, _query))
             if (known.add(p.id))
               Chat(
                 id: p.id,
@@ -223,7 +232,9 @@ class _NewMessageViewState extends State<NewMessageView> {
       ];
       final list = all
           .where(
-            (c) => c.person.name.toLowerCase().contains(_query.toLowerCase()),
+            (c) => '${c.person.name} ${c.person.handle}'.toLowerCase().contains(
+              _query.trim().toLowerCase(),
+            ),
           )
           .toList();
       return KPage(
@@ -231,7 +242,10 @@ class _NewMessageViewState extends State<NewMessageView> {
         children: [
           SearchField(
             'Search people',
-            onChanged: (v) => setState(() => _query = v),
+            onChanged: (v) => setState(() {
+              _query = v;
+              _others.look(v);
+            }),
           ),
           if (_query.isEmpty && recent.isNotEmpty) ...[
             KText('Recent', b(16)),

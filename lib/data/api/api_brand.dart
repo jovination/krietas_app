@@ -3,6 +3,7 @@ import '../../domain/models/models.dart';
 import '../../domain/repositories/brand_repository.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/use_cases/fees.dart';
+import '../../domain/use_cases/find_creators.dart';
 import '../../domain/use_cases/format.dart';
 import '../uploads/upload.dart';
 import 'api_auth.dart';
@@ -429,29 +430,35 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
     });
   }
 
-  final _platforms = <String, Set<Platform>>{};
-
   @override
-  Future<List<Person>> creators() async {
-    final found = <Person>[];
-    // The API puts the ones this brand hired first, then the verified ones.
-    for (final c in await api.all('/creators', {
-      'limit': 50,
-      'trusted_first': true,
-    })) {
-      final p = _listed(c);
-      _platforms[p.id] = {
-        for (final name in (c.child('social') ?? Json()).keys)
-          ?platformOf(name),
-      };
-      found.add(p);
-    }
-    return found;
+  Future<CreatorPage> creators([
+    CreatorSearch search = everyCreator,
+    String? after,
+  ]) async {
+    final sorted = search.sort != CreatorSort.trusted;
+    int? thousands(double? k) => k == null ? null : (k * 1000).round();
+    final page = await api.map('/creators', {
+      'limit': 40,
+      'cursor': after,
+      // The ones this brand hired first, then the verified ones.
+      if (sorted) 'sort': search.sort.name else 'trusted_first': true,
+      if (after == null) 'with_total': true,
+      if (search.followers > 0) 'min_followers': thousands(search.followers),
+      'max_followers': thousands(search.maxFollowers),
+      if (search.er > 0) 'min_engagement': search.er,
+      'max_engagement': search.maxEr,
+      if (search.verified) 'verified': true,
+      if (search.topic.isNotEmpty) 'topic': search.topic,
+      if (search.platforms.isNotEmpty)
+        'platforms': [for (final p in search.platforms) p.name],
+    });
+    final people = page.rows('items').map(_listed).toList();
+    return (
+      people: people,
+      total: page['total'] == null ? people.length : page.count('total'),
+      next: page['has_more'] == false ? null : page.text('next_cursor'),
+    );
   }
-
-  @override
-  Set<Platform> creatorPlatforms(String personId) =>
-      _platforms[personId] ?? const {};
 
   // Money ---------------------------------------------------------------------
 

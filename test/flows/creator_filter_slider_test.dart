@@ -34,6 +34,10 @@ void creatorFilterFlows() {
       );
       await t.pump();
       expect(find.text('0% – 7%'), findsOneWidget);
+      // The number comes from the API, a moment after the last change.
+      expect(find.text('Show creators'), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pump();
       expect(find.text('Show 5 creators'), findsOneWidget);
       await drag.up();
 

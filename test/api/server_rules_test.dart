@@ -9,6 +9,7 @@ import 'package:krietas/data/api/token_store.dart';
 import 'package:krietas/domain/models/earn.dart';
 import 'package:krietas/domain/models/models.dart';
 import 'package:krietas/domain/use_cases/fees.dart';
+import 'package:krietas/domain/use_cases/find_creators.dart';
 
 /// The app shows what the API decides, and works nothing out by itself.
 void main() {
@@ -88,8 +89,43 @@ void main() {
         'has_more': false,
       },
     }).creators();
-    expect(people.map((p) => p.name), ['Hired', 'Checked']);
+    expect(people.people.map((p) => p.name), ['Hired', 'Checked']);
     expect(asked.single.queryParameters['trusted_first'], 'true');
+  });
+
+  test('the API searches creators, and sends one page', () async {
+    final page =
+        await data({
+          '/creators': {
+            'items': [
+              {'user_id': 'c1', 'name': 'Asha'},
+            ],
+            'has_more': true,
+            'next_cursor': 'more',
+            'total': 8000,
+          },
+        }).creators((
+          followers: 10,
+          maxFollowers: 50,
+          er: 2.5,
+          maxEr: null,
+          platforms: {Platform.tiktok, Platform.instagram},
+          sort: CreatorSort.followers,
+          verified: true,
+          topic: 'Food',
+        ));
+    expect((page.people.length, page.total, page.next), (1, 8000, 'more'));
+    expect(asked.single.queryParametersAll, {
+      'limit': ['40'],
+      'sort': ['followers'],
+      'with_total': ['true'],
+      'min_followers': ['10000'],
+      'max_followers': ['50000'],
+      'min_engagement': ['2.5'],
+      'verified': ['true'],
+      'topic': ['Food'],
+      'platforms': ['tiktok', 'instagram'],
+    });
   });
 
   test(

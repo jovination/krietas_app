@@ -406,11 +406,14 @@ void reportSheet(BuildContext context, String id, {bool campaign = false}) =>
 /// Photo tiles of different heights in two columns, as on every Discover
 /// page. More come when they are asked for.
 class CoverGrid extends StatefulWidget {
-  const CoverGrid(this.count, this.tile, {super.key});
+  const CoverGrid(this.count, this.tile, {super.key, this.onMore});
 
   static const step = 20;
 
   final int count;
+
+  /// Brings the next ones. Null when there are no more than [count].
+  final Future<void> Function()? onMore;
 
   /// Builds one tile for its place and height.
   final Widget Function(int, double) tile;
@@ -422,6 +425,15 @@ class CoverGrid extends StatefulWidget {
 class _CoverGridState extends State<CoverGrid> {
   static const _heights = [240.0, 180.0, 200.0, 260.0, 220.0, 180.0];
   int _shown = CoverGrid.step;
+  bool _busy = false;
+
+  Future<void> _more() async {
+    setState(() => _shown += CoverGrid.step);
+    if (widget.count >= _shown || widget.onMore == null) return;
+    setState(() => _busy = true);
+    await widget.onMore!();
+    if (mounted) setState(() => _busy = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -439,14 +451,8 @@ class _CoverGridState extends State<CoverGrid> {
           Expanded(child: column(1)),
         ],
       ),
-      if (widget.count > n)
-        Center(
-          child: SmallBtn(
-            'Show more',
-            () => setState(() => _shown += CoverGrid.step),
-            kind: BtnKind.light,
-          ),
-        ),
+      if (!_busy && (widget.count > n || widget.onMore != null))
+        Center(child: SmallBtn('Show more', _more, kind: BtnKind.light)),
     ]);
   }
 }

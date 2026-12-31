@@ -25,7 +25,8 @@ class NoLine extends SampleRepositories {
   NoLine() : super(delay: Duration.zero);
 
   @override
-  Future<List<Person>> people() async => throw const OfflineException();
+  Future<List<Person>> people([String name = '']) async =>
+      throw const OfflineException();
   @override
   Future<List<Campaign>> open() async => throw const OfflineException();
   @override

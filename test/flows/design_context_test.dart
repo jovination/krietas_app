@@ -64,7 +64,7 @@ void contextFlows() {
   );
   testWidgets('Brand filters only known connected platforms', (t) async {
     final data = SampleRepositories(delay: Duration.zero);
-    final people = await data.creators();
+    final people = (await data.creators()).people;
     final connected = people
         .where((p) => data.creatorPlatforms(p.id).contains(Platform.instagram))
         .toList();

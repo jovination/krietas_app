@@ -491,10 +491,11 @@ class SampleRepositories extends SampleStore
       change(() => _notices[role] = const []);
 
   @override
-  Future<List<Person>> people() => after(
+  Future<List<Person>> people([String name = '']) => after(
     () => [
       for (final p in {...SampleBrandRepository.allPeople, ...Sample.newBrands})
-        _editedProfiles[p.id] ?? p,
+        if (p.name.toLowerCase().contains(name.toLowerCase()))
+          _editedProfiles[p.id] ?? p,
     ],
   );
 

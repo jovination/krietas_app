@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import '../../../../domain/models/brand.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../../domain/use_cases/find_creators.dart';
 import '../../../core/kit.dart';
 import '../../account/views/settings_views.dart';
 import '../../account/views/verification_views.dart';
@@ -1042,26 +1045,6 @@ class BrandReadyView extends StatelessWidget {
   }
 }
 
-/// "56K" becomes 56000 and "7.4%" becomes 7.4.
-double readNumber(String s) {
-  final n = double.tryParse(s.replaceAll(RegExp('[^0-9.]'), '')) ?? 0;
-  return s.contains('M')
-      ? n * 1000000
-      : s.contains('K')
-      ? n * 1000
-      : n;
-}
-
-typedef CreatorFilter = ({
-  double followers,
-  double maxFollowers,
-  double er,
-  double maxEr,
-  Set<Platform> platforms,
-  String sort,
-  bool verified,
-});
-
 class FindCreatorsView extends StatefulWidget {
   const FindCreatorsView({super.key});
 
@@ -1070,78 +1053,97 @@ class FindCreatorsView extends StatefulWidget {
 }
 
 class _FindCreatorsViewState extends State<FindCreatorsView> {
-  static final CreatorFilter _none = (
-    followers: 0,
-    maxFollowers: CreatorMetric.followers.openEnd,
-    er: 0,
-    maxEr: CreatorMetric.engagement.openEnd,
-    sort: 'Default',
-    platforms: const {},
-    verified: false,
-  );
-  CreatorFilter _filter = _none;
+  CreatorSearch _filter = everyCreator;
   String _show = 'All';
   final _saved = <String>{};
 
-  List<Person> _pick(List<Person> all, CreatorFilter f) {
-    double followers(Person p) => readNumber(p.stats.firstOrNull?.$1 ?? '0');
-    double er(Person p) => readNumber(p.er ?? '0');
-    final list = all
-        .where(
-          (p) =>
-              p.stats.isNotEmpty &&
-              followers(p) >= f.followers * 1000 &&
-              (f.maxFollowers == CreatorMetric.followers.openEnd ||
-                  followers(p) <= f.maxFollowers * 1000) &&
-              er(p) >= f.er &&
-              (f.maxEr == CreatorMetric.engagement.openEnd ||
-                  er(p) <= f.maxEr) &&
-              (f.platforms.isEmpty ||
-                  context
-                      .read<BrandRepository>()
-                      .creatorPlatforms(p.id)
-                      .any(f.platforms.contains)) &&
-              (!f.verified || p.verified) &&
-              switch (_show) {
-                'All' => true,
-                'Verified' => p.verified,
-                _ => p.about.toLowerCase().contains(_show.toLowerCase()),
-              },
-        )
-        .toList();
-    if (f.sort == 'Followers') {
-      list.sort((a, z) => followers(z).compareTo(followers(a)));
-    } else if (f.sort == 'ER') {
-      list.sort((a, z) => er(z).compareTo(er(a)));
-    }
-    return list;
+  /// The pages after the first one, and the first page they belong to.
+  final _later = <CreatorPage>[];
+  CreatorPage? _first;
+
+  /// The filters and the word above the list, asked together.
+  CreatorSearch _with(CreatorSearch f) => (
+    followers: f.followers,
+    maxFollowers: f.maxFollowers,
+    er: f.er,
+    maxEr: f.maxEr,
+    platforms: f.platforms,
+    sort: f.sort,
+    verified: f.verified || _show == 'Verified',
+    topic: const {'All', 'Verified'}.contains(_show) ? '' : _show,
+  );
+
+  Future<CreatorPage> _load() async {
+    final asked = _with(_filter);
+    final page = await context.read<BrandRepository>().creators(asked);
+    // Other filters were chosen meanwhile, so this is not the answer any more.
+    return !mounted || asked == _with(_filter) ? page : _load();
   }
 
-  void _filters(List<Person> all) {
+  Future<void> _more(CreatorPage first) async {
+    final after = (_later.lastOrNull ?? first).next;
+    try {
+      final page = await context.read<BrandRepository>().creators(
+        _with(_filter),
+        after,
+      );
+      // The list changed while this was on its way.
+      if (!mounted || !identical(_first, first)) return;
+      setState(() => _later.add(page));
+    } on Exception {
+      if (mounted) {
+        toast(context, 'Couldn’t load more. Try again.', icon: KIcons.help);
+      }
+    }
+  }
+
+  void _filters(Loader<CreatorPage> loader) {
     var f = _filter;
+    int? n = loader.value?.total;
+    Timer? soon;
+    final repo = context.read<BrandRepository>();
     showSheet(
       context,
       'Filters',
       (sheet) => StatefulBuilder(
         builder: (sheet, set) {
-          CreatorFilter next({
-            double? from,
-            double? to,
-            double? er,
-            double? maxEr,
+          void change(CreatorSearch next) {
+            set(() {
+              f = next;
+              n = null;
+            });
+            soon?.cancel();
+            soon = Timer(const Duration(milliseconds: 300), () async {
+              int? found;
+              try {
+                found = (await repo.creators(_with(next))).total;
+              } on Exception {
+                // The button works without the number.
+              }
+              if (sheet.mounted && f == next) set(() => n = found);
+            });
+          }
+
+          CreatorSearch next({
+            RangeValues? followers,
+            RangeValues? er,
             Set<Platform>? platforms,
-            String? sort,
+            CreatorSort? sort,
             bool? verified,
           }) => (
-            followers: from ?? f.followers,
-            maxFollowers: to ?? f.maxFollowers,
-            er: er ?? f.er,
-            maxEr: maxEr ?? f.maxEr,
+            followers: followers?.start ?? f.followers,
+            maxFollowers: followers == null
+                ? f.maxFollowers
+                : _cap(CreatorMetric.followers, followers.end),
+            er: er?.start ?? f.er,
+            maxEr: er == null
+                ? f.maxEr
+                : _cap(CreatorMetric.engagement, er.end),
             platforms: platforms ?? f.platforms,
             sort: sort ?? f.sort,
             verified: verified ?? f.verified,
+            topic: '',
           );
-          final n = _pick(all, f).length;
           return VStack(18, [
             KText('Platform', b(14)),
             ChipWrap(
@@ -1151,24 +1153,31 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
                 final p = Platform.values.firstWhere((p) => p.label == label);
                 final choices = {...f.platforms};
                 if (!choices.remove(p)) choices.add(p);
-                set(() => f = next(platforms: choices));
+                change(next(platforms: choices));
               },
             ),
             CreatorFilterSlider(
               CreatorMetric.followers,
-              RangeValues(f.followers, f.maxFollowers),
-              (v) => set(() => f = next(from: v.start, to: v.end)),
+              RangeValues(
+                f.followers,
+                f.maxFollowers ?? CreatorMetric.followers.openEnd,
+              ),
+              (v) => change(next(followers: v)),
             ),
             CreatorFilterSlider(
               CreatorMetric.engagement,
-              RangeValues(f.er, f.maxEr),
-              (v) => set(() => f = next(er: v.start, maxEr: v.end)),
+              RangeValues(f.er, f.maxEr ?? CreatorMetric.engagement.openEnd),
+              (v) => change(next(er: v)),
             ),
             KText('Sort by', b(14)),
             ChipWrap(
-              const ['Default', 'Followers', 'ER'],
-              (x) => x == f.sort,
-              (x) => set(() => f = next(sort: x)),
+              [for (final s in CreatorSort.values) _sorts[s]!],
+              (x) => x == _sorts[f.sort],
+              (x) => change(
+                next(
+                  sort: CreatorSort.values.firstWhere((s) => _sorts[s] == x),
+                ),
+              ),
             ),
             RowsCard([
               LinkRow(
@@ -1177,7 +1186,7 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
                 icon: KIcons.shieldTick,
                 trailing: KSwitch(
                   f.verified,
-                  (v) => set(() => f = next(verified: v)),
+                  (v) => change(next(verified: v)),
                   label: 'Verified creators only',
                 ),
               ),
@@ -1188,17 +1197,21 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
                 Expanded(
                   child: Btn('Clear', () {
                     Navigator.pop(sheet);
-                    setState(() => _filter = _none);
+                    _find(loader, filter: everyCreator);
                   }, kind: BtnKind.outline),
                 ),
                 Expanded(
                   child: Btn(
-                    n == 1 ? 'Show 1 creator' : 'Show $n creators',
+                    switch (n) {
+                      null => 'Show creators',
+                      1 => 'Show 1 creator',
+                      final n => 'Show $n creators',
+                    },
                     () {
                       Navigator.pop(sheet);
-                      setState(() => _filter = f);
+                      _find(loader, filter: f);
                     },
-                    enabled: n > 0,
+                    enabled: n != 0,
                   ),
                 ),
               ],
@@ -1210,16 +1223,49 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
     );
   }
 
+  static const _sorts = {
+    CreatorSort.trusted: 'Default',
+    CreatorSort.followers: 'Followers',
+    CreatorSort.engagement: 'ER',
+  };
+
+  static double? _cap(CreatorMetric metric, double end) =>
+      end == metric.openEnd ? null : end;
+
+  void _find(
+    Loader<CreatorPage> loader, {
+    CreatorSearch? filter,
+    String? show,
+  }) {
+    setState(() {
+      _filter = filter ?? _filter;
+      _show = show ?? _show;
+    });
+    loader.load();
+  }
+
   @override
   Widget build(BuildContext context) => TabPage(
     role: Role.brand,
     index: 1,
     child: LoadPage(
       keep: true,
-      load: context.read<BrandRepository>().creators,
-      placeholder: SampleBrand.creators,
-      builder: (context, all, loader) {
-        final list = _pick(all, _filter);
+      load: _load,
+      placeholder: (
+        people: SampleBrand.creators,
+        total: SampleBrand.creators.length,
+        next: null,
+      ),
+      builder: (context, first, loader) {
+        if (!identical(_first, first)) {
+          _first = first;
+          _later.clear();
+        }
+        final list = [
+          ...first.people,
+          for (final page in _later) ...page.people,
+        ];
+        final more = (_later.lastOrNull ?? first).next != null;
         return KPage(
           glow: true,
           bottomSpace: Room.bar,
@@ -1232,13 +1278,13 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
               onTap: () => context.push('/b/search'),
               button: KIcons.filter,
               buttonLabel: 'Filter creators',
-              onButton: () => _filters(all),
+              onButton: () => _filters(loader),
             ),
             ChipRow(
               items: const ['All', 'Verified', 'Food', 'Tech', 'Beauty'],
               value: _show,
               label: (s) => s,
-              onChanged: (s) => setState(() => _show = s),
+              onChanged: (s) => _find(loader, show: s),
             ),
             if (list.isEmpty)
               EmptyState(
@@ -1250,16 +1296,15 @@ class _FindCreatorsViewState extends State<FindCreatorsView> {
                 title: 'No matches',
                 sub: 'Widen your filters a little.',
                 action: 'Clear filters',
-                onAction: () => setState(() {
-                  _filter = _none;
-                  _show = 'All';
-                }),
+                onAction: () =>
+                    _find(loader, filter: everyCreator, show: 'All'),
               )
             else
               CoverGrid(
                 key: ValueKey((_show, _filter)),
                 list.length,
                 (i, height) => _tile(list[i], height),
+                onMore: more ? () => _more(first) : null,
               ),
           ],
         );
