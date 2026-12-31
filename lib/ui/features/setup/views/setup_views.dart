@@ -494,7 +494,7 @@ class SetupReadyView extends StatelessWidget {
     final session = context.read<Session>();
     // Everything was saved on the way here.
     Future<void> enter(String to) async {
-      await session.signIn(Role.creator);
+      await session.signIn(Role.creator, askAlerts: false);
       if (context.mounted) context.go(session.finishEntry(to));
     }
 
@@ -513,7 +513,7 @@ class SetupReadyView extends StatelessWidget {
           final ask = context.read<PhoneAlerts>().available;
           return enter(ask ? '/setup/notifications' : '/c');
         }
-        await session.signIn(Role.creator);
+        await session.signIn(Role.creator, askAlerts: false);
         if (context.mounted) context.push('/setup/passkey');
       },
     );

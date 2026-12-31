@@ -25,9 +25,11 @@ class PhoneAlerts extends ChangeNotifier {
   bool get available => _push.available && _devices != null;
   bool get on => _wanted;
 
-  /// Someone is signed in: keep notifications as they left them.
-  Future<void> start() async {
-    if (!available || _settings.pushOff || !await _push.allowed()) return;
+  /// Someone is signed in: keep notifications as they left them. With [ask],
+  /// the phone puts its question to someone who never answered it.
+  Future<void> start({bool ask = false}) async {
+    if (!available || _settings.pushOff) return;
+    if (!await _push.allowed() && !(ask && await _push.ask())) return;
     await _register();
   }
 

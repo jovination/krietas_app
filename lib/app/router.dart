@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -203,8 +205,10 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
           c.go(c.read<Session>().finishEntry(c.read<Session>().home));
         },
         second: 'Not now',
-        onSecond: () =>
-            c.go(c.read<Session>().finishEntry(c.read<Session>().home)),
+        onSecond: () {
+          unawaited(c.read<PhoneAlerts>().turnOff());
+          c.go(c.read<Session>().finishEntry(c.read<Session>().home));
+        },
       ),
     ),
     GoRoute(

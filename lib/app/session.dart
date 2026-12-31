@@ -19,9 +19,11 @@ class Session extends ChangeNotifier {
     _back = Back(() {
       _refresh();
       unawaited(_checkVersion());
+      // They may have allowed notifications in the phone's settings.
+      if (role != null) unawaited(alerts?.start());
     }, here: _present);
     unawaited(_checkVersion());
-    if (role != null) unawaited(alerts?.start());
+    if (role != null) unawaited(alerts?.start(ask: true));
     _present(true);
   }
 
@@ -99,12 +101,13 @@ class Session extends ChangeNotifier {
         : fallback;
   }
 
-  Future<void> signIn(Role role) async {
+  /// [askAlerts] is false when a page of its own asks about notifications.
+  Future<void> signIn(Role role, {bool askAlerts = true}) async {
     await _settings.setSeenIntro();
     await _settings.setRole(role);
     _present();
     notifyListeners();
-    unawaited(alerts?.start());
+    unawaited(alerts?.start(ask: askAlerts));
     await _refresh();
   }
 

@@ -47,7 +47,8 @@ class _Data extends SampleRepositories implements AppVersions, PushDevices {
 }
 
 class _Push implements Push {
-  bool phoneAllows = true;
+  bool phoneAllows = true, answer = true;
+  int questions = 0;
   final taps = StreamController<String>.broadcast();
   final later = StreamController<String>.broadcast();
   int forgotten = 0;
@@ -57,7 +58,11 @@ class _Push implements Push {
   @override
   Future<bool> allowed() async => phoneAllows;
   @override
-  Future<bool> ask() async => phoneAllows;
+  Future<bool> ask() async {
+    questions++;
+    return phoneAllows = answer;
+  }
+
   @override
   Future<String?> token() async => 'phone-1';
   @override
@@ -128,8 +133,25 @@ void main() {
     await alerts.start();
     expect(alerts.on, isFalse);
     expect(await alerts.turnOn(), isTrue);
-    push.phoneAllows = false;
+    push.answer = false;
     expect(await alerts.turnOn(), isFalse);
+    alerts.dispose();
+  });
+
+  test('someone who never answered is asked, unless they said no', () async {
+    final data = _Data(), push = _Push()..phoneAllows = false;
+    final alerts = PhoneAlerts(push, MemorySettings(null), data);
+    await alerts.start();
+    expect(push.questions, 0);
+    expect(data.said, isEmpty);
+    await alerts.start(ask: true);
+    expect(push.questions, 1);
+    expect(data.said, ['save phone-1']);
+
+    await alerts.turnOff();
+    push.phoneAllows = false;
+    await alerts.start(ask: true);
+    expect((push.questions, alerts.on), (1, false));
     alerts.dispose();
   });
 
@@ -165,6 +187,13 @@ void main() {
     await Robot(t).settle();
     return opened;
   }
+
+  testWidgets('opening the app while signed in registers the phone', (t) async {
+    final data = _Data(), push = _Push()..phoneAllows = false;
+    await open(t, data, push: push);
+    expect(push.questions, 1);
+    expect(data.said, ['save phone-1']);
+  });
 
   testWidgets('a version that is too old only opens the store', (t) async {
     final opened = await open(
