@@ -214,4 +214,19 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
     }
     return id;
   });
+
+  @override
+  Future<void> removeVideo(String id) => change(() {
+    final gone = _videos.where((v) => v.id == id).firstOrNull;
+    if (gone == null) return;
+    _videos = _videos.where((v) => v.id != id).toList();
+    if (earnNow(gone.campaignId) case final now?) {
+      putEarn(
+        now.copyWith(
+          joined: (now.joined - 1).clamp(0, now.creators),
+          counted: (now.counted - gone.views).clamp(0, now.views),
+        ),
+      );
+    }
+  });
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:krietas/data/api/api_client.dart';
@@ -70,6 +71,46 @@ void main() {
     });
   }
 
+  testWidgets('a creator removes a video and can send another', (t) async {
+    final r = Robot(t);
+    await r.open(Role.creator, '/c/earn/talk-krietas/add');
+    await r.type('https://www.instagram.com/reel/abc');
+    await r.tap('Submit');
+    await r.tap('Remove video');
+    r.sees('Remove this video?');
+    r.sees('The post stays on Instagram');
+    await r.tap('Cancel');
+    r.sees('Under review');
+    await r.tap('Remove video');
+    await r.tap('Remove');
+    r.sees('For you');
+    GoRouter.of(t.element(find.text('For you').first))
+        .go('/c/earn/talk-krietas');
+    await r.settle();
+    r.sees('Join');
+    r.misses('See my video');
+    await r.close();
+  });
+
+  testWidgets('an approved video can’t be removed, a sent back one can', (
+    t,
+  ) async {
+    final r = Robot(t);
+    await r.open(Role.creator, '/c/insights');
+    await r.tap('See all analytics');
+    await r.tap('Show how you find work on Krietas');
+    r.sees('Approved, paid to you');
+    r.misses('Remove video');
+    await r.close();
+    final again = Robot(t);
+    await again.open(Role.creator, '/c/work');
+    await again.tap('Lunchbox ideas');
+    again.sees('asked for a fix');
+    await again.tap('Remove video');
+    again.sees('Remove this video?');
+    await again.close();
+  });
+
   test('the API says when views are still being counted', () async {
     Map<String, Object?> video(String id, int? views) => {
       'id': id,
@@ -79,12 +120,15 @@ void main() {
       'likes': 45,
       'status': 'review',
     };
+    final asked = <String>[];
     final data = ApiRepositories(
       ApiClient(
         Uri.parse('https://test.example/api/v1'),
         MemoryTokenStore((access: 'a', refresh: 'r')),
-        client: MockClient(
-          (q) async => http.Response(
+        client: MockClient((q) async {
+          asked.add('${q.method} ${q.url.path}');
+          if (q.method == 'DELETE') return http.Response('', 204);
+          return http.Response(
             jsonEncode(
               q.url.path.endsWith('/preview')
                   ? {'views': null, 'likes': 45, 'duration_seconds': 34}
@@ -94,8 +138,8 @@ void main() {
                     },
             ),
             200,
-          ),
-        ),
+          );
+        }),
       ),
     );
     final [waiting, none] = await data.myEarnVideos();
@@ -107,5 +151,7 @@ void main() {
       'https://www.instagram.com/reel/abc',
     );
     expect((found.views, found.likes, found.length), (null, 45, '0:34'));
+    await data.removeVideo('a');
+    expect(asked.last, 'DELETE /api/v1/earn/videos/a');
   });
 }

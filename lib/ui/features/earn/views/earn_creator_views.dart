@@ -509,6 +509,46 @@ class EarnMineView extends StatelessWidget {
   });
 }
 
+/// Takes a video back before it is approved, after asking.
+class _RemoveVideo extends StatelessWidget {
+  const _RemoveVideo(this.campaign, this.video, {this.color});
+
+  final EarnCampaign campaign;
+  final EarnVideo video;
+  final Color? color;
+
+  Future<void> _remove(BuildContext context) async {
+    final earn = context.read<EarnRepository>();
+    final again = campaign.stage == EarnStage.open
+        ? 'and you can send another video'
+        : 'but the campaign is closed, so you can’t send another';
+    final yes = await confirm(
+      context,
+      title: 'Remove this video?',
+      sub:
+          'It won’t be reviewed or paid. The post stays on ${video.platform.label}, $again.',
+      action: 'Remove',
+      quiet: true,
+    );
+    if (!yes || !await worked(earn.removeVideo(video.id))) return;
+    if (!context.mounted) return;
+    toast(context, 'Video removed', icon: KIcons.trash2);
+    context.go('/c');
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Tap(
+      label: 'Remove video',
+      onTap: () => _remove(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+        child: KText('Remove video', b(15), color: color ?? context.k.ink),
+      ),
+    ),
+  );
+}
+
 /// A video that needs a fix or was not accepted.
 class _SentBack extends StatelessWidget {
   const _SentBack(this.campaign, this.video);
@@ -572,6 +612,7 @@ class _SentBack extends StatelessWidget {
             onTap: () => copyText(context, 'https://${v.link}', 'Link copied'),
           ),
         ]),
+        _RemoveVideo(c, v),
       ],
     );
   }
@@ -787,6 +828,7 @@ class _MyAnalytics extends StatelessWidget {
                     ]),
                     const Gap(4),
                     Btn('See my earnings', () => context.push('/c/earnings')),
+                    if (waiting) _RemoveVideo(c, v, color: Colors.white),
                   ]),
                 ],
               ),

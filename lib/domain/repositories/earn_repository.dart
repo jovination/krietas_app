@@ -46,4 +46,7 @@ abstract interface class EarnRepository {
     String link,
     FoundVideo found,
   );
+
+  /// Takes back the creator's own video, until it is approved.
+  Future<void> removeVideo(String id);
 }

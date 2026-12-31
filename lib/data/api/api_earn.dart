@@ -338,6 +338,10 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
     ).str('id'),
   );
 
+  @override
+  Future<void> removeVideo(String id) =>
+      change(() => api.delete('/earn/videos/$id'));
+
   /// Videos that wait for the signed-in brand.
   Future<List<NextStep>> earnNext() async => [
     for (final c in await api.all('/earn/campaigns/mine', {'limit': 50}))
