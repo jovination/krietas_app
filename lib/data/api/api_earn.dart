@@ -2,6 +2,7 @@ import '../../domain/models/earn.dart';
 import '../../domain/models/models.dart';
 import '../../domain/repositories/earn_repository.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../domain/use_cases/fees.dart';
 import '../../ui/core/theme/photos.dart';
 import '../uploads/upload.dart';
 import 'api_creator.dart';
@@ -52,6 +53,7 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
       counted: c.count('counted_views'),
       note: c.str('note'),
       held: money?.count('held'),
+      perView: c.count('price_per_view', 1),
       fit: fit == null
           ? null
           : (
@@ -82,7 +84,7 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
           EarnStatus.values.asNameMap()[v.str('status')] ?? EarnStatus.review,
       daysLeft: v.flag('late') || due == null
           ? 0
-          : (-daysAgo(due)).clamp(1, EarnCampaign.reviewDays),
+          : (-daysAgo(due)).clamp(1, Fees.now.reviewDays),
       pays:
           DateTime.tryParse(v.str('pays_on')) ??
           v.time('paid_at') ??
@@ -137,6 +139,19 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
       if (e.status == 404 || e.status == 422) return null;
       rethrow;
     }
+  }
+
+  @override
+  Future<FundingTotal> earnCost(EarnCampaign campaign) async {
+    final q = await api.map('${await _base()}/quote', {
+      'views': campaign.views,
+    });
+    return FundingTotal.fixed(
+      q.count('budget'),
+      fundingFee: q.count('service_fee'),
+      checkoutFee: q.count('checkout_fee'),
+      rate: q.decimal('service_fee_percent') ?? FundingTotal.percent,
+    );
   }
 
   static final _apiId = RegExp(r'^[0-9a-f]{8}-[0-9a-f-]{27}$');
@@ -341,18 +356,4 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
   @override
   Future<void> removeVideo(String id) =>
       change(() => api.delete('/earn/videos/$id'));
-
-  /// Videos that wait for the signed-in brand.
-  Future<List<NextStep>> earnNext() async => [
-    for (final c in await api.all('/earn/campaigns/mine', {'limit': 50}))
-      if (c.str('stage') == 'open')
-        if (c.count('to_review') case final n when n > 0)
-          NextStep(
-            n == 1 ? 'Review 1 video' : 'Review $n videos',
-            c.str('title'),
-            '/b/earn/${c.str('id')}?tab=1',
-            photo: api.link(c.text('thumbnail_url')),
-            icon: NextIcon.eye,
-          ),
-  ];
 }

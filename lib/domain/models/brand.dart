@@ -1,3 +1,4 @@
+import '../use_cases/fees.dart';
 import 'models.dart';
 
 enum CampaignStage { draft, review, changes, open, progress, closed }
@@ -60,6 +61,7 @@ class Proposal {
     this.id = '',
     this.fundId = '',
     this.pastWork = const [],
+    this.bill,
   });
 
   /// [fundId] names the money of this project, once the creator was accepted.
@@ -70,6 +72,10 @@ class Proposal {
   final int price, age;
   final double rating;
   final ProposalStage stage;
+
+  /// What the API charges, fixed on the day the creator was accepted.
+  final FundingTotal? bill;
+  FundingTotal get cost => bill ?? FundingTotal(price);
 
   /// The brand said yes. The project funds come after that.
   bool get hired =>
@@ -87,6 +93,7 @@ class Proposal {
     id: id,
     fundId: fundId,
     pastWork: pastWork,
+    bill: bill,
   );
 }
 

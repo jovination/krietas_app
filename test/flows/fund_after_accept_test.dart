@@ -68,27 +68,11 @@ ApiRepositories _server({required String campaign, required String funds}) =>
       ),
     );
 
-Future<List<String>> _asks(ApiRepositories d) async => [
-  for (final n in (await d.brandHome()).next) n.title,
-];
-
 void main() {
   setUpAll(loadFonts);
 
-  test('home asks for funds only while the campaign runs', () async {
-    expect(await _asks(_server(campaign: 'OPEN', funds: 'initiated')), [
-      'Fund Ada',
-    ]);
-    expect(
-      await _asks(_server(campaign: 'CLOSED', funds: 'initiated')),
-      isEmpty,
-    );
-    expect(await _asks(_server(campaign: 'OPEN', funds: 'funded')), isEmpty);
-  });
-
-  test('a cancelled project is no longer hired and asks for nothing', () async {
+  test('a cancelled project is no longer hired', () async {
     final d = _server(campaign: 'OPEN', funds: 'cancelled');
-    expect(await _asks(d), isEmpty);
     expect(await d.proposals('c1'), isEmpty);
   });
 

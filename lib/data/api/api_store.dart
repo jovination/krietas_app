@@ -109,6 +109,7 @@ abstract class ApiStore implements DataChanges, KnownBefore {
       return;
     }
     final r = await api.map('/platform/commission-rates');
+    int? limit(String key) => r[key] == null ? null : r.count(key);
     Fees.now = Fees.now.copyWith(
       brandPercent: r.decimal('brand_escrow_fee_percent'),
       creatorPercent: r.decimal('creator_fee_percent'),
@@ -116,6 +117,13 @@ abstract class ApiStore implements DataChanges, KnownBefore {
       checkoutFixed: r.count('customer_checkout_fee_fixed'),
       providerPercent: r.decimal('checkout_provider_fee_percent'),
       providerFixed: r.count('checkout_provider_fee_fixed'),
+      minWithdrawal: limit('min_withdrawal'),
+      minDeposit: limit('min_deposit'),
+      maxDeposit: limit('max_deposit'),
+      minViews: limit('min_views'),
+      maxViews: limit('max_views'),
+      reviewDays: limit('review_days'),
+      perView: limit('price_per_view'),
     );
     if (!ApiClient.isEarly) _ratesAt = DateTime.now();
   }

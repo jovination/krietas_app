@@ -35,13 +35,11 @@ class EarnCampaign {
     this.note = '',
     this.fit,
     this.held,
+    this.perView = 1,
   });
 
-  /// Krietas pays this for one view.
-  static const perView = 1;
-
-  /// A brand has this long for each video, then Krietas reviews it.
-  static const reviewDays = 3;
+  /// What one view pays.
+  final int perView;
 
   final String id, title, photo, brief, note;
   final Person brand;
@@ -92,6 +90,7 @@ class EarnCampaign {
     note: note ?? this.note,
     fit: fit,
     held: held,
+    perView: perView,
   );
 }
 
@@ -110,7 +109,7 @@ class EarnVideo {
     required this.shares,
     this.watched = 40,
     this.status = EarnStatus.review,
-    this.daysLeft = EarnCampaign.reviewDays,
+    this.daysLeft = 3,
     this.pays,
     this.when = 'Yesterday, 14:20',
     this.link = '',
@@ -178,9 +177,9 @@ class EarnVideo {
       status == EarnStatus.approved || status == EarnStatus.paid;
   bool get late => status == EarnStatus.review && daysLeft <= 0;
 
-  /// TSH 1 for each view, up to the creator's share of the campaign.
+  /// The price of each view, up to the creator's share of the campaign.
   int earned(EarnCampaign c) =>
-      amount ?? (views < c.each ? views : c.each) * EarnCampaign.perView;
+      amount ?? (views < c.each ? views : c.each) * c.perView;
 
   EarnVideo decided(
     EarnStatus status, {

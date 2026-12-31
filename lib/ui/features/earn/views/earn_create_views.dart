@@ -116,6 +116,7 @@ class _EarnStepsState extends State<_EarnSteps> {
     title: _title.trim().isEmpty ? 'New campaign' : _title.trim(),
     photo: _photo,
     brand: _brand,
+    perView: Fees.now.perView,
     closes: _closes,
     brief: _brief.trim(),
     checklist: [
@@ -346,7 +347,7 @@ class _EarnStepsState extends State<_EarnSteps> {
       5 => _page(
         5,
         'How many views?',
-        '${_admin ? 'Krietas pays' : 'You pay'} TSH 1 for each view.',
+        '${_admin ? 'Krietas pays' : 'You pay'} TSH ${Fees.now.perView} for each view.',
         [
           if (_paid) const Note('These views are already paid for.'),
           IgnorePointer(
@@ -444,7 +445,7 @@ class _EarnStepsState extends State<_EarnSteps> {
                 ],
               ),
               KText(
-                '${groupDigits(_views ~/ _creators)} views each, up to ${tsh(_views ~/ _creators)} per creator.',
+                '${groupDigits(_views ~/ _creators)} views each, up to ${tsh(_views ~/ _creators * Fees.now.perView)} per creator.',
                 r(14),
                 color: context.k.tintText,
               ),
@@ -472,10 +473,7 @@ class _EarnStepsState extends State<_EarnSteps> {
           KCard([
             ...earnFacts(_campaign(EarnStage.draft)),
             if (!_admin)
-              const Fact(
-                'You review',
-                'Within ${EarnCampaign.reviewDays} days',
-              ),
+              Fact('You review', 'Within ${Fees.now.reviewDays} days'),
             Fact('Creators paid', '$_payAfter days after approval'),
           ]),
           KCard([KText('The brief', b(16)), KText(_brief, r(14))]),
@@ -532,11 +530,15 @@ class _EarnStepsState extends State<_EarnSteps> {
             ],
             onChanged: (v) => set(() => typed = int.tryParse(v) ?? 0),
           ),
-          KText('10,000 views or more.', r(14), color: sheet.k.muted),
+          KText(
+            '${groupDigits(Fees.now.minViews)} views or more.',
+            r(14),
+            color: sheet.k.muted,
+          ),
           Btn('Use this', () {
             Navigator.pop(sheet);
             _setViews(typed);
-          }, enabled: typed >= 10000),
+          }, enabled: typed >= Fees.now.minViews && typed <= Fees.now.maxViews),
         ]),
       ),
     );
@@ -550,6 +552,7 @@ class _EarnStepsState extends State<_EarnSteps> {
 /// it types one each time.
 typedef _Checkout = ({
   EarnCampaign? campaign,
+  FundingTotal? cost,
   String network,
   String phone,
   int wallet,
@@ -570,9 +573,11 @@ class _WithCheckout extends StatelessWidget {
     return LoadPage<_Checkout>(
       load: () async {
         final campaign = await earn.earnCampaign(id);
+        final cost = campaign == null ? null : await earn.earnCost(campaign);
         if (role == Role.admin) {
           return (
             campaign: campaign,
+            cost: cost,
             network: 'M-Pesa',
             phone: '',
             wallet: (await ours.unusedMoney(role)).available,
@@ -581,6 +586,7 @@ class _WithCheckout extends StatelessWidget {
         final w = await brand.brandWallet();
         return (
           campaign: campaign,
+          cost: cost,
           network: w.network,
           phone: w.phone,
           wallet: w.unused,
@@ -588,6 +594,7 @@ class _WithCheckout extends StatelessWidget {
       },
       placeholder: (
         campaign: SampleEarn.campaigns[1],
+        cost: null,
         network: SampleBrand.wallet.network,
         phone: SampleBrand.wallet.phone,
         wallet: 0,
@@ -621,7 +628,7 @@ class _EarnPayViewState extends State<EarnPayView> {
     v,
     c,
   ) {
-    final t = FundingTotal(c.budget);
+    final t = v.cost ?? FundingTotal(c.budget);
     final from =
         _payFrom ?? PayFrom.best(v.network, v.phone, v.wallet, t.fromWallet);
     final total = from.wallet ? t.fromWallet : t.total;
@@ -660,10 +667,7 @@ class _EarnPayViewState extends State<EarnPayView> {
         KCard([
           KText('What you pay', b(18)),
           Fact('${groupDigits(c.views)} views', tsh(c.budget)),
-          Fact(
-            'Krietas fee (${plainPercent(FundingTotal.percent)})',
-            tsh(t.fundingFee),
-          ),
+          Fact('Krietas fee (${plainPercent(t.rate)})', tsh(t.fundingFee)),
           Fact('Checkout fee', tsh(from.wallet ? 0 : t.checkoutFee)),
           const HairLine(),
           Fact('Total', tsh(total), big: true),
@@ -694,6 +698,7 @@ class _EarnPayViewState extends State<EarnPayView> {
               from.network,
               from.phone,
               walletCode: code,
+              cost: t,
             ),
             (id) =>
                 '${earnBase(widget.role)}/earn/${c.id}/pay/confirm?attempt=$id',

@@ -9,7 +9,6 @@ import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/brand_repository.dart';
 import '../../../../domain/repositories/earn_repository.dart';
 import '../../../../domain/repositories/mobile_money.dart';
-import '../../../../domain/use_cases/fees.dart';
 import '../../../core/kit.dart';
 import '../../creator_home/views/creator_home_view.dart';
 import '../../earn/views/earn_create_views.dart';
@@ -794,122 +793,120 @@ class _ApplicationsForBrandViewState extends State<ApplicationsForBrandView> {
   );
 }
 
-void proposalSheet(
-  BuildContext context,
-  Proposal p,
-) => showSheet(context, null, (sheet) {
-  void leave(VoidCallback f) {
-    Navigator.pop(sheet);
-    f();
-  }
+void proposalSheet(BuildContext context, Proposal p) =>
+    showSheet(context, null, (sheet) {
+      void leave(VoidCallback f) {
+        Navigator.pop(sheet);
+        f();
+      }
 
-  final repo = context.read<BrandRepository>();
-  return VStack(18, [
-    Row(
-      spacing: 14,
-      children: [
-        Photo.round(p.creator.photo, 72),
-        Expanded(
-          child: TitleSub(
-            p.creator.name,
-            p.creator.reach,
-            size: 18,
-            verified: p.creator.verified,
-          ),
+      final repo = context.read<BrandRepository>();
+      return VStack(18, [
+        Row(
+          spacing: 14,
+          children: [
+            Photo.round(p.creator.photo, 72),
+            Expanded(
+              child: TitleSub(
+                p.creator.name,
+                p.creator.reach,
+                size: 18,
+                verified: p.creator.verified,
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
-    KText(p.idea, r(16)),
-    KCard(color: sheet.k.tint, padding: const EdgeInsets.all(18), [
-      Row(
-        children: [
-          Expanded(
-            child: KText('Proposed price', r(14), color: sheet.k.tintText),
+        KText(p.idea, r(16)),
+        KCard(color: sheet.k.tint, padding: const EdgeInsets.all(18), [
+          Row(
+            children: [
+              Expanded(
+                child: KText('Proposed price', r(14), color: sheet.k.tintText),
+              ),
+              KText(tsh(p.price), b(20), color: sheet.k.tintText),
+            ],
           ),
-          KText(tsh(p.price), b(20), color: sheet.k.tintText),
-        ],
-      ),
-    ]),
-    RowsCard([
-      LinkRow(
-        'View full profile',
-        icon: KIcons.profile,
-        onTap: () => leave(() => context.push('/people/${p.creator.id}')),
-      ),
-      LinkRow(
-        'Message creator',
-        icon: KIcons.chatRoundDots,
-        onTap: () => leave(() => context.push('/b/chats/${p.creator.id}')),
-      ),
-      LinkRow(
-        'Report application',
-        icon: KIcons.flag,
-        onTap: () => leave(() => reportSheet(context, p.creator.id)),
-      ),
-    ]),
-    switch (p.stage) {
-      ProposalStage.pending => Row(
-        spacing: 10,
-        children: [
-          Expanded(
-            child: Btn(
-              'Reject',
-              () => leave(() async {
-                final yes = await confirm(
-                  context,
-                  title: 'Reject this proposal?',
-                  sub: 'You can still message ${p.creator.name}.',
-                  action: 'Reject',
-                  quiet: true,
-                );
-                if (!yes || !context.mounted) return;
-                final done = await worked(
-                  repo.setProposal(p, ProposalStage.rejected),
-                );
-                if (done && context.mounted) {
-                  toast(context, 'Proposal rejected');
-                }
-              }),
-              kind: BtnKind.danger,
+        ]),
+        RowsCard([
+          LinkRow(
+            'View full profile',
+            icon: KIcons.profile,
+            onTap: () => leave(() => context.push('/people/${p.creator.id}')),
+          ),
+          LinkRow(
+            'Message creator',
+            icon: KIcons.chatRoundDots,
+            onTap: () => leave(() => context.push('/b/chats/${p.creator.id}')),
+          ),
+          LinkRow(
+            'Report application',
+            icon: KIcons.flag,
+            onTap: () => leave(() => reportSheet(context, p.creator.id)),
+          ),
+        ]),
+        switch (p.stage) {
+          ProposalStage.pending => Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: Btn(
+                  'Reject',
+                  () => leave(() async {
+                    final yes = await confirm(
+                      context,
+                      title: 'Reject this proposal?',
+                      sub: 'You can still message ${p.creator.name}.',
+                      action: 'Reject',
+                      quiet: true,
+                    );
+                    if (!yes || !context.mounted) return;
+                    final done = await worked(
+                      repo.setProposal(p, ProposalStage.rejected),
+                    );
+                    if (done && context.mounted) {
+                      toast(context, 'Proposal rejected');
+                    }
+                  }),
+                  kind: BtnKind.danger,
+                ),
+              ),
+              Expanded(
+                child: Btn(
+                  'Accept',
+                  () => leave(() async {
+                    final done = await worked(
+                      repo.setProposal(p, ProposalStage.accepted),
+                    );
+                    if (!done || !context.mounted) return;
+                    final now = await confirm(
+                      context,
+                      title: '${p.creator.name} is hired',
+                      sub: 'Work starts once you add ${tsh(p.cost.total)}.',
+                      action: 'Add funds',
+                      cancel: 'Later',
+                    );
+                    if (now && context.mounted) {
+                      context.push(
+                        '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
+                      );
+                    }
+                  }),
+                ),
+              ),
+            ],
+          ),
+          ProposalStage.accepted => Btn(
+            'Add project funds',
+            () => leave(
+              () => context.push(
+                '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
+              ),
             ),
           ),
-          Expanded(
-            child: Btn(
-              'Accept',
-              () => leave(() async {
-                final done = await worked(
-                  repo.setProposal(p, ProposalStage.accepted),
-                );
-                if (!done || !context.mounted) return;
-                final now = await confirm(
-                  context,
-                  title: '${p.creator.name} is hired',
-                  sub:
-                      'Work starts once you add ${tsh(FundingTotal(p.price).total)}.',
-                  action: 'Add funds',
-                  cancel: 'Later',
-                );
-                if (now && context.mounted) {
-                  context.push(
-                    '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
-                  );
-                }
-              }),
-            ),
-          ),
-        ],
-      ),
-      ProposalStage.accepted => Btn(
-        'Add project funds',
-        () => leave(
-          () =>
-              context.push('/b/campaigns/${p.campaignId}/fund/${p.creator.id}'),
-        ),
-      ),
-      _ => const Note('Project funds are held. The work can start.'),
-    },
-  ]);
-});
+          _ => const Note('Project funds are held. The work can start.'),
+        },
+      ]);
+    });
 
 /// Loads a proposal, or says that it is gone.
 class _WithProposal extends StatelessWidget {
@@ -966,7 +963,7 @@ class _FundProjectViewState extends State<FundProjectView> {
         ],
       );
     }
-    final t = FundingTotal(p.price);
+    final t = p.cost;
     final from =
         _from ?? PayFrom.best(w.network, w.phone, w.unused, t.fromWallet);
     final total = from.wallet ? t.fromWallet : t.total;
@@ -1006,7 +1003,7 @@ class _FundProjectViewState extends State<FundProjectView> {
           KText('What you pay', b(18)),
           Fact('Creator’s price', tsh(p.price)),
           Fact(
-            'Project funding fee (${plainPercent(FundingTotal.percent)})',
+            'Project funding fee (${plainPercent(t.rate)})',
             tsh(t.fundingFee),
           ),
           Fact('Checkout fee', tsh(from.wallet ? 0 : t.checkoutFee)),
@@ -1141,7 +1138,7 @@ class _FundedReceipt extends StatelessWidget {
       ticketLabel: 'Held safely',
       ticketTitle: tsh(proposal.price),
       rows: [
-        ('You paid', tsh(paid ?? FundingTotal(proposal.price).total)),
+        ('You paid', tsh(paid ?? proposal.cost.total)),
         ('Paid with', network),
         if (isSample(context)) ...[
           ('Date', '27 Dec 2026, 14:02'),

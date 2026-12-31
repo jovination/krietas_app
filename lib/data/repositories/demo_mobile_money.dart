@@ -67,9 +67,7 @@ class DemoMobileMoney implements MobileMoney {
     String? walletCode,
   }) => _begin(
     '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
-    walletCode == null
-        ? FundingTotal(p.price).total
-        : FundingTotal(p.price).fromWallet,
+    walletCode == null ? p.cost.total : p.cost.fromWallet,
     network,
     phone,
     () => _recordFunding(p),
@@ -82,11 +80,12 @@ class DemoMobileMoney implements MobileMoney {
     String network,
     String phone, {
     String? walletCode,
+    FundingTotal? cost,
   }) => _begin(
     '${c.byKrietas ? '/a' : '/b'}/earn/${c.id}/pay',
     walletCode == null
-        ? FundingTotal(c.budget).total
-        : FundingTotal(c.budget).fromWallet,
+        ? (cost ?? FundingTotal(c.budget)).total
+        : (cost ?? FundingTotal(c.budget)).fromWallet,
     network,
     phone,
     () => _recordViews(c),

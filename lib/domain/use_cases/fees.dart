@@ -15,6 +15,12 @@ class Fees {
     this.creatorBadgeFee = 150,
     this.brandBadge = 50000,
     this.brandBadgeFee = 750,
+    this.minDeposit = 1000,
+    this.maxDeposit = 20000000,
+    this.minViews = 1000,
+    this.maxViews = 20000000,
+    this.reviewDays = 3,
+    this.perView = 1,
   });
 
   static Fees now = const Fees();
@@ -22,6 +28,13 @@ class Fees {
   final num brandPercent, creatorPercent, checkoutPercent, providerPercent;
   final int checkoutFixed, providerFixed, minWithdrawal;
   final int creatorBadge, creatorBadgeFee, brandBadge, brandBadgeFee;
+  final int minDeposit, maxDeposit, minViews, maxViews;
+
+  /// A brand has this long for each video, then Krietas reviews it.
+  final int reviewDays;
+
+  /// What one view in Create and earn pays.
+  final int perView;
 
   Fees copyWith({
     num? brandPercent,
@@ -35,6 +48,12 @@ class Fees {
     int? creatorBadgeFee,
     int? brandBadge,
     int? brandBadgeFee,
+    int? minDeposit,
+    int? maxDeposit,
+    int? minViews,
+    int? maxViews,
+    int? reviewDays,
+    int? perView,
   }) => Fees(
     brandPercent: brandPercent ?? this.brandPercent,
     creatorPercent: creatorPercent ?? this.creatorPercent,
@@ -47,6 +66,12 @@ class Fees {
     creatorBadgeFee: creatorBadgeFee ?? this.creatorBadgeFee,
     brandBadge: brandBadge ?? this.brandBadge,
     brandBadgeFee: brandBadgeFee ?? this.brandBadgeFee,
+    minDeposit: minDeposit ?? this.minDeposit,
+    maxDeposit: maxDeposit ?? this.maxDeposit,
+    minViews: minViews ?? this.minViews,
+    maxViews: maxViews ?? this.maxViews,
+    reviewDays: reviewDays ?? this.reviewDays,
+    perView: perView ?? this.perView,
   );
 
   static int share(int amount, num percent) => (amount * percent / 100).round();
@@ -85,16 +110,29 @@ abstract final class Withdrawals {
 /// What a brand pays to start a project: the creator's price, Krietas'
 /// "Project funding fee" and the payment provider's "Checkout fee".
 class FundingTotal {
-  const FundingTotal(this.price);
+  const FundingTotal(this.price) : _fee = null, _checkout = null, _rate = null;
+
+  /// The amounts the API will charge, which stay when the fees change later.
+  const FundingTotal.fixed(
+    this.price, {
+    required int fundingFee,
+    required int checkoutFee,
+    required num this._rate,
+  }) : _fee = fundingFee,
+       _checkout = checkoutFee;
 
   static num get percent => Fees.now.brandPercent;
 
   final int price;
+  final int? _fee, _checkout;
+  final num? _rate;
 
-  int get fundingFee => Fees.share(price, percent);
+  num get rate => _rate ?? percent;
+  int get fundingFee => _fee ?? Fees.share(price, percent);
 
   /// The checkout fee is counted on the price, the provider's on everything.
   int get checkoutFee {
+    if (_checkout case final fixed?) return fixed;
     final f = Fees.now;
     final checkout = Fees.share(price, f.checkoutPercent) + f.checkoutFixed;
     return checkout +
@@ -111,7 +149,8 @@ class FundingTotal {
 
 /// Money put into the wallet. The payer covers the checkout fee.
 abstract final class Deposits {
-  static const minimum = 1000, maximum = 20000000;
+  static int get minimum => Fees.now.minDeposit;
+  static int get maximum => Fees.now.maxDeposit;
 
   static int fee(int amount) {
     if (amount <= 0) return 0;

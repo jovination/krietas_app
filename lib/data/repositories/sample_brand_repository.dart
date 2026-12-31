@@ -111,7 +111,7 @@ mixin SampleBrandRepository on SampleStore implements BrandRepository {
               ))
             NextStep(
               'Fund ${p.creator.name}',
-              '${tsh(FundingTotal(p.price).total)} to start',
+              '${tsh(p.cost.total)} to start',
               '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
               photo: p.creator.photo,
               icon: NextIcon.pay,

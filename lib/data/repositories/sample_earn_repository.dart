@@ -1,6 +1,7 @@
 import '../../domain/models/earn.dart';
 import '../../domain/models/models.dart';
 import '../../domain/repositories/earn_repository.dart';
+import '../../domain/use_cases/fees.dart';
 import '../services/sample_data.dart';
 import '../services/sample_earn.dart';
 import 'attachment_records.dart';
@@ -74,6 +75,10 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
   @override
   Future<void> deleteEarn(String id) =>
       change(() => _earn = _earn.where((c) => c.id != id).toList());
+
+  @override
+  Future<FundingTotal> earnCost(EarnCampaign campaign) =>
+      after(() => FundingTotal(campaign.budget));
 
   @override
   Future<int> earnMatches(EarnWho who, int followers, List<String> makes) =>

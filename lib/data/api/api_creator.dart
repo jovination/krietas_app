@@ -633,10 +633,9 @@ mixin ApiCreator on ApiStore
     for (final c in await _public()) {
       found[c.brand.id] = c.brand;
     }
-    final all = await api.all(
-      me.str('role') == 'admin' ? '/creators/admin/list' : '/creators',
-      {'limit': 50},
-    );
+    final all = me.str('role') == 'admin'
+        ? await api.all('/creators/admin/list', {'limit': 50})
+        : await api.all('/creators', {'limit': 50, 'trusted_first': true});
     for (final c in all) {
       final p = creatorPerson(c);
       found[p.id] = p;

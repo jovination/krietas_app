@@ -4,7 +4,6 @@ import '../../domain/repositories/brand_repository.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/use_cases/fees.dart';
 import '../../domain/use_cases/format.dart';
-import '../../domain/use_cases/your_creators.dart';
 import '../uploads/upload.dart';
 import 'api_auth.dart';
 import 'api_creator.dart';
@@ -55,55 +54,51 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
     }
   }
 
-  /// Videos waiting for this brand, from the earn part.
-  Future<List<NextStep>> earnNext();
-
   @override
   Future<BrandHomeData> brandHome() async {
-    final campaigns = brandCampaigns();
-    final works = deliveries();
-    final applied = _allProposals();
-    final videos = earnNext();
-    final people = creators();
-    await Future.wait([campaigns, works, applied, videos, people]);
-    final running = {for (final c in await campaigns) c.id};
+    final home = await api.map('/brands/me/home');
     return BrandHomeData(
-      creators: yourCreators(
-        hired: [
-          for (final p in await applied)
-            if (p.hired) p.creator,
-        ],
-        all: await people,
-      ),
-      next: [
-        for (final d in await works)
-          if (d.status == JobStatus.review)
-            NextStep(
-              'Review the work',
-              'From ${d.creator.name}',
-              '/b/deliverables/${d.id}',
-              photo: d.creator.photo,
-              icon: NextIcon.eye,
-            ),
-        for (final p in await applied)
-          // A closed campaign asks for no more money.
-          if (p.stage == ProposalStage.accepted &&
-              running.contains(p.campaignId))
-            NextStep(
-              'Fund ${p.creator.name}',
-              '${tsh(FundingTotal(p.price).total)} to start',
-              '/b/campaigns/${p.campaignId}/fund/${p.creator.id}',
-              photo: p.creator.photo,
-              icon: NextIcon.pay,
-            ),
-        ...await videos,
-      ],
-      campaigns: [
-        for (final c in await campaigns)
-          if (c.stage != CampaignStage.draft) c,
-      ],
+      creators: [for (final c in home.rows('creators')) _listed(c)],
+      next: [for (final n in home.rows('next')) ?_brandStep(n)],
+      campaigns: [for (final c in home.rows('campaigns')) brandCampaignFrom(c)],
     );
   }
+
+  /// The API says what waits. The app has the words and the page. A kind it
+  /// doesn't know yet is left out.
+  NextStep? _brandStep(Json n) {
+    final photo = api.link(n.text('photo_url')), name = n.str('name');
+    return switch (n.str('kind')) {
+      'review_work' => NextStep(
+        'Review the work',
+        'From $name',
+        '/b/deliverables/${n.str('deliverable_id')}',
+        photo: photo,
+        icon: NextIcon.eye,
+      ),
+      'fund' => NextStep(
+        'Fund $name',
+        '${tsh(n.count('amount'))} to start',
+        '/b/campaigns/${n.str('campaign_id')}/fund/${n.str('creator_id')}',
+        photo: photo,
+        icon: NextIcon.pay,
+      ),
+      'review_videos' => NextStep(
+        n.count('count') == 1
+            ? 'Review 1 video'
+            : 'Review ${n.count('count')} videos',
+        n.str('title'),
+        '/b/earn/${n.str('earn_campaign_id')}?tab=1',
+        photo: photo,
+        icon: NextIcon.eye,
+      ),
+      _ => null,
+    };
+  }
+
+  /// A creator as lists have it.
+  Person _listed(Json c) =>
+      creatorPerson(c, er: c.child('insights')?.decimal('avg_engagement_rate'));
 
   // Proposals -----------------------------------------------------------------
 
@@ -128,6 +123,15 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
         campaignId: a.str('campaign_id'),
         creator: who,
         price: fund?.count('amount_total') ?? a.count('price_bid'),
+        bill: fund == null
+            ? null
+            : FundingTotal.fixed(
+                fund.count('amount_total'),
+                fundingFee: fund.count('brand_service_fee'),
+                checkoutFee:
+                    fund.count('checkout_fee') + fund.count('provider_fee'),
+                rate: fund.decimal('brand_fee_percent') ?? FundingTotal.percent,
+              ),
         short: '“${idea.length <= 90 ? idea : '${idea.substring(0, 88)}…'}”',
         idea: idea,
         rating:
@@ -156,8 +160,6 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
       );
     });
   }
-
-  Future<List<Proposal>> _allProposals() async => _open(await _applications());
 
   /// Without the ones that were rejected or cancelled.
   Future<List<Proposal>> _open(List<Json> rows) async => [
@@ -431,30 +433,20 @@ mixin ApiBrand on ApiStore, ApiAuth, ApiCreator implements BrandRepository {
 
   @override
   Future<List<Person>> creators() async {
-    final hired = _hiredIds();
     final found = <Person>[];
-    for (final c in await api.all('/creators', {'limit': 50})) {
-      final p = creatorPerson(c, er: c.decimal('engagement_rate'));
+    // The API puts the ones this brand hired first, then the verified ones.
+    for (final c in await api.all('/creators', {
+      'limit': 50,
+      'trusted_first': true,
+    })) {
+      final p = _listed(c);
       _platforms[p.id] = {
         for (final name in (c.child('social') ?? Json()).keys)
           ?platformOf(name),
       };
       found.add(p);
     }
-    return trustedFirst(found, hired: await hired);
-  }
-
-  /// The order of the list is no reason to show no list.
-  Future<Set<String>> _hiredIds() async {
-    try {
-      return {
-        for (final a in await _applications())
-          if (!const {'PENDING', 'REJECTED'}.contains(a.str('status')))
-            a.str('creator_id'),
-      };
-    } on Exception {
-      return const {};
-    }
+    return found;
   }
 
   @override

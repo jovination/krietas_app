@@ -1,6 +1,7 @@
 import '../models/brand.dart';
 import '../models/earn.dart';
 import '../models/models.dart';
+import '../use_cases/fees.dart';
 
 enum PaymentStatus { pending, confirmed, cancelled, failed, timedOut }
 
@@ -28,6 +29,7 @@ abstract interface class MobileMoney {
     String network,
     String phone, {
     String? walletCode,
+    FundingTotal? cost,
   });
 
   /// Puts [amount] into the wallet. The checkout fee comes on top.
