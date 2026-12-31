@@ -20,6 +20,20 @@ class Broken extends SampleRepositories {
   }
 }
 
+/// Pages and the menu that ask for two things at once.
+class NoLine extends SampleRepositories {
+  NoLine() : super(delay: Duration.zero);
+
+  @override
+  Future<List<Person>> people() async => throw const OfflineException();
+  @override
+  Future<List<Campaign>> open() async => throw const OfflineException();
+  @override
+  Future<Person> me(Role role) async => throw const OfflineException();
+  @override
+  Future<Counts> counts(Role role) async => throw const OfflineException();
+}
+
 class NotVerified extends SampleRepositories {
   NotVerified() : super(delay: Duration.zero);
 
@@ -44,6 +58,14 @@ void main() {
     data.error = null;
     await r.tap('Try again');
     r.sees('427,500');
+    await r.close();
+  });
+
+  testWidgets('offline is also said when two things load at once', (t) async {
+    final r = Robot(t);
+    await r.open(Role.creator, '/c/search', data: NoLine());
+    r.sees('You’re offline');
+    r.misses('That didn’t load');
     await r.close();
   });
 

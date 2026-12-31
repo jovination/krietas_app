@@ -6,6 +6,7 @@ import '../../../../app/session.dart';
 import '../../../../data/services/sample_data.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
+import '../../../../domain/use_cases/both.dart';
 import '../../../core/kit.dart';
 import '../../earn/widgets/earn_parts.dart';
 
@@ -130,7 +131,7 @@ Future<_Found> Function() _load(
   FeedRepository feed,
   CampaignRepository campaigns,
 ) => () async {
-  final (people, open) = await (feed.people(), campaigns.open()).wait;
+  final (people, open) = await both(feed.people(), campaigns.open());
   return (people: people, campaigns: open);
 };
 

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/models/models.dart';
 import '../domain/repositories/repositories.dart';
+import '../domain/use_cases/both.dart';
 import '../ui/core/loader.dart';
 import 'phone_alerts.dart';
 
@@ -146,10 +147,10 @@ class Session extends ChangeNotifier {
     final r = role;
     if (r == null) return;
     try {
-      final (_, counts) = await (
+      final (_, counts) = await both<void, Counts>(
         _known ? Future<void>.value() : _data.me(r),
         _data.counts(r),
-      ).wait;
+      );
       if (role == r) {
         _known = true;
         _counts = counts;
