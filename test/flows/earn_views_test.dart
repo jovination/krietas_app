@@ -101,6 +101,7 @@ void main() {
     final [waiting, none] = await data.myEarnVideos();
     expect(waiting.viewsText, 'Counting views');
     expect(none.viewsText, '0 views');
+    expect((waiting.reactedText, none.reactedText), ('–', '0.0%'));
     final found = await data.findVideo(
       SampleEarn.campaigns.first,
       'https://www.instagram.com/reel/abc',

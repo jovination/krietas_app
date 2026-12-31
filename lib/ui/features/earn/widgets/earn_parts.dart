@@ -515,7 +515,7 @@ class ReactedTile extends StatelessWidget {
     final usual = video.average?.reacted;
     final by = video.reacted - (usual ?? 0);
     return NumberTile(
-      '${video.reacted.toStringAsFixed(1)}%',
+      video.reactedText,
       'liked, commented or shared',
       usual == null
           ? 'of ${groupDigits(video.views)} views'

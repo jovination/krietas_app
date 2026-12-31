@@ -911,7 +911,7 @@ class MyVideoCard extends StatelessWidget {
         const Gap(4),
         for (final fact in [
           video.viewsText,
-          '${video.reacted.toStringAsFixed(1)}% reacted',
+          if (!video.counting) '${video.reactedText} reacted',
         ])
           KText(fact, r(14), color: context.k.muted, max: 1),
       ],

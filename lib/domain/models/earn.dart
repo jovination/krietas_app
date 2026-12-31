@@ -167,6 +167,8 @@ class EarnVideo {
   String get viewsText =>
       counting ? 'Counting views' : '${groupDigits(views)} views';
 
+  String get reactedText => counting ? '–' : '${reacted.toStringAsFixed(1)}%';
+
   int get reactions => likes + comments + shares;
   double get reacted => views == 0 ? 0 : reactions * 100 / views;
 

@@ -236,11 +236,7 @@ class _AnalyticsCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   FittedBox(
-                    child: KText(
-                      '${video.reacted.toStringAsFixed(1)}%',
-                      h(54),
-                      color: Colors.black,
-                    ),
+                    child: KText(video.reactedText, h(54), color: Colors.black),
                   ),
                   const Gap(6),
                   KText('of viewers reacted', r(14), color: Colors.black),
