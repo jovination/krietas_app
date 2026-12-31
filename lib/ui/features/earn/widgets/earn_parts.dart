@@ -698,7 +698,7 @@ class RealViews extends StatelessWidget {
 
 /// Views, likes, comments and shares.
 StatRow videoStats(EarnVideo v) => StatRow([
-  (groupDigits(v.views), 'Views'),
+  (v.counting ? '–' : groupDigits(v.views), 'Views'),
   (groupDigits(v.likes), 'Likes'),
   (groupDigits(v.comments), 'Comments'),
   (groupDigits(v.shares), 'Shares'),

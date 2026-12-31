@@ -74,6 +74,7 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
       creator: creatorPerson(v.child('creator') ?? Json()),
       platform: platformOf(v.str('platform')) ?? Platform.tiktok,
       views: v.count('views'),
+      counting: v['views'] == null,
       likes: v.count('likes'),
       comments: v.count('comments'),
       shares: v.count('shares'),
@@ -299,7 +300,7 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
       link.contains('://') ? link : 'https://$link';
 
   /// Reading a video can take a while on the platform's side.
-  static const _slow = Duration(seconds: 60);
+  static const _slow = Duration(seconds: 90);
 
   @override
   Future<FoundVideo> findVideo(EarnCampaign campaign, String link) async {
@@ -308,12 +309,13 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
         'link': _web(link),
       }, _slow) as Map,
     );
+    int? known(String key) => f[key] == null ? null : f.count(key);
     final s = f.count('duration_seconds');
     return FoundVideo(
-      views: f.count('views'),
-      likes: f.count('likes'),
-      comments: f.count('comments'),
-      shares: f.count('shares'),
+      views: known('views'),
+      likes: known('likes'),
+      comments: known('comments'),
+      shares: known('shares'),
       length: s == 0 ? '' : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}',
       author: f.str('author'),
       photo: f.text('thumbnail_url') == null

@@ -296,7 +296,7 @@ class EarnAnalyticsView extends StatelessWidget {
       ],
       children: [
         ViewsHero(
-          big: groupDigits(v.views),
+          big: v.counting ? '–' : groupDigits(v.views),
           lines: [
             '${v.days == null ? 'views in 7 days, of' : 'views, paid up to'} ${groupDigits(c.each)}',
           ],
@@ -399,7 +399,10 @@ void _approve(BuildContext context, Role role, EarnVideo v, EarnCampaign c) {
         ],
       ),
       KCard([
-        Fact('Views so far', groupDigits(v.views)),
+        Fact(
+          'Views so far',
+          v.counting ? 'Counting views' : groupDigits(v.views),
+        ),
         Fact('Can earn up to', tsh(c.each)),
         const HairLine(),
         Fact('Paid on', longDay(pays), big: true),

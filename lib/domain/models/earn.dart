@@ -1,3 +1,4 @@
+import '../use_cases/format.dart';
 import 'models.dart';
 
 /// "Create and earn": creators post a video and earn from every view.
@@ -123,7 +124,11 @@ class EarnVideo {
     this.average = (reacted: 6.1, shares: 80),
     this.audience = true,
     this.amount,
+    this.counting = false,
   });
+
+  /// The platform hasn’t shown the views yet, so [views] is 0 for now.
+  final bool counting;
 
   /// The cover of the video itself.
   final String? photo;
@@ -158,6 +163,9 @@ class EarnVideo {
 
   /// The day the money goes, or went, to the creator.
   final DateTime? pays;
+
+  String get viewsText =>
+      counting ? 'Counting views' : '${groupDigits(views)} views';
 
   int get reactions => likes + comments + shares;
   double get reacted => views == 0 ? 0 : reactions * 100 / views;
@@ -203,6 +211,7 @@ class EarnVideo {
     average: average,
     audience: audience,
     amount: amount,
+    counting: counting,
   );
 }
 
@@ -217,7 +226,9 @@ class FoundVideo {
     this.photo,
     this.author = '',
   });
-  final int views, likes, comments, shares;
+
+  /// Null when the platform doesn’t show it.
+  final int? views, likes, comments, shares;
   final String length, author;
   final String? photo;
 }

@@ -193,10 +193,10 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
         campaignId: campaign.id,
         creator: me,
         platform: platform,
-        views: found.views,
-        likes: found.likes,
-        comments: found.comments,
-        shares: found.shares,
+        views: found.views ?? 0,
+        likes: found.likes ?? 0,
+        comments: found.comments ?? 0,
+        shares: found.shares ?? 0,
         when: 'Just now',
         link: link,
       ),
@@ -208,7 +208,7 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
       putEarn(
         now.copyWith(
           joined: now.joined + 1,
-          counted: now.counted + found.views,
+          counted: now.counted + (found.views ?? 0),
         ),
       );
     }

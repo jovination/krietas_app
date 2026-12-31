@@ -243,12 +243,7 @@ class _EarnCampaignViewState extends State<EarnCampaignView> {
                     color: context.k.muted,
                     max: 1,
                   ),
-                  KText(
-                    '${groupDigits(v.views)} views',
-                    r(14),
-                    color: context.k.muted,
-                    max: 1,
-                  ),
+                  KText(v.viewsText, r(14), color: context.k.muted, max: 1),
                 ],
                 onTap: () => context.push('$_base/earn/video/${v.id}'),
               ),

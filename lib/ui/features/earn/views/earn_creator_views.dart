@@ -378,7 +378,7 @@ class _FoundCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (n == null)
+          if (f == null)
             Container(
               width: 44,
               height: 18,
@@ -388,7 +388,7 @@ class _FoundCard extends StatelessWidget {
               ),
             )
           else
-            KText(groupDigits(n), b(18)),
+            KText(n == null ? '–' : groupDigits(n), b(18)),
           KText(label, r(12), color: context.k.muted),
         ],
       ),
@@ -634,11 +634,13 @@ class _MyAnalytics extends StatelessWidget {
                     if (waiting) ...[
                       KCard(color: Brand.green, radius: 36, gap: 4, [
                         FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
                           child: KText(tsh(earned), h(52), color: Colors.black),
                         ),
                         const Gap(4),
                         KText(
-                          '${groupDigits(v.views)} views × TSH 1',
+                          v.counting ? v.viewsText : '${v.viewsText} × TSH 1',
                           r(14),
                           color: Colors.black,
                         ),
@@ -674,7 +676,7 @@ class _MyAnalytics extends StatelessWidget {
                       ViewsHero(
                         big: tsh(earned),
                         lines: [
-                          '${groupDigits(v.views)} views × TSH 1',
+                          v.counting ? v.viewsText : '${v.viewsText} × TSH 1',
                           paid
                               ? 'Paid to you on ${shortDay(v.pays!)}'
                               : 'Approved, paid to you on ${shortDay(v.pays!)}',
@@ -908,7 +910,7 @@ class MyVideoCard extends StatelessWidget {
         KText(campaign.title, b(16), max: 1),
         const Gap(4),
         for (final fact in [
-          '${groupDigits(video.views)} views',
+          video.viewsText,
           '${video.reacted.toStringAsFixed(1)}% reacted',
         ])
           KText(fact, r(14), color: context.k.muted, max: 1),
