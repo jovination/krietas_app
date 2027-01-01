@@ -7,12 +7,20 @@ import 'sample_data.dart';
 
 /// The Krietas team's side of the sample data.
 abstract final class SampleAdmin {
-  static const _both = [
-    (Platform.instagram, '24.8K followers'),
-    (Platform.tiktok, '9.4K followers'),
+  static List<AdminSocialAccount> _socials(String username) => [
+    for (final (platform, label) in const [
+      (Platform.instagram, '24.8K followers'),
+      (Platform.tiktok, '9.4K followers'),
+    ])
+      AdminSocialAccount(
+        id: platform.name,
+        platform: platform,
+        username: username,
+        followerLabel: label,
+      ),
   ];
 
-  static const users = [
+  static final users = [
     AdminUser(
       id: 'jovination',
       name: 'Jovination',
@@ -27,7 +35,7 @@ abstract final class SampleAdmin {
       er: 6.8,
       bio: 'I film food, street style and everyday Dar',
       topics: ['Food'],
-      socials: _both,
+      socials: _socials('jovination'),
     ),
     AdminUser(
       id: 'azania',
@@ -55,7 +63,7 @@ abstract final class SampleAdmin {
       er: 6.2,
       bio: 'Street food at sunrise',
       topics: ['Food'],
-      socials: _both,
+      socials: _socials('ben'),
     ),
     AdminUser(
       id: 'jack',
@@ -71,7 +79,7 @@ abstract final class SampleAdmin {
       er: 5.1,
       bio: 'Fashion and tech in Arusha',
       topics: ['Tech'],
-      socials: _both,
+      socials: _socials('jack'),
     ),
     AdminUser(
       id: 'alice',
@@ -88,7 +96,7 @@ abstract final class SampleAdmin {
       er: 7.4,
       bio: 'Beauty and travel',
       topics: ['Beauty', 'Travel'],
-      socials: _both,
+      socials: _socials('alice'),
     ),
     AdminUser(
       id: 'caseBar',

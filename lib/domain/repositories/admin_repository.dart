@@ -2,7 +2,6 @@ import '../models/admin.dart';
 import '../models/admin_numbers.dart';
 import '../models/admin_page.dart';
 import '../models/brand.dart';
-import '../models/models.dart';
 
 /// What the Krietas team can read and decide.
 abstract interface class AdminRepository {
@@ -15,7 +14,13 @@ abstract interface class AdminRepository {
   /// One account with its money and social accounts.
   Future<AdminUser?> user(String id);
   Future<List<LogEntry>> userLog(AdminUser user);
-  Future<void> syncSocial(AdminUser user, Platform platform);
+  Future<void> saveSocialUsername(
+    String userId,
+    String accountId,
+    String username,
+  );
+  Future<void> syncSocial(String userId, String accountId);
+  Future<void> disconnectSocial(String userId, String accountId);
   Future<void> saveUser(AdminUser user);
   Future<void> deleteUser(String id);
   Future<AdminPage<IdentityCheck>> checks([AdminSearch search = everything]);

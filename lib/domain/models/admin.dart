@@ -1,6 +1,29 @@
 import 'brand.dart';
 import 'models.dart';
 
+/// A provider account shown in Admin. Its follower count is display-only.
+class AdminSocialAccount {
+  const AdminSocialAccount({
+    required this.id,
+    required this.platform,
+    required this.username,
+    required this.followerLabel,
+  });
+
+  final String id, username, followerLabel;
+  final Platform platform;
+
+  String get summary =>
+      username.isEmpty ? followerLabel : '@$username · $followerLabel';
+
+  AdminSocialAccount renamed(String name) => AdminSocialAccount(
+    id: id,
+    platform: platform,
+    username: name,
+    followerLabel: followerLabel,
+  );
+}
+
 /// An account as the Krietas team sees it.
 class AdminUser {
   const AdminUser({
@@ -41,7 +64,7 @@ class AdminUser {
 
   /// How sure Krietas is of the numbers, from 0 to 100.
   final int trust;
-  final List<(Platform, String)> socials;
+  final List<AdminSocialAccount> socials;
 
   /// What a creator makes, or the industry of a brand.
   final List<String> topics;
@@ -58,8 +81,7 @@ class AdminUser {
     bool? badge,
     bool? featured,
     Kyc? kyc,
-    int? followers,
-    List<(Platform, String)>? socials,
+    List<AdminSocialAccount>? socials,
   }) => AdminUser(
     id: id,
     name: name ?? this.name,
@@ -74,7 +96,7 @@ class AdminUser {
     balance: balance,
     count: count,
     rate: rate,
-    followers: followers ?? this.followers,
+    followers: followers,
     er: er,
     trust: trust,
     topics: topics,

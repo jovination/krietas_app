@@ -665,12 +665,12 @@ class _UserViewState extends State<UserView> {
                 ])
               else
                 RowsCard([
-                  for (final (p, n) in u.socials)
+                  for (final account in u.socials)
                     LinkRow(
-                      p.label,
-                      sub: isSample(context) ? '@${u.id} · $n' : n,
-                      icon: p.icon,
-                      onTap: () => _social(context, u, p, n),
+                      account.platform.label,
+                      sub: account.summary,
+                      icon: account.platform.icon,
+                      onTap: () => _social(context, u, account),
                     ),
                 ]),
             ],
@@ -712,7 +712,7 @@ void userActions(BuildContext context, AdminUser u) {
         KIcons.instagram,
         'Social accounts',
         null,
-        () => _social(context, u, u.socials.first.$1, u.socials.first.$2),
+        () => _social(context, u, u.socials.first),
       ),
     if (u.suspended)
       (
@@ -843,42 +843,59 @@ void _badge(BuildContext context, AdminUser u) {
   );
 }
 
-void _social(BuildContext context, AdminUser u, Platform p, String n) =>
-    showSheet(context, p.label, (sheet) {
-      var count = n.split(' ').first;
-      Future<void> done(List<(Platform, String)> socials, String text) async {
-        Navigator.pop(sheet);
-        await _change(context, u, (u) => u.copyWith(socials: socials), text);
-      }
+void _social(BuildContext context, AdminUser u, AdminSocialAccount account) {
+  final repo = _repo(context);
+  var username = account.username;
+  showSheet(context, account.platform.label, (sheet) {
+    Future<void> done(Future<void> action, String message) async {
+      Navigator.pop(sheet);
+      final ok = await worked(action);
+      if (ok && context.mounted) toast(context, message);
+    }
 
-      return VStack(18, [
-        if (isSample(context)) ...[
-          KText('@${u.id} · $n · synced 2 h ago', r(14), color: sheet.k.muted),
-          Field('Username', value: u.id),
-        ] else
-          KText(n, r(14), color: sheet.k.muted),
-        Field('Followers', value: count, onChanged: (v) => count = v),
+    return StatefulBuilder(
+      builder: (_, set) => VStack(18, [
+        KText(
+          isSample(context)
+              ? '${account.summary} · synced 2 h ago'
+              : account.summary,
+          r(14),
+          color: sheet.k.muted,
+        ),
+        Field(
+          'Username',
+          value: account.username,
+          onChanged: (v) => set(() {
+            username = v.trim().replaceFirst(RegExp(r'^@+'), '');
+          }),
+        ),
         Btn(
           'Save changes',
-          () => done([
-            for (final s in u.socials) s.$1 == p ? (p, '$count followers') : s,
-          ], 'Saved'),
+          () => done(
+            username == account.username
+                ? Future<void>.value()
+                : repo.saveSocialUsername(u.id, account.id, username),
+            'Saved',
+          ),
+          enabled: username.isNotEmpty,
         ),
-        Btn('Refresh now', () async {
-          Navigator.pop(sheet);
-          final ok = await worked(_repo(context).syncSocial(u, p));
-          if (ok && context.mounted) toast(context, 'Account refreshed');
-        }, kind: BtnKind.light),
+        Btn(
+          'Refresh now',
+          () => done(repo.syncSocial(u.id, account.id), 'Account refreshed'),
+          kind: BtnKind.light,
+        ),
         Btn(
           'Disconnect',
           () => done(
-            u.socials.where((s) => s.$1 != p).toList(),
+            repo.disconnectSocial(u.id, account.id),
             'Account disconnected',
           ),
           kind: BtnKind.danger,
         ),
-      ]);
-    });
+      ]),
+    );
+  });
+}
 
 class EditUserView extends StatelessWidget {
   const EditUserView(this.id, {super.key});
@@ -891,8 +908,10 @@ class EditUserView extends StatelessWidget {
     placeholder: SampleAdmin.users.first,
     find: (u) => u.id == id,
     builder: (context, u, _) {
-      var name = u.name, bio = u.bio, followers = groupDigits(u.followers);
-      var username = u.username.isEmpty ? u.id : u.username;
+      var name = u.name, bio = u.bio;
+      var username = u.username.isEmpty && isSample(context)
+          ? u.id
+          : u.username;
       return KPage(
         key: ValueKey(Skeleton.of(context)),
         title: 'Edit user',
@@ -906,9 +925,6 @@ class EditUserView extends StatelessWidget {
                 name: name.trim(),
                 username: username.trim(),
                 bio: bio.trim(),
-                followers: int.tryParse(
-                  followers.replaceAll(RegExp(r'\D'), ''),
-                ),
               ),
               'Saved',
             );
@@ -928,20 +944,6 @@ class EditUserView extends StatelessWidget {
           if (!u.brand || isSample(context))
             Field('Username', value: username, onChanged: (v) => username = v),
           Field('Bio', value: bio, onChanged: (v) => bio = v),
-          // The API counts followers for each social account.
-          if (!u.brand && isSample(context)) ...[
-            Field(
-              'Followers',
-              value: followers,
-              keyboard: TextInputType.number,
-              onChanged: (v) => followers = v,
-            ),
-            KText(
-              'Only change followers if the sync keeps returning 0.',
-              r(13),
-              color: context.k.muted,
-            ),
-          ],
         ],
       );
     },

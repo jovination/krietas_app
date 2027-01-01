@@ -5,6 +5,7 @@ import '../../domain/models/brand.dart';
 import '../../domain/models/earn.dart';
 import '../../domain/models/models.dart';
 import '../../domain/repositories/admin_repository.dart';
+import '../../domain/repositories/repositories.dart' show ApiException;
 import '../services/sample_admin.dart';
 import '../services/sample_admin_numbers.dart';
 import 'attachment_records.dart';
@@ -48,7 +49,7 @@ mixin SampleAdminRepository on SampleStore, SampleEarnRepository
 
   Set<Platform> publicPlatforms(String id) => {
     for (final user in _users.where((u) => !u.brand && u.id == id))
-      for (final (platform, _) in user.socials) platform,
+      for (final account in user.socials) account.platform,
   };
 
   String? completedGigs(String id) =>
@@ -72,8 +73,25 @@ mixin SampleAdminRepository on SampleStore, SampleEarnRepository
   Future<AdminPage<AdminUser>> users([AdminSearch search = everything]) =>
       after(() => AdminPage.whole(_users));
   @override
-  Future<void> saveUser(AdminUser user) =>
-      change(() => _users = _put(_users, user, (x) => x.id == user.id));
+  Future<void> saveUser(AdminUser user) => _editUser(
+    user.id,
+    (stored) => stored.copyWith(
+      name: user.name,
+      username: user.username,
+      bio: user.bio,
+      suspended: user.suspended,
+      badge: user.badge,
+      featured: user.featured,
+      kyc: user.kyc,
+    ),
+  );
+
+  Future<void> _editUser(String id, AdminUser Function(AdminUser) edit) =>
+      change(() {
+        final index = _users.indexWhere((u) => u.id == id);
+        if (index < 0) throw const ApiException('This account is gone.');
+        _users = [..._users]..[index] = edit(_users[index]);
+      });
   @override
   Future<void> deleteUser(String id) =>
       change(() => _users = _users.where((x) => x.id != id).toList());
@@ -316,7 +334,29 @@ mixin SampleAdminRepository on SampleStore, SampleEarnRepository
   );
 
   @override
-  Future<void> syncSocial(AdminUser user, Platform platform) => change(() {});
+  Future<void> syncSocial(String userId, String accountId) => change(() {});
+
+  @override
+  Future<void> saveSocialUsername(
+    String userId,
+    String accountId,
+    String username,
+  ) => _editUser(userId, (u) {
+    final accounts = [...u.socials];
+    final index = accounts.indexWhere((a) => a.id == accountId);
+    if (index < 0) {
+      throw const ApiException('This account is not connected any more.');
+    }
+    accounts[index] = accounts[index].renamed(username);
+    return u.copyWith(socials: accounts);
+  });
+
+  @override
+  Future<void> disconnectSocial(String userId, String accountId) => _editUser(
+    userId,
+    (u) =>
+        u.copyWith(socials: u.socials.where((a) => a.id != accountId).toList()),
+  );
 
   @override
   Future<void> contactLead(Lead lead) => saveLead(

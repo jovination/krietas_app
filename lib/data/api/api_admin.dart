@@ -102,7 +102,12 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand, ApiEarn
       socials: [
         for (final s in socials)
           if (platformOf(s.str('platform')) case final p?)
-            (p, '${shortCount(s.count('followers'))} followers'),
+            AdminSocialAccount(
+              id: s.str('id'),
+              platform: p,
+              username: s.str('username').replaceFirst(RegExp(r'^@+'), ''),
+              followerLabel: '${shortCount(s.count('followers'))} followers',
+            ),
       ],
     );
   }
@@ -125,8 +130,6 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand, ApiEarn
     }
   }
 
-  final _socialIds = <String, String>{};
-
   @override
   Future<AdminUser?> user(String id) async {
     final row = await _person(id);
@@ -147,15 +150,16 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand, ApiEarn
     final more = api.map('$path/activity');
     final socials = api.map('$path/social-accounts');
     await Future.wait([detail, more, socials]);
-    final all = (await socials).rows('accounts');
-    for (final a in all) {
-      _socialIds['$id ${a.str('platform')}'] = a.str('id');
-    }
+    // Disconnected accounts remain in the API's history.
+    final connected = (await socials)
+        .rows('accounts')
+        .where((a) => a.str('status') != 'disconnected')
+        .toList();
     return _user(
       {...await detail, ...kyc},
       false,
       more: await more,
-      socials: all,
+      socials: connected,
       reports: reports,
     );
   }
@@ -169,23 +173,35 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand, ApiEarn
       _log(a, who: false),
   ];
 
-  String _socialPath(AdminUser u, Platform p) {
-    final id = _socialIds['${u.id} ${p.name}'];
-    if (id == null) {
+  String _socialPath(String userId, String accountId) {
+    if (accountId.isEmpty) {
       throw const ApiException('This account is not connected any more.');
     }
-    return '/admin/users/creator/${u.id}/social-accounts/$id';
+    return '/admin/users/creator/$userId/social-accounts/$accountId';
   }
 
   @override
-  Future<void> syncSocial(AdminUser user, Platform platform) => change(
+  Future<void> saveSocialUsername(
+    String userId,
+    String accountId,
+    String username,
+  ) => change(
+    () => api.patch(_socialPath(userId, accountId), {'username': username}),
+  );
+
+  @override
+  Future<void> syncSocial(String userId, String accountId) => change(
     () => api.write(
       'POST',
-      '${_socialPath(user, platform)}/resync',
+      '${_socialPath(userId, accountId)}/resync',
       query: {'wait': true},
       wait: const Duration(seconds: 90),
     ),
   );
+
+  @override
+  Future<void> disconnectSocial(String userId, String accountId) =>
+      change(() => api.delete(_socialPath(userId, accountId)));
 
   /// Sends only what is different from what the API has.
   @override
@@ -207,20 +223,6 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand, ApiEarn
         'username': user.username,
     };
     if (profile.isNotEmpty) await api.patch('$path/profile', profile);
-    for (final (platform, _) in old.socials) {
-      if (!user.socials.any((s) => s.$1 == platform)) {
-        await api.delete(_socialPath(user, platform));
-      }
-    }
-    for (final (platform, text) in user.socials) {
-      final before = old.socials.where((s) => s.$1 == platform).firstOrNull;
-      if (before == null || before.$2 == text) continue;
-      final n = parseCount(text);
-      if (n == null) {
-        throw const ApiException('Write followers as a number, like 34,200.');
-      }
-      await api.patch(_socialPath(user, platform), {'followers': n});
-    }
   });
 
   @override
@@ -1645,19 +1647,4 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand, ApiEarn
   @override
   Future<void> cancelAdminInvite(String email) =>
       change(() => api.delete('/admin/settings/invitations', {'email': email}));
-}
-
-/// "34,200", "34.2K followers" or "1.2M" as a number.
-int? parseCount(String text) {
-  final m = RegExp(r'^\s*([\d.,\s]*\d)\s*([KkMm]?)')
-      .firstMatch(text.replaceAll(',', ''));
-  final n = num.tryParse(m?.group(1)?.replaceAll(' ', '') ?? '');
-  if (n == null) return null;
-  return (n *
-          switch (m!.group(2)!.toLowerCase()) {
-            'k' => 1000,
-            'm' => 1000000,
-            _ => 1,
-          })
-      .round();
 }
