@@ -2,9 +2,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../domain/models/admin_numbers.dart';
+import '../../../../domain/models/admin_page.dart';
 import '../../../core/kit.dart';
 import '../../account/views/two_step.dart';
 import '../../money/views/money_views.dart';
+import '../view_models/pages.dart';
 import 'campaign_budget_filter.dart';
 
 /// "TZS 1.39M" with a softer "TZS".
@@ -138,13 +140,18 @@ class AdminList<T> extends StatefulWidget {
     this.footer = const [],
     this.what = 'Items',
     this.sorts = const {},
+    this.asks = const {},
   });
+
+  /// What a chip, filter or order asks the API for, by its name. Lists that
+  /// come whole are searched here instead.
+  final Map<String, Map<String, Object>> asks;
 
   /// Ways to order the list. The first one is used until another is chosen.
   final Map<String, int Function(T, T)> sorts;
 
   final String title, filterAction, what;
-  final Future<List<T>> Function() load;
+  final Future<List<T>> Function(AdminSearch) load;
   final List<T> placeholder;
   final Widget Function(BuildContext, T) row;
   final Map<String, bool Function(T)> chips;
@@ -158,7 +165,7 @@ class AdminList<T> extends StatefulWidget {
 
   /// Rows bring their own card.
   final bool cards;
-  final List<Widget> Function(BuildContext, List<T>)? header, wallet;
+  final List<Widget> Function(BuildContext, AdminPage<T>)? header, wallet;
   final Widget? action;
   final List<Widget> footer;
 
@@ -172,6 +179,51 @@ class _AdminListState<T> extends State<AdminList<T>> {
   late String _sort = widget.sorts.keys.firstOrNull ?? '';
   String _q = '';
   RangeValues _budget = CampaignBudgetFilter.any;
+
+  late final _pages = Pages<T>((search) => widget.load(search), _ask);
+  Loader<AdminPage<T>>? _loader;
+
+  /// A chip and a filter that exclude each other, like "Brands" and "Creators".
+  bool _nothing = false;
+
+  Map<String, Object> _ask() {
+    final ask = <String, Object>{};
+    _nothing = false;
+    for (final name in [
+      _sort,
+      _chip,
+      for (final MapEntry(:key, :value) in widget.filters.entries)
+        value[_picked[key] ?? 0].name,
+    ]) {
+      for (final MapEntry(:key, :value)
+          in (widget.asks[name] ?? const <String, Object>{}).entries) {
+        if (key != 'sort' && (ask[key] ?? value) != value) _nothing = true;
+        ask[key] = value;
+      }
+    }
+    if (_q.trim().isNotEmpty) ask['search'] = _q.trim();
+    if (widget.campaignBudget != null) {
+      if (_budget.start > 0) ask['min_budget'] = _budget.start.round();
+      if (_budget.end.isFinite) ask['max_budget'] = _budget.end.round();
+    }
+    return ask;
+  }
+
+  void _change(VoidCallback change, {bool typing = false}) {
+    setState(change);
+    if (_loader case final loader?) _pages.look(loader.load, typing: typing);
+  }
+
+  Future<void> _next() async {
+    final done = await _pages.next();
+    if (!done && mounted) toast(context, 'That didn’t load. Try again.');
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
 
   List<T> _pick(List<T> all, Map<String, int> picked) {
     var list = all
@@ -221,7 +273,7 @@ class _AdminListState<T> extends State<AdminList<T>> {
                     : const SizedBox(),
                 onTap: () {
                   Navigator.pop(sheet);
-                  setState(() => _sort = name);
+                  _change(() => _sort = name);
                 },
               ),
           ]),
@@ -240,15 +292,18 @@ class _AdminListState<T> extends State<AdminList<T>> {
     ],
   );
 
-  void _filter(List<T> all) {
+  void _filter(AdminPage<T> all) {
     var budget = _budget;
     final amount = widget.campaignBudget;
     final highest = amount == null
         ? 0
-        : all.fold<int>(0, (n, item) {
-            final value = amount(item);
-            return n > value ? n : value;
-          });
+        : all.sum(
+            'highest',
+            (all) => all.fold(0, (n, item) {
+              final value = amount(item);
+              return n > value ? n : value;
+            }),
+          );
     final picked = {..._picked};
     showSheet(
       context,
@@ -274,7 +329,7 @@ class _AdminListState<T> extends State<AdminList<T>> {
               Expanded(
                 child: Btn('Clear', () {
                   Navigator.pop(sheet);
-                  setState(() {
+                  _change(() {
                     _picked.clear();
                     _budget = CampaignBudgetFilter.any;
                   });
@@ -283,7 +338,7 @@ class _AdminListState<T> extends State<AdminList<T>> {
               Expanded(
                 child: Btn(widget.filterAction, () {
                   Navigator.pop(sheet);
-                  setState(() {
+                  _change(() {
                     _picked.addAll(picked);
                     _budget = budget;
                   });
@@ -299,67 +354,100 @@ class _AdminListState<T> extends State<AdminList<T>> {
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    return LoadPage<List<T>>(
-      load: w.load,
-      placeholder: w.placeholder,
+    return LoadPage<AdminPage<T>>(
+      load: _pages.first,
+      placeholder: AdminPage.whole(w.placeholder),
       builder: (context, all, loader) {
-        final list = _pick(all, _picked);
-        final hasFilters = w.filters.isNotEmpty || w.campaignBudget != null;
-        final body = [
-          if (w.header != null) ...w.header!(context, all),
-          if (w.hint != null)
-            SearchField(
-              w.hint!,
-              onChanged: (v) => setState(() => _q = v),
-              button: hasFilters ? KIcons.filter : null,
-              onButton: hasFilters ? () => _filter(all) : null,
-            ),
-          if (w.chips.isNotEmpty)
-            ChipRow(
-              items: w.chips.keys.toList(),
-              value: _chip,
-              label: (s) => s,
-              onChanged: (s) => setState(() => _chip = s),
-            ),
-          if (w.sorts.isNotEmpty && list.isNotEmpty)
-            _order(context, list.length),
-          if (list.isEmpty)
-            NothingCard(w.what)
-          else if (w.cards)
-            MoreList(key: ValueKey('$_chip $_q $_sort'), [
-              for (final x in list) w.row(context, x),
-            ])
-          else
-            KCard([
-              MoreList(key: ValueKey('$_chip $_q $_sort'), [
-                for (final (i, x) in list.indexed)
-                  VStack(16, [
-                    if (w.group != null &&
-                        (i == 0 || w.group!(list[i - 1]) != w.group!(x)))
-                      KText(w.group!(x), b(12), color: context.k.muted),
-                    w.row(context, x),
-                  ]),
-              ]),
-            ]),
-        ];
-        if (w.wallet != null) {
-          return MoneyPage(
-            title: w.title,
-            action: w.action,
-            onRefresh: loader.load,
-            wallet: w.wallet!(context, all),
-            sheet: body,
-          );
-        }
-        return KPage(
-          title: w.title,
-          action: w.action,
-          onBack: () => goBack(context, '/a'),
-          onRefresh: loader.load,
-          footer: w.footer,
-          children: body,
+        _loader = loader;
+        return ListenableBuilder(
+          listenable: _pages,
+          builder: (context, _) => _page(context, all, loader),
         );
       },
+    );
+  }
+
+  Widget _page(
+    BuildContext context,
+    AdminPage<T> all,
+    Loader<AdminPage<T>> loader,
+  ) {
+    final w = widget;
+    final rows = _pages.rows(all);
+    final ready = _pages.ready;
+    // Until the API answers, those already here that fit are shown.
+    final list = all.whole || !ready
+        ? _pick(rows, _picked)
+        : _nothing
+        ? <T>[]
+        : rows;
+    final more = _pages.more && !_nothing ? _next : null;
+    final shown = ValueKey('$_chip $_q $_sort $_picked $_budget');
+    final hasFilters = w.filters.isNotEmpty || w.campaignBudget != null;
+    final body = [
+      if (w.header != null) ...w.header!(context, all),
+      if (w.hint != null)
+        SearchField(
+          w.hint!,
+          onChanged: (v) => _change(() => _q = v, typing: true),
+          button: hasFilters ? KIcons.filter : null,
+          onButton: hasFilters ? () => _filter(all) : null,
+        ),
+      if (w.chips.isNotEmpty)
+        ChipRow(
+          items: w.chips.keys.toList(),
+          value: _chip,
+          label: (s) => s,
+          onChanged: (s) => _change(() => _chip = s),
+        ),
+      if (w.sorts.isNotEmpty && list.isNotEmpty)
+        _order(context, all.whole || !ready ? list.length : all.total),
+      if (_pages.failed)
+        Center(
+          child: SmallBtn(
+            'That didn’t load. Try again',
+            () => _change(() {}),
+            kind: BtnKind.light,
+          ),
+        ),
+      if (list.isEmpty && !ready) ...[
+        if (!_pages.failed)
+          Center(child: KText('Looking…', r(14), color: context.k.muted)),
+      ] else if (list.isEmpty)
+        NothingCard(w.what)
+      else if (w.cards)
+        MoreList(key: shown, onMore: more, [
+          for (final x in list) w.row(context, x),
+        ])
+      else
+        KCard([
+          MoreList(key: shown, onMore: more, [
+            for (final (i, x) in list.indexed)
+              VStack(16, [
+                if (w.group != null &&
+                    (i == 0 || w.group!(list[i - 1]) != w.group!(x)))
+                  KText(w.group!(x), b(12), color: context.k.muted),
+                w.row(context, x),
+              ]),
+          ]),
+        ]),
+    ];
+    if (w.wallet != null) {
+      return MoneyPage(
+        title: w.title,
+        action: w.action,
+        onRefresh: loader.load,
+        wallet: w.wallet!(context, all),
+        sheet: body,
+      );
+    }
+    return KPage(
+      title: w.title,
+      action: w.action,
+      onBack: () => goBack(context, '/a'),
+      onRefresh: loader.load,
+      footer: w.footer,
+      children: body,
     );
   }
 }

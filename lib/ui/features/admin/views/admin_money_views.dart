@@ -44,6 +44,11 @@ class FundsView extends StatelessWidget {
     what: 'Projects',
     load: _repo(context).funds,
     placeholder: SampleAdmin.funds,
+    asks: const {
+      'Held': {'stage': 'held'},
+      'Released': {'stage': 'released'},
+      'Disputed': {'stage': 'disputed'},
+    },
     chips: {
       'Held': (f) =>
           f.stage == FundStage.waiting || f.stage == FundStage.progress,
@@ -62,8 +67,10 @@ class FundsView extends StatelessWidget {
             : f.closed,
     },
     wallet: (context, all) {
-      int of(FundStage s) =>
-          _sum(all.where((f) => f.stage == s).map((f) => f.amount));
+      int of(FundStage s) => all.sum(
+        s.name,
+        (all) => _sum(all.where((f) => f.stage == s).map((f) => f.amount)),
+      );
       return [
         BalanceBlock(
           'Held by Krietas now',
@@ -105,7 +112,7 @@ class FundView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdminOne<ProjectFund>(
-    load: _repo(context).funds,
+    load: () async => [?await _repo(context).oneFund(id)],
     placeholder: SampleAdmin.funds.first,
     find: (f) => f.id == id,
     builder: (context, f, _) {
@@ -275,7 +282,13 @@ class FundReleasedView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdminOne<ProjectFund>(
-    load: _repo(context).funds,
+    load: () async {
+      final repo = _repo(context);
+      return [
+        ?await repo.oneFund(id),
+        ...await repo.funds((ask: const {'stage': 'waiting'}, page: 1)),
+      ];
+    },
     placeholder: SampleAdmin.funds.first,
     find: (f) => f.id == id,
     builder: (context, f, all) {
@@ -329,6 +342,11 @@ class PayoutsView extends StatelessWidget {
     what: 'Withdrawals',
     load: _repo(context).payouts,
     placeholder: SampleAdmin.payouts,
+    asks: const {
+      'Pending': {'status': 'pending'},
+      'Paid': {'status': 'done'},
+      'Rejected': {'status': 'failed'},
+    },
     chips: {
       'Pending': (p) => p.status == MoveStatus.pending,
       'Paid': (p) => p.status == MoveStatus.done,
@@ -337,11 +355,16 @@ class PayoutsView extends StatelessWidget {
     },
     group: (p) => p.day,
     wallet: (context, all) {
-      final open = all.where((p) => p.status == MoveStatus.pending);
+      Iterable<PayoutRequest> open(List<PayoutRequest> all) =>
+          all.where((p) => p.status == MoveStatus.pending);
+      final waiting = all.sum('waiting', (all) => open(all).length);
       return [
         BalanceBlock(
           'Waiting for you',
-          _sum(open.map((p) => p.amount)),
+          all.sum(
+            'waiting_amount',
+            (all) => _sum(open(all).map((p) => p.amount)),
+          ),
           size: 40,
         ),
         Row(
@@ -349,7 +372,7 @@ class PayoutsView extends StatelessWidget {
           children: [
             WalletTile(
               KIcons.clock,
-              open.length == 1 ? '1 request' : '${open.length} requests',
+              waiting == 1 ? '1 request' : '$waiting requests',
               'To review',
             ),
             WalletTile(
@@ -400,7 +423,7 @@ class PayoutView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdminOne<PayoutRequest>(
-    load: _repo(context).payouts,
+    load: () async => [?await _repo(context).onePayout(id)],
     placeholder: SampleAdmin.payouts.first,
     find: (p) => p.id == id,
     builder: (context, p, _) {
@@ -594,7 +617,13 @@ class PayoutSentView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdminOne<PayoutRequest>(
-    load: _repo(context).payouts,
+    load: () async {
+      final repo = _repo(context);
+      return [
+        ?await repo.onePayout(id),
+        ...await repo.payouts((ask: const {'status': 'pending'}, page: 1)),
+      ];
+    },
     placeholder: SampleAdmin.payouts.first,
     find: (p) => p.id == id,
     builder: (context, p, all) {
@@ -650,20 +679,37 @@ class PlatformMovesView extends StatelessWidget {
   Widget build(BuildContext context) => AdminList<PlatformMove>(
     title: 'Transactions',
     what: 'Transactions',
-    load: () async {
+    load: (search) async {
       // The figures on top come with the list.
       final repo = _repo(context);
-      try {
-        _figures.value = await repo.numbers();
-      } on Exception {
-        // The list is what matters here.
+      if (_figures.value == null || search.ask.isEmpty && search.page == 1) {
+        try {
+          _figures.value = await repo.numbers();
+        } on Exception {
+          // The list is what matters here.
+        }
       }
-      return repo.moves();
+      return repo.moves(search);
     },
     placeholder: SampleAdmin.moves,
     hint: 'User, campaign, phone or reference',
     text: (m) => '${m.name} ${m.campaign} ${m.phone} ${m.id}',
     group: (m) => m.day,
+    asks: const {
+      'Completed': {'status': 'done'},
+      'Pending': {'status': 'pending'},
+      'Failed': {'status': 'failed'},
+      'Funding': {'kind': 'funding'},
+      'Payouts': {'kind': 'payout'},
+      'Badges': {'kind': 'badge'},
+      'Create and earn': {'kind': 'earn'},
+      'M-Pesa': {'network': 'mpesa'},
+      'Mixx': {'network': 'mixx'},
+      'Airtel': {'network': 'airtel'},
+      'Today': {'days': 1},
+      'This week': {'days': 7},
+      'This month': {'days': 31},
+    },
     chips: {
       'All': (_) => true,
       'Completed': (m) => m.status == MoveStatus.done,
@@ -693,7 +739,22 @@ class PlatformMovesView extends StatelessWidget {
     action: RoundBtn(
       KIcons.download,
       () async {
-        final moves = await _repo(context).moves();
+        final repo = _repo(context);
+        final moves = <PlatformMove>[];
+        try {
+          for (var page = 1; ; page++) {
+            final next = await repo.moves((
+              ask: const {'limit': 100},
+              page: page,
+            ));
+            moves.addAll(next);
+            if (!next.more) break;
+          }
+        } on Exception {
+          // Half a statement would look like all of it.
+          if (context.mounted) toast(context, 'That didn’t load. Try again.');
+          return;
+        }
         if (!context.mounted) return;
         await savePdf(
           context,
@@ -1014,13 +1075,15 @@ class _PlatformEarningsViewState extends State<PlatformEarningsView> {
   ) => LoadPage<(PlatformNumbers, List<PlatformMove>)>(
     load: () async {
       final repo = _repo(context);
-      final numbers = repo.numbers(), moves = repo.moves();
-      await Future.wait([numbers, moves]);
-      final n = await numbers;
+      final n = await repo.numbers();
       if (n.earnings.isEmpty) {
         throw const ApiException('The earnings didn’t load.');
       }
-      return (n, await moves);
+      final moves = await Future.wait([
+        for (final x in n.latest)
+          if (x.moveId case final id?) repo.oneMove(id),
+      ]);
+      return (n, moves.nonNulls.toList());
     },
     placeholder: (SampleNumbers.platform, SampleAdmin.moves),
     builder: (context, v, loader) {

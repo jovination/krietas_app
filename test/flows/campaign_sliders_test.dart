@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:krietas/data/repositories/sample_repositories.dart';
+import 'package:krietas/domain/models/admin_page.dart';
 import 'package:krietas/domain/models/brand.dart';
 import 'package:krietas/domain/models/models.dart';
 import 'package:krietas/ui/core/widgets/pill_slider.dart';
@@ -96,20 +97,25 @@ class _BoundaryCampaigns extends SampleRepositories {
   _BoundaryCampaigns() : super(delay: Duration.zero);
 
   @override
-  Future<List<BrandCampaign>> allCampaigns() async {
-    final sample = (await super.allCampaigns()).first;
-    return [
+  Future<AdminPage<AnyCampaign>> campaigns([
+    AdminSearch search = everything,
+  ]) async {
+    final sample = (await super.campaigns()).first.hire!;
+    return AdminPage.whole([
       for (final max in [400000, 400001, 1400000])
-        BrandCampaign(
-          id: 'case$max',
-          stage: CampaignStage.open,
-          campaign: sample.campaign.copyWith(
-            title: 'Budget case $max',
-            min: 50000,
-            max: max,
+        (
+          hire: BrandCampaign(
+            id: 'case$max',
+            stage: CampaignStage.open,
+            campaign: sample.campaign.copyWith(
+              title: 'Budget case $max',
+              min: 50000,
+              max: max,
+            ),
           ),
+          earn: null,
         ),
-    ];
+    ]);
   }
 }
 

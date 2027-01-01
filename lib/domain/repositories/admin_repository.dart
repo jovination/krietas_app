@@ -1,11 +1,16 @@
 import '../models/admin.dart';
 import '../models/admin_numbers.dart';
+import '../models/admin_page.dart';
 import '../models/brand.dart';
 import '../models/models.dart';
 
 /// What the Krietas team can read and decide.
 abstract interface class AdminRepository {
-  Future<List<AdminUser>> users();
+  /// Long lists come a page at a time, searched by the API.
+  Future<AdminPage<AdminUser>> users([AdminSearch search = everything]);
+
+  /// What creators make, to pick from.
+  Future<List<String>> topics();
 
   /// One account with its money and social accounts.
   Future<AdminUser?> user(String id);
@@ -13,29 +18,39 @@ abstract interface class AdminRepository {
   Future<void> syncSocial(AdminUser user, Platform platform);
   Future<void> saveUser(AdminUser user);
   Future<void> deleteUser(String id);
-  Future<List<IdentityCheck>> checks();
+  Future<AdminPage<IdentityCheck>> checks([AdminSearch search = everything]);
+
+  /// The newest check of this person.
+  Future<IdentityCheck?> oneCheck(String userId);
   Future<void> decideCheck(
     IdentityCheck check, {
     required bool approve,
     String reason = '',
   });
   Future<void> deleteCheck(IdentityCheck check);
-  Future<List<BrandCampaign>> allCampaigns();
+  Future<AdminPage<AnyCampaign>> campaigns([AdminSearch search = everything]);
+  Future<BrandCampaign?> oneCampaign(String id);
   Future<void> decideCampaign(BrandCampaign campaign, CampaignStage stage);
-  Future<List<AdminApplication>> applications();
+  Future<AdminPage<AdminApplication>> applications([
+    AdminSearch search = everything,
+  ]);
   Future<void> saveApplication(AdminApplication application);
-  Future<List<ProjectFund>> funds();
+  Future<AdminPage<ProjectFund>> funds([AdminSearch search = everything]);
+  Future<ProjectFund?> oneFund(String id);
   Future<void> saveFund(ProjectFund fund);
-  Future<List<PayoutRequest>> payouts();
+  Future<AdminPage<PayoutRequest>> payouts([AdminSearch search = everything]);
+  Future<PayoutRequest?> onePayout(String id);
 
   /// Sends the money with Snippe, or rejects it with a reason.
   Future<void> savePayout(PayoutRequest payout, {String reason = ''});
 
   /// The team paid outside of Snippe.
   Future<void> markPaid(PayoutRequest payout, String reference, String note);
-  Future<List<PlatformMove>> moves();
+  Future<AdminPage<PlatformMove>> moves([AdminSearch search = everything]);
+  Future<PlatformMove?> oneMove(String id);
   Future<void> deleteMove(String id);
-  Future<List<Report>> reports();
+  Future<AdminPage<Report>> reports([AdminSearch search = everything]);
+  Future<Report?> oneReport(String id);
   Future<void> saveReport(Report report);
   Future<List<ContactNote>> contactNotes();
   Future<void> saveContactNote(ContactNote note);
@@ -68,6 +83,7 @@ abstract interface class AdminRepository {
   });
 
   // Figures
+  Future<AdminWaiting> waiting();
   Future<PlatformNumbers> numbers();
   Future<ReferralNumbers> referralNumbers();
   Future<void> decideReward(

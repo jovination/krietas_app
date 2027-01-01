@@ -14,7 +14,9 @@ void main() {
   test(
     'money of Krietas itself shows its logo, a person their photo',
     () async {
-      Map<String, Object?> move(String user, String name) => {
+      Map<String, Object?> move(String user, String name, [String? photo]) => {
+        'photo_url': ?photo,
+        'by_krietas': user == 'team',
         'id': 'm-$user',
         'user_id': user,
         'user_name': name,
@@ -29,19 +31,12 @@ void main() {
           MemoryTokenStore((access: 'a', refresh: 'r')),
           client: MockClient((r) async {
             final path = r.url.path.replaceFirst('/api/v1', '');
-            final brand = r.url.queryParameters['user_type'] == 'brand';
             final items = switch (path) {
-              '/admin/users' when brand => [
-                {'user_id': 'azania', 'logo_url': 'https://x.test/a.png'},
-              ],
-              // A brand that is called the same is not Krietas.
-              '/admin/users' => [
-                {'user_id': 'other', 'avatar_url': 'https://x.test/o.png'},
-              ],
-              '/admin/transactions' => [
+              '/admin/lists/transactions' => [
                 move('team', 'Krietas'),
-                move('azania', 'Azania Foods'),
-                move('other', 'Krietas'),
+                move('azania', 'Azania Foods', 'https://x.test/a.png'),
+                // A brand that is called the same is not Krietas.
+                move('other', 'Krietas', 'https://x.test/o.png'),
                 move('gone', 'Closed'),
               ],
               _ => <Object>[],

@@ -710,7 +710,7 @@ class ActivityLogView extends StatelessWidget {
   Widget build(BuildContext context) => AdminList<LogEntry>(
     title: 'Activity log',
     what: 'Activity',
-    load: context.read<AdminRepository>().activityLog,
+    load: (_) => context.read<AdminRepository>().activityLog(),
     placeholder: SampleNumbers.log,
     chips: {
       'All': (_) => true,

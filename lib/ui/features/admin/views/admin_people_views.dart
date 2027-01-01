@@ -8,63 +8,44 @@ import 'package:provider/provider.dart';
 import '../../../../app/public_website.dart';
 import '../../../../data/services/sample_admin.dart';
 import '../../../../data/services/sample_admin_numbers.dart';
-import '../../../../data/services/sample_earn.dart';
 import '../../../../domain/models/admin.dart';
 import '../../../../domain/models/admin_numbers.dart';
+import '../../../../domain/models/admin_page.dart';
 import '../../../../domain/models/brand.dart';
 import '../../../../domain/models/earn.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/admin_repository.dart';
-import '../../../../domain/repositories/earn_repository.dart';
 import '../../../core/kit.dart';
 import '../../account/views/verification_views.dart';
 import '../../brand/views/manage_views.dart';
 import '../../earn/views/earn_campaign_views.dart';
 import '../../earn/widgets/earn_parts.dart';
 import '../../money/views/money_views.dart';
+import '../view_models/pages.dart';
 import 'admin_kit.dart';
 import 'admin_numbers_views.dart';
 
 AdminRepository _repo(BuildContext c) => c.read<AdminRepository>();
 
-typedef _Board = ({
-  List<IdentityCheck> checks,
-  List<BrandCampaign> campaigns,
-  List<ProjectFund> funds,
-  List<PayoutRequest> payouts,
-  List<Report> reports,
-  EarnBoard earn,
-  PlatformNumbers numbers,
-});
+/// What is left after a decision. Null when it didn't load: the decision counts.
+Future<AdminWaiting?> _stillWaiting(BuildContext context) async {
+  try {
+    return await _repo(context).waiting();
+  } on Exception {
+    return null;
+  }
+}
+
+typedef _Board = ({AdminWaiting waiting, PlatformNumbers numbers});
 
 class AdminHomeView extends StatelessWidget {
   const AdminHomeView({super.key});
 
-  Future<_Board> Function() _load(AdminRepository r0, EarnRepository earn) =>
-      () async {
-        final checks = r0.checks(), campaigns = r0.allCampaigns();
-        final funds = r0.funds(), payouts = r0.payouts();
-        final reports = r0.reports(), board = earnBoard(earn)();
-        final numbers = r0.numbers();
-        await Future.wait<Object>([
-          checks,
-          campaigns,
-          funds,
-          payouts,
-          reports,
-          board,
-          numbers,
-        ]);
-        return (
-          checks: await checks,
-          campaigns: await campaigns,
-          funds: await funds,
-          payouts: await payouts,
-          reports: await reports,
-          earn: await board,
-          numbers: await numbers,
-        );
-      };
+  Future<_Board> Function() _load(AdminRepository repo) => () async {
+    final waiting = repo.waiting(), numbers = repo.numbers();
+    await Future.wait<Object>([waiting, numbers]);
+    return (waiting: await waiting, numbers: await numbers);
+  };
 
   @override
   Widget build(BuildContext context) => TabPage(
@@ -72,63 +53,46 @@ class AdminHomeView extends StatelessWidget {
     index: 1,
     child: LoadPage<_Board>(
       keep: true,
-      load: _load(_repo(context), context.read()),
+      load: _load(_repo(context)),
       placeholder: (
-        checks: SampleAdmin.checks,
-        campaigns: SampleAdmin.campaigns,
-        funds: SampleAdmin.funds,
-        payouts: SampleAdmin.payouts,
-        reports: SampleAdmin.reports,
-        earn: (campaigns: SampleEarn.campaigns, videos: SampleEarn.videos),
+        waiting: SampleNumbers.waiting,
         numbers: SampleNumbers.platform,
       ),
       builder: (context, v, loader) {
-        final n = v.numbers;
-        final checks = v.checks.where((c) => c.kyc == Kyc.review).toList();
-        final campaigns = v.campaigns
-            .where((c) => c.stage == CampaignStage.review)
-            .length;
-        final funds = v.funds.where((f) => f.stage == FundStage.waiting);
-        final payouts = v.payouts.where((p) => p.status == MoveStatus.pending);
-        final reports = v.reports
-            .where((x) => x.stage == ReportStage.open)
-            .length;
-        String sum(Iterable<int> x) => tsh(x.fold(0, (a, b) => a + b));
+        final (waiting: w, numbers: n) = v;
         final rows = [
-          if (checks.isNotEmpty)
+          if (w.checks > 0)
             (
               KIcons.shieldTick,
               'Verifications',
-              checks.length == 1
-                  ? '1 person waiting'
-                  : '${checks.length} people waiting',
+              w.checks == 1 ? '1 person waiting' : '${w.checks} people waiting',
               '/a/reviews',
             ),
-          if (campaigns > 0)
+          if (w.campaigns > 0)
             (
               KIcons.folder,
               'Campaigns',
-              '$campaigns to approve, creators are waiting',
+              '${w.campaigns} to approve, creators are waiting',
               '/a/campaigns',
             ),
-          if (earnWaiting(v.earn) case final waiting?)
+          if (earnWaiting(w.earnCampaigns, w.earnVideos) case final waiting?)
             (KIcons.camera, 'Create and earn', waiting, '/a/earn'),
-          if (funds.isNotEmpty)
+          if (w.funds > 0)
             (
               KIcons.wallet,
               'Project funds',
-              '${funds.length} to release · ${sum(funds.map((f) => f.amount))}',
+              '${w.funds} to release · ${tsh(w.fundsAmount)}',
               '/a/funds',
             ),
-          if (payouts.isNotEmpty)
+          if (w.payouts > 0)
             (
               KIcons.moneySend,
               'Withdrawals',
-              '${payouts.length} to approve · ${sum(payouts.map((p) => p.amount))}',
+              '${w.payouts} to approve · ${tsh(w.payoutsAmount)}',
               '/a/withdrawals',
             ),
-          if (reports > 0)
-            (KIcons.flag, 'Reports', '$reports open', '/a/reports'),
+          if (w.reports > 0)
+            (KIcons.flag, 'Reports', '${w.reports} open', '/a/reports'),
         ];
         return KPage(
           glow: true,
@@ -223,8 +187,7 @@ class AdminHomeView extends StatelessWidget {
                     children: [
                       IconDot(icon, iconSize: 22),
                       Expanded(child: TitleSub(title, sub, subSize: 13)),
-                      if (to == '/a/reviews')
-                        Faces([for (final c in checks.take(2)) c.photo]),
+                      if (to == '/a/reviews') Faces(w.checkFaces),
                       const KIcon(KIcons.chevronRight, size: 20),
                     ],
                   ),
@@ -510,6 +473,15 @@ class UsersView extends StatelessWidget {
       },
       'Newest': (a, z) =>
           (z.joined ?? DateTime(0)).compareTo(a.joined ?? DateTime(0)),
+    },
+    asks: const {
+      'Creators': {'role': 'creator'},
+      'Brands': {'role': 'brand'},
+      'Suspended': {'suspended': true},
+      'Active': {'suspended': false},
+      'Verified': {'verification': 'verified'},
+      'Waiting': {'verification': 'waiting'},
+      'Newest': {'sort': 'newest'},
     },
     filterAction: 'Show users',
     filters: {
@@ -983,7 +955,10 @@ StatusBadge _checkBadge(Kyc k) => switch (k) {
 };
 
 class ChecksView extends StatelessWidget {
-  const ChecksView({super.key});
+  ChecksView({super.key});
+
+  /// The newest who wait. They stay above the list while others are looked at.
+  final _newest = ValueNotifier<List<IdentityCheck>>(const []);
 
   @override
   Widget build(BuildContext context) => AdminList<IdentityCheck>(
@@ -993,6 +968,11 @@ class ChecksView extends StatelessWidget {
     placeholder: SampleAdmin.checks,
     hint: 'Search name, email or document',
     text: (c) => '${c.name} ${c.number} ${c.contact.first.$2}',
+    asks: const {
+      'Pending': {'status': 'pending'},
+      'Verified': {'status': 'verified'},
+      'Rejected': {'status': 'rejected'},
+    },
     chips: {
       'Pending': (c) => c.kyc == Kyc.review,
       'Verified': (c) => c.kyc == Kyc.approved,
@@ -1001,13 +981,18 @@ class ChecksView extends StatelessWidget {
     },
     group: (c) => c.day,
     header: (context, all) {
-      final waiting = all.where((c) => c.kyc == Kyc.review).toList();
+      int n(Kyc kyc, String name) =>
+          all.sum(name, (all) => all.where((c) => c.kyc == kyc).length);
+      final waiting = n(Kyc.review, 'pending');
+      final here = all.where((c) => c.kyc == Kyc.review).toList();
+      if (here.isNotEmpty || waiting == 0) _newest.value = here;
+      final faces = _newest.value;
       return [
         KCard(
           color: Brand.green,
-          onTap: waiting.isEmpty
+          onTap: faces.isEmpty
               ? null
-              : () => context.push('/a/reviews/${waiting.first.userId}'),
+              : () => context.push('/a/reviews/${faces.first.userId}'),
           [
             Row(
               children: [
@@ -1018,9 +1003,7 @@ class ChecksView extends StatelessWidget {
                     children: [
                       KText('Waiting for review', m(14), color: Colors.black),
                       KText(
-                        waiting.length == 1
-                            ? '1 person'
-                            : '${waiting.length} people',
+                        waiting == 1 ? '1 person' : '$waiting people',
                         h(40),
                         color: Colors.black,
                       ),
@@ -1028,7 +1011,7 @@ class ChecksView extends StatelessWidget {
                   ),
                 ),
                 Faces([
-                  for (final c in waiting.take(3)) c.photo,
+                  for (final c in faces.take(3)) c.photo,
                 ], ring: Colors.white),
               ],
             ),
@@ -1039,13 +1022,11 @@ class ChecksView extends StatelessWidget {
             'Verified',
             isSample(context)
                 ? '1,846'
-                : groupDigits(all.where((c) => c.kyc == Kyc.approved).length),
+                : groupDigits(n(Kyc.approved, 'verified')),
           ),
           (
             'Rejected',
-            isSample(context)
-                ? '92'
-                : groupDigits(all.where((c) => c.kyc == Kyc.declined).length),
+            isSample(context) ? '92' : groupDigits(n(Kyc.declined, 'rejected')),
           ),
         ]),
       ];
@@ -1110,10 +1091,10 @@ class _CheckViewState extends State<CheckView> {
 
   @override
   Widget build(BuildContext context) => AdminOne<IdentityCheck>(
-    load: _repo(context).checks,
+    load: () async => [?await _repo(context).oneCheck(widget.id)],
     placeholder: SampleAdmin.checks.first,
     find: (c) => c.userId == widget.id,
-    builder: (context, c, all) {
+    builder: (context, c, _) {
       final open = c.kyc == Kyc.review;
       final kind = c.brand ? 'Brand' : 'Creator';
       return KPage(
@@ -1137,9 +1118,7 @@ class _CheckViewState extends State<CheckView> {
                     kind: BtnKind.danger,
                   ),
                 ),
-                Expanded(
-                  child: Btn('Approve', () => _approve(context, c, all)),
-                ),
+                Expanded(child: Btn('Approve', () => _approve(context, c))),
               ],
             ),
         ],
@@ -1217,11 +1196,7 @@ class _CheckViewState extends State<CheckView> {
     },
   );
 
-  Future<void> _approve(
-    BuildContext context,
-    IdentityCheck c,
-    List<IdentityCheck> all,
-  ) async {
+  Future<void> _approve(BuildContext context, IdentityCheck c) async {
     final yes = await confirm(
       context,
       title: 'Approve ${c.name}?',
@@ -1233,16 +1208,18 @@ class _CheckViewState extends State<CheckView> {
     if (!yes || !context.mounted) return;
     final done = await worked(_repo(context).decideCheck(c, approve: true));
     if (!done || !context.mounted) return;
-    final left = all.where((x) => x.kyc == Kyc.review).length - 1;
+    final left = (await _stillWaiting(context))?.checks;
+    if (!context.mounted) return;
     await showDone(
       context,
       title: '${c.name} is verified',
       sub:
-          '${c.brand ? '${c.name} can post campaigns now.' : '${c.name} can withdraw now.'} ${left == 0
-              ? 'Nobody else is waiting.'
-              : left == 1
-              ? '1 person is still waiting.'
-              : '$left people are still waiting.'}',
+          '${c.brand ? '${c.name} can post campaigns now.' : '${c.name} can withdraw now.'}${switch (left) {
+            null => '',
+            0 => ' Nobody else is waiting.',
+            1 => ' 1 person is still waiting.',
+            _ => ' $left people are still waiting.',
+          }}',
       action: 'See who is waiting',
       onAction: () => context.go('/a/reviews'),
     );
@@ -1296,10 +1273,7 @@ class _CheckViewState extends State<CheckView> {
       ]);
 }
 
-/// A hire campaign or one from Create and earn.
-typedef _AnyCampaign = ({BrandCampaign? hire, EarnCampaign? earn});
-
-extension on _AnyCampaign {
+extension on AnyCampaign {
   String get title => hire?.campaign.title ?? earn!.title;
   String get brand => hire?.campaign.brand.name ?? earn!.brand.name;
   String get photo => hire?.campaign.photo ?? earn!.photo;
@@ -1316,22 +1290,13 @@ extension on _AnyCampaign {
 class AdminCampaignsView extends StatelessWidget {
   const AdminCampaignsView({super.key});
 
-  static Future<List<_AnyCampaign>> Function() _load(
-    AdminRepository admin,
-    EarnRepository earn,
-  ) =>
-      () async => [
-        for (final c in await admin.allCampaigns()) (hire: c, earn: null),
-        for (final c in await earn.earnCampaigns())
-          // A brand's draft is its own business.
-          if (c.stage != EarnStage.draft || c.byKrietas) (hire: null, earn: c),
-      ];
+  static const _categories = ['Food', 'Tech', 'Beauty', 'Travel', 'Fashion'];
 
   @override
-  Widget build(BuildContext context) => AdminList<_AnyCampaign>(
+  Widget build(BuildContext context) => AdminList<AnyCampaign>(
     title: 'Campaigns',
     what: 'Campaigns',
-    load: _load(_repo(context), context.read()),
+    load: _repo(context).campaigns,
     placeholder: [for (final c in SampleAdmin.campaigns) (hire: c, earn: null)],
     hint: 'Search campaigns or brands',
     text: (c) => '${c.title} ${c.brand}',
@@ -1352,14 +1317,21 @@ class AdminCampaignsView extends StatelessWidget {
     filters: {
       'Category': [
         anyOf('All'),
-        for (final x in const ['Food', 'Tech', 'Beauty', 'Travel', 'Fashion'])
-          only(x, (c) => c.about(x)),
+        for (final x in _categories) only(x, (c) => c.about(x)),
       ],
       'Platform': [
         anyOf('Any'),
         for (final p in Platform.values)
           only(p.label, (c) => c.platforms.contains(p)),
       ],
+    },
+    asks: {
+      'Create and earn': const {'kind': 'earn'},
+      'In review': const {'stage': 'review'},
+      'Open': const {'stage': 'open'},
+      'Closed': const {'stage': 'closed'},
+      for (final x in _categories) x: {'topic': x},
+      for (final p in Platform.values) p.label: {'platform': p.name},
     },
     campaignBudget: (c) => c.budget,
     row: (context, c) => StatusCard(
@@ -1388,7 +1360,7 @@ class CampaignReviewView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdminOne<BrandCampaign>(
-    load: _repo(context).allCampaigns,
+    load: () async => [?await _repo(context).oneCampaign(id)],
     placeholder: SampleAdmin.campaigns.first,
     find: (c) => c.id == id,
     builder: (context, c, all) {
@@ -1431,20 +1403,18 @@ class CampaignReviewView extends StatelessWidget {
                   child: Btn('Approve', () async {
                     await _repo(context).decideCampaign(c, CampaignStage.open);
                     if (!context.mounted) return;
-                    final left =
-                        all
-                            .where((a) => a.stage == CampaignStage.review)
-                            .length -
-                        1;
+                    final left = (await _stillWaiting(context))?.campaigns;
+                    if (!context.mounted) return;
                     await showDone(
                       context,
                       title: '${x.title} is live',
                       sub:
-                          'Creators can apply now. ${left == 0
-                              ? 'Nothing else is waiting.'
-                              : left == 1
-                              ? '1 campaign is still waiting.'
-                              : '$left campaigns are still waiting.'}',
+                          'Creators can apply now.${switch (left) {
+                            null => '',
+                            0 => ' Nothing else is waiting.',
+                            1 => ' 1 campaign is still waiting.',
+                            _ => ' $left campaigns are still waiting.',
+                          }}',
                       action: 'See what is waiting',
                       onAction: () => context.go('/a/campaigns'),
                     );
@@ -1513,6 +1483,15 @@ class AdminApplicationsView extends StatelessWidget {
       'Pending': (a) => a.stage == ProposalStage.pending,
       'Accepted': (a) => a.stage == ProposalStage.accepted,
       'Rejected': (a) => a.stage == ProposalStage.rejected,
+    },
+    asks: const {
+      'Pending': {'status': 'PENDING'},
+      'Accepted': {'status': 'ACCEPTED'},
+      'Rejected': {'status': 'REJECTED'},
+      'Verified only': {'verified': true},
+      'Today': {'today': true},
+      'Lowest first': {'sort': 'lowest'},
+      'Highest first': {'sort': 'highest'},
     },
     filterAction: 'Show applications',
     filters: {
@@ -1589,13 +1568,17 @@ class AdminWorkView extends StatelessWidget {
   Widget build(BuildContext context) => AdminList<ProjectFund>(
     title: 'Deliverables',
     what: 'Work',
-    load: () async => (await _repo(
-      context,
-    ).funds()).where((f) => f.work != JobStatus.accepted).toList(),
+    load: _repo(context).funds,
     placeholder: SampleAdmin.funds,
     cards: true,
+    asks: const {
+      'All': {'work': 'any'},
+      'Submitted': {'work': 'SUBMITTED'},
+      'Revision': {'work': 'REVISION_REQUESTED'},
+      'Approved': {'work': 'APPROVED'},
+    },
     chips: {
-      'All': (_) => true,
+      'All': (f) => f.work != JobStatus.accepted,
       'Submitted': (f) => f.work == JobStatus.review,
       'Revision': (f) => f.work == JobStatus.revision,
       'Approved': (f) => f.work == JobStatus.approved,
@@ -1636,6 +1619,12 @@ class ReportsView extends StatelessWidget {
     load: _repo(context).reports,
     placeholder: SampleAdmin.reports,
     group: (x) => x.day,
+    asks: const {
+      'Open': {'status': 'open'},
+      'Reviewing': {'status': 'reviewing'},
+      'Resolved': {'status': 'resolved'},
+      'Dismissed': {'status': 'dismissed'},
+    },
     chips: {
       'Open': (x) => x.stage == ReportStage.open,
       'Reviewing': (x) => x.stage == ReportStage.reviewing,
@@ -1643,7 +1632,8 @@ class ReportsView extends StatelessWidget {
       'Dismissed': (x) => x.stage == ReportStage.dismissed,
     },
     header: (context, all) {
-      int n(ReportStage s) => all.where((x) => x.stage == s).length;
+      int n(ReportStage s) =>
+          all.sum(s.name, (all) => all.where((x) => x.stage == s).length);
       return [
         NumberCards(hot: true, [
           ('Open', '${n(ReportStage.open)}'),
@@ -1673,7 +1663,7 @@ class ReportView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AdminOne<Report>(
-    load: _repo(context).reports,
+    load: () async => [?await _repo(context).oneReport(id)],
     placeholder: SampleAdmin.reports.first,
     find: (x) => x.id == id,
     builder: (context, x, _) {
@@ -1733,12 +1723,10 @@ class ReportView extends StatelessWidget {
   Future<void> _stop(BuildContext context, Report x) async {
     final repo = _repo(context);
     if (x.userId != null) {
-      final u = (await repo.users()).where((u) => u.id == x.userId).firstOrNull;
+      final u = await repo.user(x.userId!);
       if (u != null && context.mounted) await suspendUser(context, u);
     } else {
-      final c = (await repo.allCampaigns())
-          .where((c) => c.id == x.campaignId)
-          .firstOrNull;
+      final c = await repo.oneCampaign(x.campaignId!);
       if (c != null && context.mounted) await closeCampaign(context, c);
     }
   }
@@ -1814,7 +1802,7 @@ class ContactNotesView extends StatelessWidget {
   Widget build(BuildContext context) => AdminList<ContactNote>(
     title: 'Contact messages',
     what: 'Messages',
-    load: _repo(context).contactNotes,
+    load: (_) => _repo(context).contactNotes(),
     placeholder: SampleAdmin.notes,
     cards: true,
     chips: {
@@ -1934,6 +1922,47 @@ class _AdminDiscoverViewState extends State<AdminDiscoverView> {
   static const _sorts = ['Trust score', 'Followers', 'ER'];
   String _topic = _all, _sort = _sorts.first, _q = '';
 
+  late final _pages = Pages<AdminUser>(_load, _ask);
+  Loader<(AdminPage<AdminUser>, List<String>)>? _loader;
+
+  Map<String, Object> _ask() => {
+    'role': 'creator',
+    'suspended': false,
+    'sort': switch (_sort) {
+      'Followers' => 'followers',
+      'ER' => 'engagement',
+      _ => 'trust',
+    },
+    if (_topic != _all) 'topic': _topic,
+    if (_q.isNotEmpty) 'search': _q,
+  };
+
+  Future<List<AdminUser>> _load(AdminSearch search) =>
+      _repo(context).users(search);
+
+  Future<(AdminPage<AdminUser>, List<String>)> _first() async {
+    final topics = _repo(context).topics();
+    final page = _pages.first();
+    await Future.wait<Object>([topics, page]);
+    return (await page, await topics);
+  }
+
+  void _change(VoidCallback change, {bool typing = false}) {
+    setState(change);
+    if (_loader case final loader?) _pages.look(loader.load, typing: typing);
+  }
+
+  Future<void> _next() async {
+    final done = await _pages.next();
+    if (!done && mounted) toast(context, 'That didn’t load. Try again.');
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
   int _order(AdminUser a, AdminUser z) => switch (_sort) {
     'Followers' => z.followers.compareTo(a.followers),
     'ER' => z.er.compareTo(a.er),
@@ -1948,59 +1977,86 @@ class _AdminDiscoverViewState extends State<AdminDiscoverView> {
     'Sort by',
     (sheet) => ChipWrap(_sorts, (s) => s == _sort, (s) {
       Navigator.pop(sheet);
-      setState(() => _sort = s);
+      _change(() => _sort = s);
     }),
   );
 
   /// Looks like the Discover page of creators. The star features someone.
   @override
-  Widget build(BuildContext context) => LoadPage(
-    quick: true,
-    load: _repo(context).users,
-    placeholder: SampleAdmin.users,
-    builder: (context, all, loader) {
-      final creators = all.where((u) => !u.brand && !u.suspended).toList();
-      final topics = {for (final u in creators) ...u.topics}.toList()..sort();
-      final topic = topics.contains(_topic) ? _topic : _all;
-      final q = _q.toLowerCase();
-      final shown =
-          creators
-              .where((u) => topic == _all || u.topics.contains(topic))
-              .where((u) => '${u.name} ${u.username}'.toLowerCase().contains(q))
-              .toList()
-            ..sort(_order);
-      return KPage(
-        title: 'Discover',
-        glow: true,
-        onBack: () => goBack(context, '/a'),
-        onRefresh: loader.load,
-        children: [
-          SearchField(
-            'Search creators',
-            onChanged: (v) => setState(() => _q = v.trim()),
-            button: KIcons.filter,
-            buttonLabel: 'Sort creators',
-            onButton: _filter,
-          ),
-          if (topics.length > 1)
-            ChipRow(
-              items: [_all, ...topics],
-              value: topic,
-              label: (s) => s,
-              onChanged: (s) => setState(() => _topic = s),
-            ),
-          if (shown.isEmpty)
-            const NothingCard('Creators')
-          else
-            CoverGrid(
-              key: ValueKey((topic, _sort, _q)),
-              shown.length,
-              (i, height) => _tile(shown[i], height),
-            ),
-        ],
+  Widget build(BuildContext context) =>
+      LoadPage<(AdminPage<AdminUser>, List<String>)>(
+        quick: true,
+        load: _first,
+        placeholder: (AdminPage.whole(SampleAdmin.users), const []),
+        builder: (context, v, loader) {
+          _loader = loader;
+          return ListenableBuilder(
+            listenable: _pages,
+            builder: (context, _) => _page(context, v.$1, v.$2, loader),
+          );
+        },
       );
-    },
-  );
+
+  Widget _page(
+    BuildContext context,
+    AdminPage<AdminUser> first,
+    List<String> topics,
+    Loader<Object?> loader,
+  ) {
+    final ready = _pages.ready, q = _q.toLowerCase();
+    final shown = _pages.rows(first);
+    // Until the API answers, those already here that fit are shown.
+    if (first.whole || !ready) {
+      shown
+        ..removeWhere(
+          (u) =>
+              u.brand ||
+              u.suspended ||
+              (_topic != _all && !u.topics.contains(_topic)) ||
+              !'${u.name} ${u.username}'.toLowerCase().contains(q),
+        )
+        ..sort(_order);
+    }
+    return KPage(
+      title: 'Discover',
+      glow: true,
+      onBack: () => goBack(context, '/a'),
+      onRefresh: loader.load,
+      children: [
+        SearchField(
+          'Search creators',
+          onChanged: (v) => _change(() => _q = v.trim(), typing: true),
+          button: KIcons.filter,
+          buttonLabel: 'Sort creators',
+          onButton: _filter,
+        ),
+        if (topics.length > 1)
+          ChipRow(
+            items: [_all, ...topics],
+            value: _topic,
+            label: (s) => s,
+            onChanged: (s) => _change(() => _topic = s),
+          ),
+        if (_pages.failed)
+          Center(
+            child: SmallBtn(
+              'That didn’t load. Try again',
+              () => _change(() {}),
+              kind: BtnKind.light,
+            ),
+          ),
+        if (shown.isEmpty && ready)
+          const NothingCard('Creators')
+        else if (shown.isNotEmpty)
+          CoverGrid(
+            key: ValueKey((_topic, _sort, _q)),
+            shown.length,
+            (i, height) => _tile(shown[i], height),
+            onMore: _pages.more ? _next : null,
+          ),
+      ],
+    );
+  }
 
   Widget _tile(AdminUser u, double height) => CreatorTile(
     photo: u.id == 'jovination' ? Photos.reach : u.photo,

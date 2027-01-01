@@ -537,7 +537,7 @@ class LeadsView extends StatelessWidget {
   Widget build(BuildContext context) => AdminList<Lead>(
     title: 'Leads',
     what: 'Businesses',
-    load: _repo(context).leads,
+    load: (_) => _repo(context).leads(),
     placeholder: SampleAdmin.leads,
     chips: {
       'All': (_) => true,

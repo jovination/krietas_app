@@ -574,7 +574,7 @@ GoRouter buildRouter(Session session, {String start = '/'}) => GoRouter(
             ),
             GoRoute(
               path: 'reviews',
-              builder: (_, _) => const ChecksView(),
+              builder: (_, _) => ChecksView(),
               routes: [
                 GoRoute(path: ':id', builder: (_, s) => CheckView(s.id)),
               ],

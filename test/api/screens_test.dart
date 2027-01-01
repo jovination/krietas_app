@@ -180,7 +180,11 @@ Future<List<String>> _admin(ApiRepositories d) async {
       '/a/users/${u.id}/public-profile',
     ],
     ...each('reviews', await d.checks(), (x) => x.userId),
-    ...each('campaigns', await d.allCampaigns(), (x) => x.id),
+    ...each(
+      'campaigns',
+      (await d.campaigns()).map((x) => x.hire).nonNulls.toList(),
+      (x) => x.id,
+    ),
     ...each('funds', await d.funds(), (x) => x.id),
     ...each('withdrawals', await d.payouts(), (x) => x.id),
     ...each('reports', await d.reports(), (x) => x.id),

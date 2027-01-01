@@ -534,12 +534,7 @@ class AdminEarnView extends StatelessWidget {
 }
 
 /// "1 to approve · 4 videos to review", or null when nothing waits.
-String? earnWaiting(EarnBoard v) {
-  final check = v.campaigns.where((c) => c.stage == EarnStage.review).length;
-  final videos = v.videos.where((x) {
-    final c = v.campaigns.where((c) => c.id == x.campaignId).firstOrNull;
-    return c != null && canDecide(Role.admin, x, c);
-  }).length;
+String? earnWaiting(int check, int videos) {
   final parts = [
     if (check > 0) '$check to approve',
     if (videos > 0) '$videos ${videos == 1 ? 'video' : 'videos'} to review',

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../../domain/models/admin.dart';
 import '../../domain/models/admin_numbers.dart';
+import '../../domain/models/admin_page.dart';
 import '../../domain/models/brand.dart';
 import '../../domain/models/models.dart';
 import '../../domain/repositories/admin_repository.dart';
@@ -13,52 +14,43 @@ import '../../ui/core/theme/photos.dart';
 import 'api_auth.dart';
 import 'api_brand.dart';
 import 'api_creator.dart';
+import 'api_earn.dart';
 import 'api_json.dart';
 import 'api_store.dart';
 
 const _ops = '/admin/operations';
+const _lists = '/admin/lists';
 
-/// What the Krietas team reads and decides. Figures the API has no total for
-/// are counted here from its own records.
-mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
+/// What the Krietas team reads and decides. The API searches, orders and counts
+/// its lists, so a phone only loads what it shows.
+mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand, ApiEarn
     implements AdminRepository {
   // Users ---------------------------------------------------------------------
 
   static String _kind(AdminUser u) => u.brand ? 'brand' : 'creator';
 
-  Future<List<Json>> _userRows(String type) =>
-      api.list('/admin/users', {'user_type': type});
-
-  Future<Map<String, Json>> _photos() async {
-    final parts = [_userRows('creator'), _userRows('brand')];
-    return {
-      for (final rows in await Future.wait(parts))
-        for (final u in rows) u.str('user_id'): u,
-    };
-  }
-
-  String _photo(Map<String, Json> users, String id) {
-    final u = users[id];
-    return api.link(u?.text('avatar_url') ?? u?.text('logo_url'));
-  }
-
-  Future<List<Json>> _checkRows() => api.list('/admin/kyc', {'status': 'all'});
-
-  /// The newest decision about each person.
-  static Map<String, Kyc> _kycOf(List<Json> checks) {
-    final all = <String, Kyc>{};
-    for (final c in checks) {
-      final kyc = ApiAuth.kycOf(c.str('status'));
-      final id = c.str('user_id');
-      if (!all.containsKey(id) || kyc == Kyc.approved) all[id] = kyc;
-    }
-    return all;
+  Future<AdminPage<T>> _page<T>(
+    String name,
+    AdminSearch search,
+    T Function(Json) row,
+  ) async {
+    final body = await api.map('$_lists/$name', {
+      'limit': 50,
+      ...search.ask,
+      'page': search.page,
+    });
+    final sums = body.child('sums') ?? Json();
+    return AdminPage(
+      [for (final x in body.rows('items')) row(x)],
+      total: body.count('total'),
+      more: body.flag('has_more'),
+      sums: {for (final name in sums.keys) name: sums.count(name)},
+    );
   }
 
   AdminUser _user(
     Json u,
-    bool brand,
-    Kyc kyc, {
+    bool brand, {
     Json? more,
     List<Json> socials = const [],
     int reports = 0,
@@ -74,7 +66,9 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       photo: api.link(u.text('avatar_url') ?? u.text('logo_url')),
       brand: brand,
       city: u.str('location'),
-      kyc: u.flag('verified') ? Kyc.approved : kyc,
+      kyc: u.flag('verified')
+          ? Kyc.approved
+          : ApiAuth.kycOf(u.str('kyc_status')),
       suspended: u.str('account_status', 'active') != 'active',
       badge: u.flag('trusted_verified'),
       featured: u.flag('featured'),
@@ -114,57 +108,40 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   }
 
   @override
-  Future<List<AdminUser>> users() async {
-    final people = _userRows('creator'), brands = _userRows('brand');
-    final checks = _checkRows();
-    final plain = api.list('/admin/users');
-    await Future.wait([people, brands, checks, plain]);
-    final kyc = _kycOf(await checks);
-    final status = {
-      for (final p in await plain) p.str('id'): p.str('account_status'),
-    };
-    AdminUser one(Json u, bool brand) {
-      final id = u.str('user_id');
-      return _user(
-        {...u, 'account_status': status[id]},
-        brand,
-        kyc[id] ?? Kyc.none,
-      );
-    }
+  Future<AdminPage<AdminUser>> users([AdminSearch search = everything]) =>
+      _page('people', search, (u) => _user(u, u.str('role') == 'brand'));
 
-    return [
-      for (final u in await people) one(u, false),
-      for (final u in await brands) one(u, true),
-    ];
+  @override
+  Future<List<String>> topics() async =>
+      (await api.map('$_lists/topics')).strings('items');
+
+  /// Role, identity check, reports and held money. Null for a closed account.
+  Future<Json?> _person(String id) async {
+    try {
+      return await api.map('$_lists/people/$id');
+    } on ApiException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
   }
 
   final _socialIds = <String, String>{};
 
   @override
   Future<AdminUser?> user(String id) async {
-    final rows = api.list('/admin/users');
-    final checks = _checkRows();
-    final reported = api.list('/admin/reports');
-    await Future.wait([rows, checks, reported]);
-    final row = (await rows).where((r) => r.str('id') == id).firstOrNull;
+    final row = await _person(id);
     if (row == null) return null;
     final brand = row.str('role') == 'brand';
     final path = '/admin/users/${brand ? 'brand' : 'creator'}/$id';
     final detail = api.map(path);
-    final kyc = _kycOf(await checks)[id] ?? Kyc.none;
-    final reports = (await reported)
-        .where((r) => r.str('subject_id') == id)
-        .length;
+    final kyc = {'kyc_status': row.str('kyc_status')};
+    final reports = row.count('reports');
     if (brand) {
-      final funds = await api.list('/admin/escrow');
       return _user(
-        await detail,
+        {...await detail, ...kyc},
         true,
-        kyc,
         reports: reports,
-        held: funds
-            .where((f) => f.str('brand_id') == id)
-            .fold(0, (a, f) => a + f.count('balance_locked')),
+        held: row.count('held'),
       );
     }
     final more = api.map('$path/activity');
@@ -175,9 +152,8 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       _socialIds['$id ${a.str('platform')}'] = a.str('id');
     }
     return _user(
-      await detail,
+      {...await detail, ...kyc},
       false,
-      kyc,
       more: await more,
       socials: all,
       reports: reports,
@@ -249,9 +225,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
 
   @override
   Future<void> deleteUser(String id) => change(() async {
-    final row = (await api.list('/admin/users'))
-        .where((r) => r.str('id') == id)
-        .firstOrNull;
+    final row = await _person(id);
     if (row == null) throw const ApiException('This account is gone.');
     await api.delete('/admin/users/${row.str('role')}/$id');
   });
@@ -259,20 +233,19 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   // Identity checks -----------------------------------------------------------
 
   @override
-  Future<List<IdentityCheck>> checks() async {
-    final rows = _checkRows(), users = _photos();
-    await Future.wait([rows, users]);
-    final people = await users;
-    return [for (final c in await rows) _check(c, people)];
-  }
+  Future<AdminPage<IdentityCheck>> checks([AdminSearch search = everything]) =>
+      _page('checks', search, _check);
 
-  IdentityCheck _check(Json c, Map<String, Json> people) {
+  @override
+  Future<IdentityCheck?> oneCheck(String userId) async =>
+      (await checks((ask: {'user_id': userId}, page: 1))).firstOrNull;
+
+  IdentityCheck _check(Json c) {
     final brand = c.str('user_type') == 'brand';
     final d = c.child(brand ? 'brand_kyc' : 'creator_kyc') ?? Json();
     final sent = c.time('submitted_at');
     final number = brand ? d.str('tin_number') : d.str('nida_number');
     final id = c.str('user_id');
-    final social = people[id]?.child('social') ?? Json();
     String end(String s) => s.length < 4 ? s : s.substring(s.length - 4);
     return IdentityCheck(
       id: c.str('submission_id', c.str('id')),
@@ -281,7 +254,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
         'user_name',
         d.str(brand ? 'business_name' : 'legal_name', 'No name'),
       ),
-      photo: _photo(people, id),
+      photo: api.link(c.text('photo_url')),
       brand: brand,
       number: '${brand ? 'TIN' : 'NIDA'} ···${end(number)}',
       day: dayTitle(sent),
@@ -312,10 +285,6 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
         ('Email', d.str('email', c.str('user_email'))),
         if (d.text('phone') case final phone?) ('Phone', phoneText(phone)),
       ],
-      socials: [
-        for (final MapEntry(:key, :value) in social.entries)
-          (platformOf(key)?.label ?? key, '@$value'),
-      ],
       kyc: ApiAuth.kycOf(c.str('status')),
       reviewed: fullTime(c.time('reviewed_at')),
       reason: c.str('rejection_reason'),
@@ -342,11 +311,16 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   // Campaigns and applications ------------------------------------------------
 
   @override
-  Future<List<BrandCampaign>> allCampaigns() async => [
-    for (final c in await api.list('/admin/campaigns'))
-      // A brand's draft is its own business.
-      if (c.str('status') != 'DRAFT') brandCampaignFrom(c),
-  ];
+  Future<AdminPage<AnyCampaign>> campaigns([AdminSearch search = everything]) =>
+      _page('campaigns', search, (x) {
+        final c = x.child('campaign') ?? Json();
+        return x.str('kind') == 'earn'
+            ? (hire: null, earn: earnCampaignFrom(c))
+            : (hire: brandCampaignFrom(c), earn: null);
+      });
+
+  @override
+  Future<BrandCampaign?> oneCampaign(String id) => brandCampaign(id);
 
   @override
   Future<void> decideCampaign(BrandCampaign campaign, CampaignStage stage) =>
@@ -366,33 +340,31 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       );
 
   @override
-  Future<List<AdminApplication>> applications() async {
-    final rows = pages('/admin/applications'), users = _photos();
-    await Future.wait([rows, users]);
-    final people = await users;
-    return [
-      for (final a in await rows)
-        AdminApplication(
-          a.str('creator_id'),
-          a.str('creator_name', 'Creator'),
-          _photo(people, a.str('creator_id')),
-          a.str('campaign_id'),
-          a.str('campaign_title', 'Campaign'),
-          a.count('price_bid'),
-          switch (a.str('status')) {
-            'PENDING' => ProposalStage.pending,
-            'REJECTED' => ProposalStage.rejected,
-            _ => ProposalStage.accepted,
-          },
-          id: a.str('id'),
-          verified: people[a.str('creator_id')]?.flag('verified') ?? false,
-          today: switch (a.time('applied_at')) {
-            final t? => daysAgo(t) == 0,
-            _ => false,
-          },
-        ),
-    ];
-  }
+  Future<AdminPage<AdminApplication>> applications([
+    AdminSearch search = everything,
+  ]) => _page(
+    'applications',
+    search,
+    (a) => AdminApplication(
+      a.str('creator_id'),
+      a.str('creator_name', 'Creator'),
+      api.link(a.text('creator_avatar_url')),
+      a.str('campaign_id'),
+      a.str('campaign_title', 'Campaign'),
+      a.count('price_bid'),
+      switch (a.str('status')) {
+        'PENDING' => ProposalStage.pending,
+        'REJECTED' => ProposalStage.rejected,
+        _ => ProposalStage.accepted,
+      },
+      id: a.str('id'),
+      verified: a.flag('creator_verified'),
+      today: switch (a.time('applied_at')) {
+        final t? => daysAgo(t) == 0,
+        _ => false,
+      },
+    ),
+  );
 
   @override
   Future<void> saveApplication(AdminApplication application) => change(
@@ -405,46 +377,30 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
 
   // Project funds -------------------------------------------------------------
 
-  static const _unpaid = {'initiated', 'cancelled'};
-
   @override
-  Future<List<ProjectFund>> funds() async {
-    final parts = [
-      api.list('/admin/escrow'),
-      api.list('/admin/deliverables'),
-      api.list('/admin/campaigns'),
-    ];
-    final users = _photos();
-    await Future.wait([...parts, users, rates()]);
-    final [funds, sent, campaigns] = await Future.wait(parts);
-    final people = await users;
-    final work = {for (final d in sent.reversed) d.str('escrow_id'): d};
-    final covers = {
-      for (final c in campaigns) c.str('id'): api.link(c.text('thumbnail_url')),
-    };
-    return [
-      for (final f in funds)
-        if (!_unpaid.contains(f.str('status')))
-          _fund(f, work[f.str('id')], covers, people),
-    ];
+  Future<AdminPage<ProjectFund>> funds([
+    AdminSearch search = everything,
+  ]) async {
+    final page = _page('projects', search, _fund);
+    await Future.wait([page, rates()]);
+    return page;
   }
 
-  ProjectFund _fund(
-    Json f,
-    Json? d,
-    Map<String, String> covers,
-    Map<String, Json> people,
-  ) {
+  @override
+  Future<ProjectFund?> oneFund(String id) async =>
+      (await funds((ask: {'project_id': id}, page: 1))).firstOrNull;
+
+  ProjectFund _fund(Json f) {
     final status = f.str('status');
     final paid = f.time('released_at') ?? f.time('created_at');
     return ProjectFund(
       id: f.str('id'),
       title: f.str('campaign_title', 'Project'),
-      photo: covers[f.str('campaign_id')] ?? '',
+      photo: api.link(f.text('campaign_thumbnail_url')),
       brand: f.str('brand_name', 'Brand'),
-      brandPhoto: _photo(people, f.str('brand_id')),
+      brandPhoto: api.link(f.text('brand_logo_url')),
       creator: f.str('creator_name', 'Creator'),
-      creatorPhoto: _photo(people, f.str('creator_id')),
+      creatorPhoto: api.link(f.text('creator_avatar_url')),
       creatorId: f.str('creator_id'),
       amount: f.count('amount_total'),
       // Before the payout the fee is only written down when it is known.
@@ -463,10 +419,10 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
         _ => FundStage.progress,
       },
       funded: fullTime(f.time('funded_at') ?? f.time('created_at')),
-      submitted: fullTime(d?.time('submitted_at')),
+      submitted: fullTime(f.time('work_submitted_at')),
       closed: fullTime(paid),
       decision: status == 'refunded' ? 'The brand got the money back' : '',
-      work: switch (d?.str('status')) {
+      work: switch (f.text('work_status')) {
         null => JobStatus.accepted,
         'APPROVED' => JobStatus.approved,
         'REVISION_REQUESTED' => JobStatus.revision,
@@ -484,34 +440,25 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   // Withdrawals ---------------------------------------------------------------
 
   @override
-  Future<List<PayoutRequest>> payouts() async {
-    final rows = api.list('/admin/withdrawals', {'limit': 200});
-    final users = _photos(), checks = _checkRows();
-    await Future.wait([rows, users, checks]);
-    final people = await users;
-    final approved = {
-      for (final c in await checks)
-        if (c.str('status') == 'verified')
-          c.str('user_id'): c.time('reviewed_at'),
-    };
-    return [for (final w in await rows) _payout(w, people, approved)];
-  }
+  Future<AdminPage<PayoutRequest>> payouts([AdminSearch search = everything]) =>
+      _page('withdrawals', search, _payout);
 
-  PayoutRequest _payout(
-    Json w,
-    Map<String, Json> people,
-    Map<String, DateTime?> approved,
-  ) {
-    final id = w.str('user_id'), at = w.time('created_at');
+  @override
+  Future<PayoutRequest?> onePayout(String id) async =>
+      (await payouts((ask: {'withdrawal_id': id}, page: 1))).firstOrNull;
+
+  PayoutRequest _payout(Json w) {
+    final at = w.time('created_at');
     final to = w.child('destination_details') ?? Json();
     final phone = w.str('phone', to.str('phone'));
-    final checked = approved[id], krietas = w.str('wallet') == 'krietas';
+    final checked = w.time('kyc_reviewed_at'),
+        krietas = w.str('wallet') == 'krietas';
     return PayoutRequest(
       id: w.str('id'),
       name: krietas
           ? dots(['Krietas wallet', w.str('creator_name')])
           : w.str('creator_name', 'Creator'),
-      photo: krietas ? Photos.krietasMark : _photo(people, id),
+      photo: krietas ? Photos.krietasMark : api.link(w.text('photo_url')),
       network: to.str('bank_name', networkOf(phone)),
       phone: to.str('account_number', phoneText(phone)),
       amount: w.count('amount'),
@@ -522,7 +469,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
           ? 'Asked by the Krietas team'
           : checked != null
           ? 'Approved ${shortDay(checked)}'
-          : approved.containsKey(id)
+          : w.flag('kyc_approved')
           ? 'Approved'
           : 'Not approved',
       status: ApiCreator.moveStatus(w.str('status')),
@@ -553,14 +500,14 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   // Transactions --------------------------------------------------------------
 
   @override
-  Future<List<PlatformMove>> moves() async {
-    final rows = pages('/admin/transactions'), users = _photos();
-    await Future.wait([rows, users]);
-    final people = await users;
-    return [for (final t in await rows) _move(t, people)];
-  }
+  Future<AdminPage<PlatformMove>> moves([AdminSearch search = everything]) =>
+      _page('transactions', search, _move);
 
-  PlatformMove _move(Json t, Map<String, Json> people) {
+  @override
+  Future<PlatformMove?> oneMove(String id) async =>
+      (await moves((ask: {'transaction_id': id}, page: 1))).firstOrNull;
+
+  PlatformMove _move(Json t) {
     final at = t.time('completed_at') ?? t.time('created_at');
     final id = t.str('user_id'), kind = t.str('transaction_type');
     final type = t.str('direction') == 'outbound'
@@ -574,9 +521,9 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       id: t.str('id'),
       name: t.str('user_name', t.str('user_email', 'Closed account')),
       // Krietas pays for its own campaigns and wallet.
-      photo: !people.containsKey(id) && t.str('user_name') == 'Krietas'
+      photo: t.flag('by_krietas') && t.str('user_name') == 'Krietas'
           ? Photos.krietasMark
-          : _photo(people, id),
+          : api.link(t.text('photo_url')),
       type: type,
       network: networkOf(t.str('phone')),
       amount: t.count('amount'),
@@ -610,40 +557,34 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   }
 
   @override
-  Future<List<Report>> reports() async {
-    final rows = api.list('/admin/reports'), users = _photos();
-    final campaigns = api.list('/admin/campaigns');
-    await Future.wait([rows, users, campaigns]);
-    final people = await users;
-    final covers = {
-      for (final c in await campaigns)
-        c.str('id'): api.link(c.text('thumbnail_url')),
-    };
-    return [
-      for (final x in await rows)
-        () {
-          final about = x.str('subject_id'), at = x.time('created_at');
-          final campaign = x.str('subject_type') == 'campaign';
-          return Report(
-            id: x.str('id'),
-            name: x.str('subject_label', campaign ? 'Campaign' : 'Account'),
-            photo: campaign ? covers[about] ?? '' : _photo(people, about),
-            reason: _sentence(x.str('reason')),
-            words: x.str('description'),
-            by: x.str('reporter_email', 'a closed account'),
-            day: dayTitle(at),
-            when: ago(at),
-            evidence: const [],
-            stage:
-                ReportStage.values.asNameMap()[x.str('status')] ??
-                ReportStage.open,
-            userId: campaign ? null : about,
-            campaignId: campaign ? about : null,
-            outcome: x.str('admin_notes'),
-          );
-        }(),
-    ];
-  }
+  Future<AdminPage<Report>> reports([AdminSearch search = everything]) => _page(
+    'reports',
+    search,
+    (x) {
+      final about = x.str('subject_id'), at = x.time('created_at');
+      final campaign = x.str('subject_type') == 'campaign';
+      return Report(
+        id: x.str('id'),
+        name: x.str('subject_label', campaign ? 'Campaign' : 'Account'),
+        photo: api.link(x.text('photo_url')),
+        reason: _sentence(x.str('reason')),
+        words: x.str('description'),
+        by: x.str('reporter_email', 'a closed account'),
+        day: dayTitle(at),
+        when: ago(at),
+        evidence: const [],
+        stage:
+            ReportStage.values.asNameMap()[x.str('status')] ?? ReportStage.open,
+        userId: campaign ? null : about,
+        campaignId: campaign ? about : null,
+        outcome: x.str('admin_notes'),
+      );
+    },
+  );
+
+  @override
+  Future<Report?> oneReport(String id) async =>
+      (await reports((ask: {'report_id': id}, page: 1))).firstOrNull;
 
   @override
   Future<void> saveReport(Report report) => change(
@@ -933,42 +874,45 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
 
   static Fee? _feeOf(String name) => Fee.values.asNameMap()[name];
 
-  static List<(String, double)> _parts(Iterable<String> names) {
-    final n = <String, int>{};
-    var all = 0;
-    for (final x in names.where((x) => x.isNotEmpty)) {
-      n.update(x, (c) => c + 1, ifAbsent: () => 1);
-      all++;
-    }
-    final top = n.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-    return [for (final e in top.take(3)) (e.key, e.value / all)];
+  Future<Json> _figures() => api.map('$_lists/figures');
+
+  @override
+  Future<AdminWaiting> waiting() async {
+    final w = (await _figures()).child('waiting') ?? Json();
+    return AdminWaiting(
+      checks: w.count('checks'),
+      checkFaces: [
+        for (final x in w['check_faces'] as List? ?? const [])
+          api.link(x as String?),
+      ],
+      earnCampaigns: w.count('earn_campaigns'),
+      earnVideos: w.count('earn_videos'),
+      funds: w.count('funds'),
+      fundsAmount: w.count('funds_amount'),
+      payouts: w.count('withdrawals'),
+      payoutsAmount: w.count('withdrawals_amount'),
+      reports: w.count('reports'),
+    );
   }
+
+  /// "2026-12" becomes "Dec", with its amount.
+  static List<Bar> _bars(List<Json> months, int Function(Json) amount) => [
+    for (final m in months)
+      (_month(DateTime.parse('${m.str('month')}-01')), amount(m)),
+  ];
+
+  static List<(String, double)> _parts(List<Json> all) => [
+    for (final x in all) (x.str('name'), x.decimal('part') ?? 0),
+  ];
 
   @override
   Future<PlatformNumbers> numbers() async {
     final totals = api.map('/admin/dashboard/metrics');
     // The other figures still show when this one doesn't come.
     final income = _orNull(api.map('/admin/dashboard/earnings'));
-    final parts = [
-      api.list('/admin/escrow'),
-      pages('/admin/transactions'),
-      api.all('/admin/earn/campaigns', {'limit': 50}),
-      _userRows('creator'),
-      _userRows('brand'),
-      _checkRows(),
-      pages('/admin/applications'),
-    ];
-    await Future.wait<Object?>([totals, income, ...parts, rates(again: true)]);
-    final t = await totals, all = await income;
-    final [funds, moves, earn, creators, brands, checks, applied] =
-        await Future.wait(parts);
-
-    final paid = [
-      for (final f in funds)
-        if (!_unpaid.contains(f.str('status'))) f,
-    ];
-    DateTime funded(Json f) =>
-        f.time('funded_at') ?? f.time('created_at') ?? DateTime(2000);
+    final counted = _figures();
+    await Future.wait<Object?>([totals, income, counted, rates(again: true)]);
+    final t = await totals, all = await income, f = await counted;
 
     // Counted by the server over everything there ever was.
     final byDay = [
@@ -994,64 +938,24 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       );
     }
 
-    final spent = [
-      for (final f in paid) (funded(f), f.count('brand_total_payment')),
-      for (final c in earn)
-        if (c.time('funded_at') case final at?) (at, c.count('total_paid')),
+    final spent = f.child('spent') ?? Json();
+    final spentBy = [
+      for (final d in spent.rows('days'))
+        (DateTime.parse(d.str('day')), d.count('amount')),
     ];
-    final done = [
-      for (final m in moves)
-        if (ApiCreator.moveStatus(m.str('status')) == MoveStatus.done) m,
-    ];
-    DateTime moved(Json m) =>
-        m.time('completed_at') ?? m.time('created_at') ?? DateTime(2000);
-    int thisMonth(String direction) => done
-        .where(
-          (m) =>
-              m.str('direction') == direction &&
-              !moved(m).isBefore(_months(1).single),
-        )
-        .fold(0, (a, m) => a + m.count('amount'));
-
-    final earnHeld = earn.fold(
-      0,
-      (a, c) => a + (c.child('money')?.count('held') ?? 0),
-    );
-    final open = {
-      for (final f in funds)
-        if (f.str('status') != 'cancelled') f.str('application_id'),
-    };
-    final waiting = [
-      for (final a in applied)
-        if (a.str('status') == 'ACCEPTED' && !open.contains(a.str('id'))) a,
-      for (final f in funds)
-        if (f.str('status') == 'initiated') f,
-    ];
-    final kyc = _kycOf(checks);
-    final noBadge = [
-      for (final u in creators)
-        if (kyc[u.str('user_id')] == Kyc.approved &&
-            !u.flag('trusted_verified'))
-          Fees.now.creatorBadge,
-      for (final u in brands)
-        if (kyc[u.str('user_id')] == Kyc.approved &&
-            !u.flag('trusted_verified'))
-          Fees.now.brandBadge,
-    ];
+    final moved = f.rows('moved'), latest = moved.lastOrNull ?? Json();
+    final earn = f.child('earn') ?? Json();
+    final unpaid = f.child('not_funded') ?? Json();
+    final noBadge = f.child('no_badge') ?? Json();
+    final plainCreators = noBadge.count('creators');
+    final plainBrands = noBadge.count('brands');
     return PlatformNumbers(
       creators: t.count('creators_count'),
-      verifiedCreators: creators.where((u) => u.flag('verified')).length,
+      verifiedCreators: f.count('verified_creators'),
       brands: t.count('brands_count'),
-      payingBrands: brands.where((u) => u.count('total_spent') > 0).length,
-      faces: [
-        for (final u in [...creators, ...brands])
-          if (u.text('avatar_url') ?? u.text('logo_url') case final p?)
-            api.link(p),
-      ].take(2).toList(),
-      joined: _byMonth([
-        for (final u in [...creators, ...brands])
-          if (u.time('created_at') case final at?) (at, 1),
-      ], 6),
+      payingBrands: f.count('paying_brands'),
+      faces: [for (final p in f.strings('faces')) api.link(p)],
+      joined: _bars(f.rows('joined'), (m) => m.count('count')),
       payments: (
         done: t.count('payments_completed_count'),
         pending: t.count('payments_pending_count'),
@@ -1059,34 +963,16 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
       ),
       toCheck: t.count('pending_deliverables'),
       accepted: t.count('application_success_rate'),
-      openCampaigns:
-          t.count('active_campaigns') +
-          earn.where((c) => c.str('stage') == 'open').length,
+      openCampaigns: t.count('active_campaigns') + earn.count('open'),
       held: t.count('escrow_held'),
-      heldEarn: earnHeld,
-      paidOut: done
-          .where((m) => m.str('direction') == 'outbound')
-          .fold(0, (a, m) => a + m.count('amount')),
-      spent: spent.fold(0, (a, x) => a + x.$2),
+      heldEarn: earn.count('held'),
+      paidOut: f.count('paid_out'),
+      spent: spent.count('total'),
       earned: all == null ? const [] : _byMonth(amounts, 6),
-      heldAt: [
-        for (final m in _months(6))
-          (
-            _month(m),
-            paid
-                .where((f) {
-                  final end = DateTime(m.year, m.month + 1);
-                  final out = f.time('released_at');
-                  return funded(f).isBefore(end) &&
-                      f.str('status') != 'refunded' &&
-                      (out == null || !out.isBefore(end));
-                })
-                .fold(0, (a, f) => a + f.count('amount_total')),
-          ),
-      ],
-      moved: _byMonth([for (final m in done) (moved(m), m.count('amount'))], 6),
-      movedIn: thisMonth('inbound'),
-      movedOut: thisMonth('outbound'),
+      heldAt: _bars(f.rows('held_at'), (m) => m.count('amount')),
+      moved: _bars(moved, (m) => m.count('in') + m.count('out')),
+      movedIn: latest.count('in'),
+      movedOut: latest.count('out'),
       earnings: all == null
           ? const {}
           : {
@@ -1095,26 +981,19 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
               'All time': period(_byMonth(amounts, age.clamp(1, 12)), first),
             },
       funded: {
-        '6 months': _byMonth(spent, 6),
-        '3 months': _byMonth(spent, 3),
-        'This month': _byWeek(spent),
+        '6 months': _byMonth(spentBy, 6),
+        '3 months': _byMonth(spentBy, 3),
+        'This month': _byWeek(spentBy),
       },
       fundingFees: t.count('escrow_brand_fees_collected'),
       platformFees: t.count('escrow_creator_fees_collected'),
       pendingFees: t.count('escrow_creator_fees_pending'),
-      notFunded: (
-        waiting.length,
-        waiting.fold(
-          0,
-          (a, x) =>
-              a +
-              Fees.share(
-                x.count('amount_total', x.count('price_bid')),
-                Fees.now.brandPercent,
-              ),
-        ),
+      notFunded: (unpaid.count('count'), unpaid.count('fees')),
+      noBadge: (
+        plainCreators + plainBrands,
+        plainCreators * Fees.now.creatorBadge +
+            plainBrands * Fees.now.brandBadge,
       ),
-      noBadge: (noBadge.length, noBadge.fold(0, (a, b) => a + b)),
       latest: [
         for (final x in all?.rows('latest') ?? const <Json>[])
           if (_feeOf(x.str('fee')) case final fee?)
@@ -1126,12 +1005,10 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
               moveId: x.text('transaction_id'),
             ),
       ],
-      verified: kyc.values.where((k) => k == Kyc.approved).length,
-      rejected: kyc.values.where((k) => k == Kyc.declined).length,
-      categories: _parts([
-        for (final u in creators) ...u.strings('categories'),
-      ]),
-      industries: _parts([for (final u in brands) u.str('industry')]),
+      verified: f.count('verified'),
+      rejected: f.count('rejected'),
+      categories: _parts(f.rows('categories')),
+      industries: _parts(f.rows('industries')),
     );
   }
 
@@ -1144,9 +1021,8 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
   Future<ReferralNumbers> referralNumbers() async {
     final now = api.map('/admin/referrals');
     final month = api.map('/admin/referrals/sources', {'days': 30});
-    final users = _photos();
-    await Future.wait([now, month, users]);
-    final r = await now, people = await users;
+    await Future.wait([now, month]);
+    final r = await now;
     final f = r.child('funnel') ?? Json();
     final days = (await month).rows('daily');
     return ReferralNumbers(
@@ -1174,7 +1050,7 @@ mixin ApiAdmin on ApiStore, ApiAuth, ApiCreator, ApiBrand
           (
             u.str('user_id'),
             u.str('name'),
-            _photo(people, u.str('user_id')),
+            api.link(u.text('photo_url')),
             u.count('earned'),
           ),
       ],

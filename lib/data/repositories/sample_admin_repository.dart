@@ -1,14 +1,18 @@
 import '../../domain/models/admin.dart';
 import '../../domain/models/admin_numbers.dart';
+import '../../domain/models/admin_page.dart';
 import '../../domain/models/brand.dart';
+import '../../domain/models/earn.dart';
 import '../../domain/models/models.dart';
 import '../../domain/repositories/admin_repository.dart';
 import '../services/sample_admin.dart';
 import '../services/sample_admin_numbers.dart';
 import 'attachment_records.dart';
+import 'sample_earn_repository.dart';
 import 'sample_store.dart';
 
-mixin SampleAdminRepository on SampleStore implements AdminRepository {
+mixin SampleAdminRepository on SampleStore, SampleEarnRepository
+    implements AdminRepository {
   List<AdminUser> _users = SampleAdmin.users;
   List<IdentityCheck> _checks = SampleAdmin.checks;
   List<BrandCampaign> _all = SampleAdmin.campaigns;
@@ -65,7 +69,8 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
       : [item, ...list];
 
   @override
-  Future<List<AdminUser>> users() => after(() => _users);
+  Future<AdminPage<AdminUser>> users([AdminSearch search = everything]) =>
+      after(() => AdminPage.whole(_users));
   @override
   Future<void> saveUser(AdminUser user) =>
       change(() => _users = _put(_users, user, (x) => x.id == user.id));
@@ -74,7 +79,11 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
       change(() => _users = _users.where((x) => x.id != id).toList());
 
   @override
-  Future<List<IdentityCheck>> checks() => after(() => _checks);
+  Future<AdminPage<IdentityCheck>> checks([AdminSearch search = everything]) =>
+      after(() => AdminPage.whole(_checks));
+  @override
+  Future<IdentityCheck?> oneCheck(String id) =>
+      after(() => _checks.where((x) => x.userId == id).firstOrNull);
   @override
   Future<void> decideCheck(
     IdentityCheck check, {
@@ -170,7 +179,19 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
   }
 
   @override
-  Future<List<BrandCampaign>> allCampaigns() => after(() => _all);
+  Future<AdminPage<AnyCampaign>> campaigns([AdminSearch search = everything]) =>
+      after(
+        () => AdminPage.whole([
+          for (final c in _all) (hire: c, earn: null),
+          for (final c in earnAll)
+            // A brand's draft is its own business.
+            if (c.stage != EarnStage.draft || c.byKrietas)
+              (hire: null, earn: c),
+        ]),
+      );
+  @override
+  Future<BrandCampaign?> oneCampaign(String id) =>
+      after(() => _all.where((x) => x.id == id).firstOrNull);
   @override
   Future<void> decideCampaign(BrandCampaign campaign, CampaignStage stage) =>
       change(() {
@@ -180,7 +201,9 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
       });
 
   @override
-  Future<List<AdminApplication>> applications() => after(() => _applications);
+  Future<AdminPage<AdminApplication>> applications([
+    AdminSearch search = everything,
+  ]) => after(() => AdminPage.whole(_applications));
   @override
   Future<void> saveApplication(AdminApplication application) => change(
     () => _applications = _put(
@@ -193,7 +216,11 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
   );
 
   @override
-  Future<List<ProjectFund>> funds() => after(() => _funds);
+  Future<AdminPage<ProjectFund>> funds([AdminSearch search = everything]) =>
+      after(() => AdminPage.whole(_funds));
+  @override
+  Future<ProjectFund?> oneFund(String id) =>
+      after(() => _funds.where((x) => x.id == id).firstOrNull);
   @override
   Future<void> saveFund(ProjectFund fund) => change(() {
     final now = _funds.where((x) => x.id == fund.id).firstOrNull;
@@ -209,7 +236,11 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
   });
 
   @override
-  Future<List<PayoutRequest>> payouts() => after(() => _payouts);
+  Future<AdminPage<PayoutRequest>> payouts([AdminSearch search = everything]) =>
+      after(() => AdminPage.whole(_payouts));
+  @override
+  Future<PayoutRequest?> onePayout(String id) =>
+      after(() => _payouts.where((x) => x.id == id).firstOrNull);
   @override
   Future<void> savePayout(PayoutRequest payout, {String reason = ''}) =>
       change(() => _payouts = _put(_payouts, payout, (x) => x.id == payout.id));
@@ -218,13 +249,21 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
       savePayout(payout.at(MoveStatus.done));
 
   @override
-  Future<List<PlatformMove>> moves() => after(() => _moves);
+  Future<AdminPage<PlatformMove>> moves([AdminSearch search = everything]) =>
+      after(() => AdminPage.whole(_moves));
+  @override
+  Future<PlatformMove?> oneMove(String id) =>
+      after(() => _moves.where((x) => x.id == id).firstOrNull);
   @override
   Future<void> deleteMove(String id) =>
       change(() => _moves = _moves.where((x) => x.id != id).toList());
 
   @override
-  Future<List<Report>> reports() => after(() => _reports);
+  Future<AdminPage<Report>> reports([AdminSearch search = everything]) =>
+      after(() => AdminPage.whole(_reports));
+  @override
+  Future<Report?> oneReport(String id) =>
+      after(() => _reports.where((x) => x.id == id).firstOrNull);
   @override
   Future<void> saveReport(Report report) => change(() {
     final current = _reports.where((r) => r.id == report.id).firstOrNull;
@@ -318,6 +357,33 @@ mixin SampleAdminRepository on SampleStore implements AdminRepository {
     String message = '',
     String brief = '',
   }) => change(() {});
+
+  @override
+  Future<List<String>> topics() => after(
+    () => {
+      for (final u in _users)
+        if (!u.brand && !u.suspended) ...u.topics,
+    }.toList()..sort(),
+  );
+
+  @override
+  Future<AdminWaiting> waiting() => after(() {
+    final checks = _checks.where((c) => c.kyc == Kyc.review);
+    final funds = _funds.where((f) => f.stage == FundStage.waiting);
+    final payouts = _payouts.where((p) => p.status == MoveStatus.pending);
+    return AdminWaiting(
+      checks: checks.length,
+      checkFaces: [for (final c in checks.take(2)) c.photo],
+      campaigns: _all.where((c) => c.stage == CampaignStage.review).length,
+      earnCampaigns: earnAll.where((c) => c.stage == EarnStage.review).length,
+      earnVideos: earnForKrietas,
+      funds: funds.length,
+      fundsAmount: funds.fold(0, (a, f) => a + f.amount),
+      payouts: payouts.length,
+      payoutsAmount: payouts.fold(0, (a, p) => a + p.amount),
+      reports: _reports.where((r) => r.stage == ReportStage.open).length,
+    );
+  });
 
   @override
   Future<PlatformNumbers> numbers() => after(() => SampleNumbers.platform);

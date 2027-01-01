@@ -1,9 +1,23 @@
 import '../../domain/models/admin_numbers.dart';
+import '../../domain/models/admin_page.dart';
 import '../../domain/models/models.dart';
 import '../../ui/core/theme/photos.dart';
 
 /// The made-up figures of the design.
 abstract final class SampleNumbers {
+  /// Only its shape is drawn, while the real one loads.
+  static const waiting = AdminWaiting(
+    checks: 5,
+    checkFaces: ['', ''],
+    campaigns: 2,
+    earnCampaigns: 1,
+    funds: 3,
+    fundsAmount: 1200000,
+    payouts: 4,
+    payoutsAmount: 740000,
+    reports: 3,
+  );
+
   static const platform = PlatformNumbers(
     creators: 2106,
     verifiedCreators: 312,

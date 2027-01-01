@@ -26,7 +26,7 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
   Future<String> _base() async =>
       await _role == 'admin' ? '/admin/earn' : '/earn';
 
-  EarnCampaign _campaign(Json c) {
+  EarnCampaign earnCampaignFrom(Json c) {
     final fit = c.child('fit'), money = c.child('money');
     final by = c.child('brand');
     return EarnCampaign(
@@ -128,13 +128,13 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
       },
       {'limit': 50},
     ))
-      _campaign(c),
+      earnCampaignFrom(c),
   ];
 
   @override
   Future<EarnCampaign?> earnCampaign(String id) async {
     try {
-      return _campaign(await api.map('/earn/campaigns/$id'));
+      return earnCampaignFrom(await api.map('/earn/campaigns/$id'));
     } on ApiException catch (e) {
       if (e.status == 404 || e.status == 422) return null;
       rethrow;
@@ -240,6 +240,8 @@ mixin ApiEarn on ApiStore, ApiCreator implements EarnRepository {
     if (role == 'admin') {
       final rows = await api.list('/admin/earn/videos', {
         'campaign_id': ?campaignId,
+        // Of all campaigns together, only those the team has to review.
+        if (campaignId == null) 'waiting': true,
       });
       return rows.map(_video).toList();
     }

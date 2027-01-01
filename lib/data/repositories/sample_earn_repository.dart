@@ -53,6 +53,17 @@ mixin SampleEarnRepository on SampleStore implements EarnRepository {
       )
       .length;
 
+  List<EarnCampaign> get earnAll => _earn;
+
+  /// Videos the Krietas team has to review.
+  int get earnForKrietas => _videos
+      .where(
+        (v) =>
+            v.status == EarnStatus.review &&
+            (v.late || (earnNow(v.campaignId)?.byKrietas ?? false)),
+      )
+      .length;
+
   EarnCampaign? earnNow(String id) =>
       _earn.where((c) => c.id == id).firstOrNull;
 
