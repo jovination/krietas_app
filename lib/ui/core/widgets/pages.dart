@@ -1121,6 +1121,9 @@ class SlideButton extends StatefulWidget {
 
 class _SlideButtonState extends State<SlideButton>
     with SingleTickerProviderStateMixin {
+  /// The part of the way after which it goes on by itself.
+  static const _far = .55;
+
   /// How far the thumb is from its place, in points.
   late final _x = AnimationController.unbounded(vsync: this);
 
@@ -1141,7 +1144,7 @@ class _SlideButtonState extends State<SlideButton>
   );
 
   Future<void> _end(double room, double speed) async {
-    if (_x.value < room * .55 && speed < 900) return _home(speed);
+    if (_x.value < room * _far && speed < 900) return _home(speed);
     await _x.animateTo(
       room,
       duration: const Duration(milliseconds: 140),
@@ -1179,8 +1182,12 @@ class _SlideButtonState extends State<SlideButton>
                 right: 7.5 + _x.value,
                 child: GestureDetector(
                   onHorizontalDragStart: (_) => _x.stop(),
-                  onHorizontalDragUpdate: (d) =>
-                      _x.value = (_x.value - d.delta.dx).clamp(0, room),
+                  onHorizontalDragUpdate: (d) {
+                    final before = _x.value >= room * _far;
+                    _x.value = (_x.value - d.delta.dx).clamp(0, room);
+                    // From here on, letting go is enough.
+                    if (before != _x.value >= room * _far) Feel.pick();
+                  },
                   onHorizontalDragEnd: (d) =>
                       _end(room, -(d.primaryVelocity ?? 0)),
                   child: Container(
@@ -1208,7 +1215,10 @@ class _SlideButtonState extends State<SlideButton>
         return Tap(
           label: widget.label,
           dim: false,
-          onTap: widget.onDone,
+          onTap: () {
+            Feel.firm();
+            widget.onDone();
+          },
           child: ExcludeSemantics(
             child: widget.solid
                 ? DecoratedBox(

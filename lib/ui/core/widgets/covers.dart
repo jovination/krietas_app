@@ -956,8 +956,14 @@ class _CalendarState extends State<Calendar> {
       GestureDetector(
         onHorizontalDragEnd: (d) {
           final v = d.primaryVelocity ?? 0;
-          if (v < -100) _move(1);
-          if (v > 100 && _month.isAfter(first)) _move(-1);
+          final by = v < -100
+              ? 1
+              : v > 100 && _month.isAfter(first)
+              ? -1
+              : 0;
+          if (by == 0) return;
+          Feel.pick();
+          _move(by);
         },
         child: KCard(gap: 4, padding: const EdgeInsets.all(14), [
           Row(

@@ -18,6 +18,14 @@ abstract final class Feel {
   /// It did not work.
   static void bad() => _do(HapticFeedback.warningNotification, first: true);
 
+  /// [tap] with a small tick, unless it lets the finger feel something itself.
+  static VoidCallback? after(VoidCallback? tap) => tap == null
+      ? null
+      : () {
+          tap();
+          pick();
+        };
+
   static final _clock = Stopwatch()..start();
   static int _last = -1000;
 

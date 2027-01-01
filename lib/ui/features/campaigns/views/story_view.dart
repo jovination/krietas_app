@@ -129,11 +129,15 @@ class _CampaignStoryViewState extends State<CampaignStoryView> {
                         label: label,
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () => _move(reel, at, by),
+                          onTap: () {
+                            Feel.pick();
+                            _move(reel, at, by);
+                          },
                           onHorizontalDragEnd: (d) {
                             final v = d.primaryVelocity ?? 0;
-                            if (v < -100) _move(reel, at, 1);
-                            if (v > 100) _move(reel, at, -1);
+                            if (v.abs() <= 100) return;
+                            Feel.pick();
+                            _move(reel, at, v < 0 ? 1 : -1);
                           },
                         ),
                       ),

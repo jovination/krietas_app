@@ -194,7 +194,14 @@ class _CodeBoxesState extends State<CodeBoxes> {
       text: code,
       selection: TextSelection.collapsed(offset: code.length),
     );
+    Feel.light();
     widget.onChanged(code);
+  }
+
+  @override
+  void didUpdateWidget(CodeBoxes old) {
+    super.didUpdateWidget(old);
+    if (widget.wrong && !old.wrong) Feel.bad();
   }
 
   @override
@@ -269,7 +276,11 @@ class _CodeBoxesState extends State<CodeBoxes> {
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(widget.length),
                   ],
-                  onChanged: widget.onChanged,
+                  onChanged: (code) {
+                    // One tick for each digit that lands in its box.
+                    if (code.length > widget.value.length) Feel.pick();
+                    widget.onChanged(code);
+                  },
                 ),
               ),
             ),

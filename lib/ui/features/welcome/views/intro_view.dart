@@ -143,9 +143,19 @@ class _IntroViewState extends State<IntroView> {
     context.go('/welcome');
   }
 
-  void _next() => _i == 4
-      ? _done()
-      : _pages.nextPage(duration: Motion.move, curve: Motion.smooth);
+  bool _byButton = false;
+
+  Future<void> _go(int page) async {
+    _byButton = true;
+    await _pages.animateToPage(
+      page,
+      duration: Motion.move,
+      curve: Motion.smooth,
+    );
+    _byButton = false;
+  }
+
+  void _next() => _i == 4 ? _done() : _go(_i + 1);
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -159,7 +169,11 @@ class _IntroViewState extends State<IntroView> {
         children: [
           PageView(
             controller: _pages,
-            onPageChanged: (i) => setState(() => _i = i),
+            onPageChanged: (i) {
+              // The buttons were felt already.
+              if (!_byButton) Feel.pick();
+              setState(() => _i = i);
+            },
             children: [
               _first(),
               for (final (photo, title, sub) in _slides)
@@ -196,7 +210,7 @@ class _IntroViewState extends State<IntroView> {
               right: 25,
               child: Tap(
                 label: 'Skip',
-                onTap: _done,
+                onTap: Feel.after(_done),
                 child: Glass.label(
                   width: 64,
                   height: 44,
@@ -212,10 +226,7 @@ class _IntroViewState extends State<IntroView> {
               left: 32,
               child: Tap(
                 label: 'Back',
-                onTap: () => _pages.previousPage(
-                  duration: Motion.move,
-                  curve: Motion.smooth,
-                ),
+                onTap: Feel.after(() => _go(_i - 1)),
                 child: Container(
                   width: 52,
                   height: 44,

@@ -179,7 +179,9 @@ class _WelcomeViewState extends State<WelcomeView>
                               ? _dragOrigin.floor() + 1
                               : _dragOrigin.ceil() - 1)
                         : _dragPosition.round();
-                    _show(target.clamp(0, _Slide.values.length - 1));
+                    final next = target.clamp(0, _Slide.values.length - 1);
+                    if (next != _selected) Feel.pick();
+                    _show(next);
                   },
                   onHorizontalDragCancel: () => _show(_selected),
                   child: _WelcomePage(

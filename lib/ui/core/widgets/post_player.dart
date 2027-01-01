@@ -211,7 +211,10 @@ class _PhotoPagesState extends State<PhotoPages> {
       fit: StackFit.expand,
       children: [
         PageView(
-          onPageChanged: (i) => setState(() => _at = i),
+          onPageChanged: (i) {
+            Feel.pick();
+            setState(() => _at = i);
+          },
           children: [
             for (final (i, p) in widget.photos.indexed)
               Semantics(

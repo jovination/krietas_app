@@ -97,8 +97,15 @@ class Btn extends StatelessWidget {
       label: label,
       onTap: enabled && !busy && onTap != null
           ? () {
-              // Only the main step of a page answers the finger.
-              if (kind == BtnKind.primary) Feel.light();
+              // The stronger the step, the more the finger feels of it.
+              switch (kind) {
+                case BtnKind.danger:
+                  Feel.firm();
+                case BtnKind.primary || BtnKind.dark || BtnKind.glass:
+                  Feel.light();
+                case BtnKind.light || BtnKind.outline || BtnKind.onDark:
+                  Feel.pick();
+              }
               onTap!();
             }
           : null,
@@ -129,7 +136,7 @@ class SmallBtn extends StatelessWidget {
     final skeleton = Skeleton.of(context);
     return Tap(
       label: label,
-      onTap: onTap,
+      onTap: Feel.after(onTap),
       child: Container(
         height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -186,7 +193,7 @@ class RoundBtn extends StatelessWidget {
     );
     return Tap(
       label: label,
-      onTap: onTap,
+      onTap: Feel.after(onTap),
       dim: !glass && !onPhoto,
       child: onPhoto
           ? Glass.photo(

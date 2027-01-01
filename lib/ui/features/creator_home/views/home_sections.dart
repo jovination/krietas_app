@@ -261,6 +261,7 @@ class _TipViewState extends State<TipView> {
       backgroundColor: Colors.black,
       body: PageView(
         controller: _pages,
+        onPageChanged: (_) => Feel.pick(),
         children: [
           for (final (i, t) in tips.indexed)
             Photo(
