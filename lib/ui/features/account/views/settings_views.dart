@@ -2,7 +2,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/build_config.dart';
 import '../../../../app/phone_alerts.dart';
 import '../../../../app/session.dart';
 import '../../../../data/services/sample_data.dart';
@@ -640,7 +639,7 @@ class PasskeysView extends StatelessWidget {
     (context, a, save) => KPage(
       title: 'Passkeys',
       footer: [
-        if (isSample(context) || BuildConfig.passkeys)
+        if (isSample(context) || context.watch<Session>().passkeys)
           Btn('Add a passkey', () async {
             var added = false;
             final accounts = context.read<AccountRepository>();
@@ -656,7 +655,7 @@ class PasskeysView extends StatelessWidget {
           'Sign in with your face',
           'Use your face, fingerprint or phone PIN.',
         ),
-        if (!isSample(context) && !BuildConfig.passkeys)
+        if (!isSample(context) && !context.watch<Session>().passkeys)
           KText('Add passkeys on krietas.com.', r(14), color: context.k.muted),
         if (a.passkeys.isNotEmpty)
           RowsCard([

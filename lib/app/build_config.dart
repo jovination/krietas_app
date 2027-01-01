@@ -4,9 +4,6 @@ abstract final class BuildConfig {
   /// Where crash reports go.
   static const sentry = String.fromEnvironment('SENTRY_DSN');
 
-  /// Passkeys need krietas.com to name this app first, see config/README.md.
-  static const passkeys = bool.fromEnvironment('KRIETAS_PASSKEYS');
-
   // The Firebase project that delivers push notifications.
   static const firebaseProject = String.fromEnvironment('FIREBASE_PROJECT_ID');
   static const firebaseSender = String.fromEnvironment('FIREBASE_SENDER_ID');

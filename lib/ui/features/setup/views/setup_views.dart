@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/build_config.dart';
 import '../../../../app/phone_alerts.dart';
 import '../../../../app/session.dart';
 import '../../../../domain/models/models.dart';
@@ -508,8 +507,7 @@ class SetupReadyView extends StatelessWidget {
       onAction: () => enter('/c/campaigns'),
       second: 'Go to home',
       onSecond: () async {
-        // Passkeys need krietas.com to know this app first.
-        if (!isSample(context) && !BuildConfig.passkeys) {
+        if (!isSample(context) && !session.passkeys) {
           final ask = context.read<PhoneAlerts>().available;
           return enter(ask ? '/setup/notifications' : '/c');
         }

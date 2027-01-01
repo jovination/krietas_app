@@ -22,12 +22,15 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers.dart';
 
 class _Data extends SampleRepositories implements AppVersions, PushDevices {
-  _Data({this.store}) : super(delay: Duration.zero);
+  _Data({this.store, this.passkeys = false}) : super(delay: Duration.zero);
   final String? store;
+  final bool passkeys;
   final said = <String>[];
 
   @override
   Future<String?> updateFor(String version) async => store;
+  @override
+  Future<bool> passkeysReady() async => passkeys;
   @override
   Future<void> savePushDevice(String token) async => said.add('save $token');
   @override
@@ -44,6 +47,13 @@ class _Data extends SampleRepositories implements AppVersions, PushDevices {
     said.add('invited by $invitation');
     return super.checkCode(email, code, name: name);
   }
+}
+
+/// An account that is not part of the design.
+class _Real extends _Data {
+  _Real({super.passkeys});
+  @override
+  bool get isSample => false;
 }
 
 class _Push implements Push {
@@ -209,6 +219,21 @@ void main() {
     expect(find.text('New version'), findsOneWidget);
   });
 
+  testWidgets('passkeys show once the server says this phone can', (t) async {
+    await open(t, _Real(), start: '/c/settings/passkeys');
+    expect(find.text('Add a passkey'), findsNothing);
+    expect(find.text('Add passkeys on krietas.com.'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await open(t, _Real(passkeys: true), start: '/c/settings/passkeys');
+    expect(find.text('Add a passkey'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await open(t, _Real(), role: null, start: '/login');
+    expect(find.text('Use a passkey'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await open(t, _Real(passkeys: true), role: null, start: '/login');
+    expect(find.text('Use a passkey'), findsOneWidget);
+  });
+
   testWidgets('a tapped notification opens its page', (t) async {
     final push = _Push();
     await open(
@@ -302,7 +327,11 @@ void main() {
                 'onboarding_complete': true,
               },
               '/platform/app-version' => {
-                'android': {'minimum': '1.1.0', 'store_url': 'https://s.test'},
+                'android': {
+                  'minimum': '1.1.0',
+                  'store_url': 'https://s.test',
+                  'passkeys': true,
+                },
                 'ios': {'minimum': '1.1.0', 'store_url': ''},
               },
               '/referrals/invite/abc' => {'inviter': 'Asha'},
@@ -339,6 +368,7 @@ void main() {
     test('old versions, invitations and push', () async {
       expect(await data.updateFor('1.0.0'), 'https://s.test');
       expect(await data.updateFor('1.1.0'), isNull);
+      expect(await data.passkeysReady(), isTrue);
       expect(await data.inviter('abc'), 'Asha');
       await data.savePushDevice('t');
       expect(sent.last.$1, 'PUT /me/push-devices');

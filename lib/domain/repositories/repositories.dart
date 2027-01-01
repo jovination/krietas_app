@@ -280,6 +280,9 @@ abstract interface class PushDevices {
 abstract interface class AppVersions {
   /// The page in the store when [version] is too old, else null.
   Future<String?> updateFor(String version);
+
+  /// Whether krietas.com lets this kind of phone use passkeys in the app.
+  Future<bool> passkeysReady();
 }
 
 /// Lets others see that this person is active.

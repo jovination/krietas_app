@@ -1,6 +1,5 @@
 {
   "SENTRY_DSN": "",
-  "KRIETAS_PASSKEYS": false,
   "FIREBASE_PROJECT_ID": "",
   "FIREBASE_SENDER_ID": "",
   "FIREBASE_ANDROID_APP_ID": "",

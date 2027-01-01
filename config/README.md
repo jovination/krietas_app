@@ -11,7 +11,9 @@ Anything left empty stays off. The app works without it.
 | --- | --- | --- |
 | `SENTRY_DSN` | Crash reports | The Flutter project in Sentry |
 | `FIREBASE_…` | Push notifications | Firebase console, project settings, one Android and one iOS app, both `com.krietas.app` |
-| `KRIETAS_PASSKEYS` | Passkeys in the app | Set to `true` once krietas.com has `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` |
+
+Passkeys need no value here. They show in the app once krietas.com has `ANDROID_CERT_SHA256` (Android)
+and `APPLE_TEAM_ID` (iPhone).
 
 Push also needs the APNs key uploaded in Firebase, and `FIREBASE_SERVICE_ACCOUNT_JSON` on the server.
 

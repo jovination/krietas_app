@@ -37,13 +37,23 @@ class Session extends ChangeNotifier {
   String? get update => _update;
   String? _update;
 
+  /// Whether passkeys can be used here. The server decides, so a passkey is
+  /// never offered where the phone would refuse it.
+  bool get passkeys => _passkeys;
+  bool _passkeys = false;
+
   Future<void> _checkVersion() async {
     final data = _data;
-    if (_version.isEmpty || data is! AppVersions) return;
+    if (data is! AppVersions) return;
+    final versions = data as AppVersions;
     try {
-      final update = await (data as AppVersions).updateFor(_version);
-      if (update == _update) return;
+      final passkeys = await versions.passkeysReady();
+      final update = _version.isEmpty
+          ? null
+          : await versions.updateFor(_version);
+      if (_gone || update == _update && passkeys == _passkeys) return;
       _update = update;
+      _passkeys = passkeys;
       notifyListeners();
     } on Exception {
       // Without an answer the app stays usable.

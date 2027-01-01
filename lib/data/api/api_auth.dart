@@ -176,12 +176,17 @@ mixin ApiAuth on ApiStore
   Future<void> dropPushDevice(String token) =>
       api.post('/me/push-devices/remove', {'token': token});
 
+  /// What the server says about the app on this kind of phone.
+  Future<Json?> _thisPhone() async => (await api.map('/platform/app-version'))
+      .child(defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+
+  @override
+  Future<bool> passkeysReady() async =>
+      (await _thisPhone())?.flag('passkeys') ?? false;
+
   @override
   Future<String?> updateFor(String version) async {
-    final all = await api.map('/platform/app-version');
-    final mine = all.child(
-      defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
-    );
+    final mine = await _thisPhone();
     final store = mine?.text('store_url');
     // Without a store to go to, asking would only lock people out.
     return store != null && isOlder(version, mine!.str('minimum'))

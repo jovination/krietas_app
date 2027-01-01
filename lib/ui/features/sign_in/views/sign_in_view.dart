@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/build_config.dart';
 import '../../../../app/session.dart';
 import '../../../../domain/models/models.dart';
 import '../../../../domain/repositories/repositories.dart';
@@ -384,7 +383,9 @@ class SignInView extends StatelessWidget {
           enabled: ready,
           busy: vm.busy,
         ),
-        if (!isNew && BuildConfig.passkeys && !isSample(context))
+        if (!isNew &&
+            context.select((Session s) => s.passkeys) &&
+            !isSample(context))
           LinkText('', 'Use a passkey', () => usePasskey(context)),
         LinkText(
           isNew ? 'I have an account? ' : 'Don’t have an account? ',
